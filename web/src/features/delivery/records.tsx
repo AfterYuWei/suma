@@ -43,24 +43,30 @@ export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRe
   </div>
 }
 
-export function DeliveryRecords({ projectName, releases, busy, canDeliver, zh, onRollback, onRetry, onRestoreFailed }: { projectName: string; releases: DeliveryRelease[]; busy: boolean; canDeliver: boolean; zh: boolean; onRollback: (record: DeliveryRecord) => void; onRetry?: (record: DeliveryRecord) => void; onRestoreFailed?: (record: DeliveryRecord) => void }) {
+export function DeliveryRecords({ projectName, recordID, releases, busy, canDeliver, zh, onRollback, onRetry, onRestoreFailed }: { projectName: string; recordID?: number; releases: DeliveryRelease[]; busy: boolean; canDeliver: boolean; zh: boolean; onRollback: (record: DeliveryRecord) => void; onRetry?: (record: DeliveryRecord) => void; onRestoreFailed?: (record: DeliveryRecord) => void }) {
   const [operation, setOperation] = useState('all'), [status, setStatus] = useState('all'), [releaseID, setReleaseID] = useState('all')
   const [page, setPage] = useState(0), [pageSize, setPageSize] = useState<ListPageSize>(20)
   const { formatDateTime } = useDateTime()
-  const query = useQuery({ queryKey: ['delivery-records', projectName, releaseID, operation, status, page, pageSize], queryFn: () => api<DeliveryRecordPage>(`/delivery-projects/${encodeURIComponent(projectName)}/records?page=${page + 1}&page_size=${pageSize}${releaseID === 'all' ? '' : `&release_id=${releaseID}`}${operation === 'all' ? '' : `&operation=${operation}`}${status === 'all' ? '' : `&status=${status}`}`), refetchInterval: 5_000 })
+  const base = `/delivery-projects/${encodeURIComponent(projectName)}/records`
+  const query = useQuery({ queryKey: ['delivery-records', projectName, releaseID, operation, status, page, pageSize], queryFn: ({ signal }) => api<DeliveryRecordPage>(`${base}?page=${page + 1}&page_size=${pageSize}${releaseID === 'all' ? '' : `&release_id=${releaseID}`}${operation === 'all' ? '' : `&operation=${operation}`}${status === 'all' ? '' : `&status=${status}`}`, { signal }), enabled: !recordID, refetchInterval: 5_000 })
+  const linked = useQuery({ queryKey: ['delivery-record', projectName, recordID], queryFn: ({ signal }) => api<DeliveryRecord>(`${base}/${recordID}`, { signal }), enabled: !!recordID })
+  const result = recordID ? linked : query
+  const items = recordID ? (linked.data ? [linked.data] : []) : query.data?.items ?? []
   const counts = query.data?.counts ?? {}
   return <div className="flex min-w-0 flex-col gap-3">
+    {recordID ? <div><Button variant="outline" size="sm" nativeButton={false} render={<Link to="/continuous-delivery/$projectName" params={{ projectName }} search={{ view: 'records' }} />}>{zh ? '查看全部发布记录' : 'View all publications'}</Button></div> : <>
     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">{['deploy', 'retry', 'manual_rollback', 'auto_rollback', 'rollback_failed'].map(kind => <span key={kind}>{recordOperationLabel(kind, zh)} <span className="text-foreground tabular-nums">{counts[kind] ?? 0}</span></span>)}</div>
     <div className="flex flex-wrap gap-2">
       <Select value={releaseID} onValueChange={value => { if (value) { setReleaseID(value); setPage(0) } }}><SelectTrigger className="w-48" aria-label="Release"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{zh ? '全部 Release' : 'All releases'}</SelectItem>{releases.map(release => <SelectItem key={release.id} value={String(release.id)}>#{release.id} · {shortCommit(release.commit_sha)}</SelectItem>)}</SelectContent></Select>
       <Select value={operation} onValueChange={value => { if (value) { setOperation(value); setPage(0) } }}><SelectTrigger className="w-44" aria-label={zh ? '操作类型' : 'Operation type'}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{zh ? '全部操作' : 'All operations'}</SelectItem>{['deploy', 'retry', 'manual_rollback', 'auto_rollback', 'rollback_failed'].map(kind => <SelectItem key={kind} value={kind}>{recordOperationLabel(kind, zh)}</SelectItem>)}</SelectContent></Select>
       <Select value={status} onValueChange={value => { if (value) { setStatus(value); setPage(0) } }}><SelectTrigger className="w-36" aria-label={zh ? '记录状态' : 'Record status'}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{zh ? '全部状态' : 'All statuses'}</SelectItem>{['succeeded', 'failed', 'partial_failed', 'interrupted', 'deploying', 'validating', 'pending'].map(value => <SelectItem key={value} value={value}><ReleaseStatus status={value} zh={zh} /></SelectItem>)}</SelectContent></Select>
     </div>
-    {query.isPending ? <LoadingState label={zh ? '正在加载记录' : 'Loading records'} /> : query.isError ? <ErrorState title={zh ? '无法加载记录' : 'Unable to load records'} description={query.error.message} /> : <>
-      {!query.data.items.length && <p className="rounded-lg bg-muted/40 p-8 text-center text-sm text-muted-foreground">{zh ? '暂无交付记录' : 'No delivery records'}</p>}
-      {query.data.items.map(record => {
+    </>}
+    {result.isPending ? <LoadingState label={zh ? '正在加载记录' : 'Loading records'} /> : result.isError ? <ErrorState title={zh ? '无法加载记录' : 'Unable to load records'} description={result.error.message} /> : <>
+      {!items.length && <p className="rounded-lg bg-muted/40 p-8 text-center text-sm text-muted-foreground">{zh ? '暂无交付记录' : 'No delivery records'}</p>}
+      {items.map(record => {
         const failed = record.attempts.filter(attempt => ['failed', 'interrupted'].includes(attempt.status)).length
-        return <details key={record.id} className="min-w-0 rounded-lg bg-surface px-3 py-2">
+        return <details key={record.id} open={recordID === record.id || undefined} className="min-w-0 rounded-lg bg-surface px-3 py-2">
           <summary className="cursor-pointer list-none"><div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="font-medium">#{record.id} · {recordOperationLabel(record.operation, zh)}</span><ReleaseStatus status={record.status} zh={zh} /><span className="text-xs text-muted-foreground">Release #{record.release_id} · {shortCommit(record.commit_sha)}</span><span className="ml-auto text-xs text-muted-foreground">{record.actor_name || (zh ? '未知执行人' : 'Unknown actor')} · {formatDateTime(record.started_at || record.created_at)}</span></div></summary>
           <div className="mt-3 flex min-w-0 flex-col gap-3">
             {record.failure_reason && <p className="break-words text-xs text-destructive">{record.failure_reason}</p>}
@@ -71,7 +77,7 @@ export function DeliveryRecords({ projectName, releases, busy, canDeliver, zh, o
           </div>
         </details>
       })}
-      <ListPagination total={query.data.total} page={page} pageCount={Math.max(1, Math.ceil(query.data.total / pageSize))} pageSize={pageSize} setPage={setPage} setPageSize={size => { setPageSize(size); setPage(0) }} zh={zh} />
+      {!recordID && query.data && <ListPagination total={query.data.total} page={page} pageCount={Math.max(1, Math.ceil(query.data.total / pageSize))} pageSize={pageSize} setPage={setPage} setPageSize={size => { setPageSize(size); setPage(0) }} zh={zh} />}
     </>}
   </div>
 }

@@ -29,6 +29,10 @@ func TestIncidentLifecyclePersistsWithoutRepeatingAndRenotifiesAfterRecovery(t *
 					t.Fatal(inbox, err)
 				}
 				firstID := inbox.Items[0].ID
+				ongoing, err := s.InboxPage(ctx, 1, "ongoing", 1, 20)
+				if err != nil || ongoing.Total != 1 || len(ongoing.Items) != 1 || ongoing.Items[0].ID != firstID {
+					t.Fatalf("active incident missing from filter: %+v, %v", ongoing, err)
+				}
 				if err := s.Read(ctx, 1, firstID); err != nil {
 					t.Fatal(err)
 				}
@@ -54,6 +58,10 @@ func TestIncidentLifecyclePersistsWithoutRepeatingAndRenotifiesAfterRecovery(t *
 				var first database.NotificationEvent
 				if err := db.First(&first, "id = ?", firstID).Error; err != nil || first.ResolvedAt == nil {
 					t.Fatal("recovery missing", first, err)
+				}
+				ongoing, err = s.InboxPage(ctx, 1, "ongoing", 1, 20)
+				if err != nil || ongoing.Total != 0 || len(ongoing.Items) != 0 {
+					t.Fatalf("resolved incident remained active: %+v, %v", ongoing, err)
 				}
 				*now = now.Add(time.Second)
 				e.Type, e.Severity = fault, "error"

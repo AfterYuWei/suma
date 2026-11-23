@@ -1,3 +1,4 @@
+import { useResourceNode } from '../lib/node-resource-context'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate } from '@tanstack/react-router'
@@ -43,13 +44,12 @@ import { nodePath } from '../lib/nodes'
 import { useI18n } from '../lib/i18n'
 import { registerProjectNavigationGuard } from '../lib/project-navigation-guard'
 import { confirmDialog } from '../stores/dialog'
-import { useUIStore } from '../stores/ui'
 import { ResourceFrame } from './images'
 
 const emptyCompose = 'services: {}\n'
 
 export function ProjectCreatePage() {
-  const nodeID = useUIStore((state) => state.currentNodeID),
+  const nodeID = useResourceNode().id,
     { language } = useI18n(),
     zh = language === 'zh-CN'
   const navigate = useNavigate(),
@@ -167,7 +167,8 @@ export function ProjectCreatePage() {
       bypass.current = true
       await navigate({
         to: '/projects/$backend/$projectName',
-        params: { backend: 'compose', projectName: name }
+        params: { backend: 'compose', projectName: name },
+        search: { node: nodeID }
       })
     } catch {
       /* mutation displays the error */
@@ -211,13 +212,14 @@ export function ProjectCreatePage() {
         await navigate({
           to: '/projects/$backend/$projectName',
           params: { backend: 'compose', projectName: review.name },
-          search: { task: task.id, action: review.action }
+          search: { node: nodeID, task: task.id, action: review.action }
         })
       } catch (error) {
         setNotice({ message: error instanceof Error ? error.message : String(error), tone: 'error' })
         await navigate({
           to: '/projects/$backend/$projectName',
-          params: { backend: 'compose', projectName: review.name }
+          params: { backend: 'compose', projectName: review.name },
+          search: { node: nodeID }
         })
       }
     } catch (error) {
@@ -282,7 +284,7 @@ export function ProjectCreatePage() {
       <Button
         variant="ghost"
         size="sm"
-        onClick={() => void navigate({ to: '/projects' })}
+        onClick={() => void navigate({ to: '/projects', search: { node: nodeID } })}
       >
         <ChevronLeft />
         {zh ? '项目' : 'Projects'}

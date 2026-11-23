@@ -117,7 +117,7 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
   await page.screenshot({ path: `/tmp/suma-project-list-${language}-${theme}-${width}.png`, fullPage: true })
   if (width === 390) await alpha.getByRole('link', { name: 'alpha', exact: true }).click()
   else await alpha.getByRole('button', { name: zh ? '编辑项目' : 'Edit Project', exact: true }).click()
-  await expect(page).toHaveURL(/\/projects\/compose\/alpha$/)
+  await expect(page).toHaveURL('/projects/compose/alpha?node=local')
   await expect(page.getByRole('tab', { name: zh ? '配置' : 'Configuration', exact: true })).toBeVisible()
   expect(errors).toEqual([])
  })

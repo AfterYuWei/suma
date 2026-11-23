@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { Button } from '../../components/ui/button'
 import { LoadingState } from '../../components/ui/loading-state'
@@ -8,7 +9,6 @@ import { Progress } from '../../components/ui/progress'
 import { Sheet, SheetContent, SheetTitle } from '../../components/ui/sheet'
 import { StatusBadge } from '../../components/ui/status-badge'
 import { api } from '../../lib/api'
-import { useUIStore } from '../../stores/ui'
 import { useI18n } from '../../lib/i18n'
 import { useDateTime } from '../../lib/time-zone'
 import { compactTaskLogs } from '../tasks/compact-task-logs'
@@ -49,11 +49,10 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
   const cancel = useMutation({ mutationFn: (target: string) => api(`/tasks/${encodeURIComponent(target)}/cancel`, { method: 'POST' }), onSuccess: (_data, target) => client.invalidateQueries({ queryKey: ['task-record', target] }) })
   const resetCancel = cancel.reset
   useEffect(() => { resetCancel() }, [id, resetCancel])
-  const setCurrentNodeID = useUIStore(state => state.setCurrentNodeID)
   const kind = task ? taskKindFor(task.type) : undefined
   const params = task?.params
   const project = params && typeof params === 'object' && 'project' in params && typeof params.project === 'string' ? params.project : undefined
-  const businessHref = project ? kind?.businessHref?.(project) : undefined
+  const businessLink = project ? kind?.businessLink?.(project, task?.node_id) : undefined
   const compacted = compactTaskLogs(logs.data ?? [])
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -74,11 +73,7 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
               {task.result_error && <ErrorState title={zh ? '结果记录异常' : 'Result evidence unavailable'} description={task.result_error} />}
             </div>
             <div className="flex flex-wrap gap-2">
-              {businessHref && <Button size="sm" variant="outline" nativeButton={false} render={<a href={businessHref} onClick={async event => {
-                if (task.scope !== 'node' || !task.node_id) return
-                event.preventDefault()
-                if (await setCurrentNodeID(task.node_id)) window.location.assign(businessHref)
-              }} />}>{zh ? '查看业务来源' : 'View business source'}</Button>}
+              {businessLink && <Button size="sm" variant="outline" nativeButton={false} render={<Link {...businessLink} />}>{zh ? '查看业务来源' : 'View business source'}</Button>}
               {task.parent_task_id && <Button size="sm" variant="outline" onClick={() => setID(task.parent_task_id)}>{zh ? '查看父任务' : 'View parent task'}</Button>}
               {id !== initialID && <Button size="sm" variant="ghost" onClick={() => setID(initialID)}>{zh ? '返回原任务' : 'Back to original task'}</Button>}
               {['pending', 'running'].includes(task.status) && <Button size="sm" variant="outline" disabled={cancel.isPending || cancel.isSuccess} onClick={() => { if (id) cancel.mutate(id) }}>{cancel.isSuccess ? (zh ? '正在取消…' : 'Canceling…') : zh ? '取消任务' : 'Cancel task'}</Button>}

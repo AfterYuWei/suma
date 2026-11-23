@@ -76,7 +76,7 @@ export function ProjectServices({ nodeID, projectName, rows, declared, loading, 
   const instance = (row: ContainerSummary, compact = false, showImage = false) => {
     return <div key={row.id} className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-md bg-background/50 px-3 py-2.5 transition-colors hover:bg-background/70 ${compact ? '@min-[36rem]/services:grid-cols-[minmax(0,1fr)_8rem_auto]' : '@min-[36rem]/services:grid-cols-[minmax(0,1fr)_18rem_auto]'}`} data-testid="service-instance">
       <div className="min-w-0 space-y-1">
-        <div className="flex min-w-0 items-start gap-1.5"><Box className="mt-0.5 size-3 shrink-0 text-muted-foreground" /><Link to="/containers/$containerId" params={{ containerId: row.id }} className="break-all text-xs hover:underline">{row.name}</Link></div>
+        <div className="flex min-w-0 items-start gap-1.5"><Box className="mt-0.5 size-3 shrink-0 text-muted-foreground" /><Link to="/containers/$containerId" params={{ containerId: row.id }} search={{ node: nodeID }} className="break-all text-xs hover:underline">{row.name}</Link></div>
         {!compact && <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><StatusBadge tone={row.state === 'running' ? 'success' : row.state === 'dead' ? 'critical' : 'neutral'}>{stateLabel(row.state, zh)}</StatusBadge>{health(row)}</div>}
         {showImage && <TooltipHint content={`${row.image}${row.image_id ? `\nImage ID · ${row.image_id}` : ''}`}><p className="truncate font-mono text-xs text-muted-foreground">{row.image}</p></TooltipHint>}
       </div>

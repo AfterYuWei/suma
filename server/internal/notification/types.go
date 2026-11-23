@@ -107,6 +107,7 @@ type Rule struct {
 }
 type InboxEvent struct {
 	event.Event
+	DeliveryTaskID string     `json:"delivery_task_id,omitempty"`
 	Read           bool       `json:"read"`
 	Occurrences    int64      `json:"occurrences,omitempty"`
 	LastOccurredAt *time.Time `json:"last_occurred_at,omitempty"`
@@ -115,6 +116,12 @@ type InboxEvent struct {
 type Inbox struct {
 	Items  []InboxEvent `json:"items"`
 	Unread int64        `json:"unread"`
+}
+type InboxPage struct {
+	Inbox
+	Total    int64 `json:"total"`
+	Page     int   `json:"page"`
+	PageSize int   `json:"page_size"`
 }
 type CatalogEntry struct {
 	Type     string `json:"type"`

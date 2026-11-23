@@ -1,3 +1,4 @@
+import { useResourceNode } from '../lib/node-resource-context'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useBlocker } from '@tanstack/react-router'
@@ -20,7 +21,6 @@ import { nodePath, type DockerNode } from '../lib/nodes'
 import { registerProjectNavigationGuard } from '../lib/project-navigation-guard'
 import { confirmDialog } from '../stores/dialog'
 import { useContainerViewStore, defaultContainerView } from '../stores/container-view'
-import { useUIStore } from '../stores/ui'
 import { ResourceFrame } from './images'
 
 interface CreationTask { id: string; status: string; progress: number; message: string }
@@ -29,7 +29,7 @@ interface Image { id: string; tags: string[] }
 interface Credential { id: number; name: string; server_address: string; authorized_node_ids?: string[] }
 
 export function ContainerCreatePage() {
-  const nodeID = useUIStore(state => state.currentNodeID)
+  const nodeID = useResourceNode().id
   return <ContainerCreateForm key={nodeID} nodeID={nodeID} />
 }
 
@@ -93,7 +93,7 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
   const text = (key: 'name' | 'image' | 'working_directory' | 'user' | 'memory_mb' | 'cpus') => ({ value: draft[key], onChange: (event: React.ChangeEvent<HTMLInputElement>) => update(key, event.target.value) })
   const authorizedCredentials = (credentials.data ?? []).filter(credential => credential.authorized_node_ids?.includes(nodeID))
   const networkNames = [...new Set(['bridge', 'host', 'none', ...(networks.data ?? []).map(network => network.name)])]
-  const back = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/containers" />}><ArrowLeft />{tr('返回容器', 'Back to containers')}</Button>
+  const back = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/containers" search={{ node: nodeID }} />}><ArrowLeft />{tr('返回容器', 'Back to containers')}</Button>
 
   return <ResourceFrame title={tr('新增容器', 'New container')} detail={tr('创建到节点：', 'Create on node: ') + (node?.name ?? nodeID)} action={back}>
     <div className="max-w-4xl space-y-4">
@@ -105,7 +105,7 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
         {containerID && task.data?.status !== 'success' && <p className="text-sm text-muted-foreground">{tr('容器已经创建并保留，请先检查容器；再次创建同名容器会发生冲突。', 'The created container was retained. Inspect it before creating another container with the same name.')}</p>}
         <div className="flex flex-wrap gap-2">
           {running && <Button variant="outline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{tr('取消任务', 'Cancel task')}</Button>}
-          {containerID && <Button nativeButton={false} render={<Link to="/containers/$containerId" params={{ containerId: containerID }} />}>{tr('查看容器', 'View container')}</Button>}
+          {containerID && <Button nativeButton={false} render={<Link to="/containers/$containerId" params={{ containerId: containerID }} search={{ node: nodeID }} />}>{tr('查看容器', 'View container')}</Button>}
           <Button variant="outline" nativeButton={false} render={<Link to="/tasks" hash={taskID} />}>{tr('查看任务', 'View task')}</Button>
           {!running && task.data?.status !== 'success' && !containerID && !steps.isPending && !steps.isError && <Button variant="outline" onClick={() => { setTaskID(''); create.reset() }}>{tr('修改配置并重试', 'Edit and retry')}</Button>}
         </div>

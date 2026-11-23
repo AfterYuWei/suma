@@ -41,7 +41,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['light', 'dark']
     await search.fill('')
     await page.screenshot({ path: testInfo.outputPath(`suma-cd-names-${language}-${theme}-${width}.png`) })
     await row.getByRole('link', { name: 'eizhu_admin', exact: true }).click()
-    await expect(page).toHaveURL(/\/projects\/compose\/suma-cd-1$/)
+    await expect(page).toHaveURL('/projects/compose/suma-cd-1?node=local')
     await expect(page.getByRole('heading', { name: 'eizhu_admin', exact: true })).toBeVisible()
     await page.evaluate(() => localStorage.setItem('suma-node', 'other'))
     await page.goto('/projects')

@@ -1,3 +1,5 @@
+import { useResourceNode } from '../lib/node-resource-context'
+import { NodeResourceError } from '../components/shell/node-resource-route'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 import { ChevronLeft, MoreHorizontal, OctagonX, Pause, Pencil, Play, RefreshCw, Square, Trash2 } from 'lucide-react'
@@ -5,7 +7,6 @@ import { lazy, useEffect, useRef, useState } from 'react'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
-import { ErrorState } from '../components/ui/error-state'
 import { LoadingState } from '../components/ui/loading-state'
 import { ListPagination } from '../components/ui/list-pagination'
 import { useListPagination } from '../components/ui/use-list-pagination'
@@ -18,7 +19,6 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { confirmDialog, promptDialog } from '../stores/dialog'
-import { useUIStore } from '../stores/ui'
 import { DiagnosticsContent, ContainerTopologyContent } from '../components/docker/container-observation'
 import { ResourceFrame } from './images'
 
@@ -30,14 +30,16 @@ const EventsView = lazy(() => import('../features/containers/events-view').then(
 const tabs = ['Overview', 'Files', 'Logs', 'Terminal', 'Monitoring', 'Events', 'Inspect'] as const
 
 export function ContainerDetailPage() {
-  const nodeID = useUIStore((state) => state.currentNodeID)
+  const node = useResourceNode()
+  const nodeID = node.id
   const { containerId } = useParams({ from: '/containers/$containerId' })
+  const containerPath = nodePath(nodeID, `/containers/${encodeURIComponent(containerId)}`)
   const navigate = useNavigate()
   const client = useQueryClient()
   const { t, language } = useI18n()
   const zh = language === 'zh-CN'
   const hash = useRouterState({ select: (state) => state.location.hash })
-  useEffect(() => { if (hash.toLowerCase() === 'stats') void navigate({ to: '/containers/$containerId', params: { containerId }, hash: 'monitoring', replace: true, resetScroll: false }) }, [hash, containerId, navigate])
+  useEffect(() => { if (hash.toLowerCase() === 'stats') void navigate({ to: '/containers/$containerId', params: { containerId }, search: { node: nodeID }, hash: 'monitoring', replace: true, resetScroll: false }) }, [hash, containerId, navigate, nodeID])
   const tab = tabs.find((name) => name.toLowerCase() === (hash.toLowerCase() === 'stats' ? 'monitoring' : hash.toLowerCase())) ?? 'Overview'
   const [filesDirty, setFilesDirty] = useState(false)
   const bypassNavigationPrompt = useRef(false)
@@ -46,14 +48,14 @@ export function ContainerDetailPage() {
     enableBeforeUnload: filesDirty,
     shouldBlockFn: async () => bypassNavigationPrompt.current ? false : !await confirmDialog({ title: zh ? '放弃未保存的更改？' : 'Discard unsaved changes?', confirmLabel: zh ? '放弃' : 'Discard', danger: true }),
   })
-  const query = useQuery({ queryKey: ['container', nodeID, containerId], queryFn: ({ signal }) => api<ContainerDetail>(nodePath(nodeID, `/containers/${containerId}`), { signal }), refetchInterval: 10_000 })
+  const query = useQuery({ queryKey: ['container', nodeID, containerId], queryFn: ({ signal }) => api<ContainerDetail>(containerPath, { signal }), refetchInterval: 10_000 })
   const environmentPagination = useListPagination(query.data?.environment ?? [])
-  const action = useMutation({ mutationFn: (name: string) => api(nodePath(nodeID, `/containers/${containerId}/${name}`), { method: 'POST' }), onSuccess: () => { client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['containers', nodeID] }); client.invalidateQueries({ queryKey: ['container-runtime', nodeID] }); client.invalidateQueries({ queryKey: ['container-diagnostics', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['container-metrics', nodeID] }) } })
-  const rename = async () => { const name = await promptDialog({ title: t('renameContainer'), confirmLabel: t('save'), input: { label: t('newContainerName'), initialValue: query.data?.name } }); if (!name) return; await api(nodePath(nodeID, `/containers/${containerId}`), { method: 'PATCH', body: JSON.stringify({ name }) }); await Promise.all([client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }), client.invalidateQueries({ queryKey: ['containers', nodeID] })]) }
-  const remove = async () => { const name = query.data?.name ?? containerId; if (!await confirmDialog({ title: t('removeContainer'), description: t('removeContainerDescription', { name }), confirmLabel: t('remove'), danger: true })) return; await api(nodePath(nodeID, `/containers/${containerId}`), { method: 'DELETE' }); await Promise.all([client.invalidateQueries({ queryKey: ['containers', nodeID] }), client.invalidateQueries({ queryKey: ['container-metrics', nodeID] })]); bypassNavigationPrompt.current = true; void navigate({ to: '/containers' }) }
+  const action = useMutation({ mutationFn: (name: string) => api(`${containerPath}/${name}`, { method: 'POST' }), onSuccess: () => { client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['containers', nodeID] }); client.invalidateQueries({ queryKey: ['container-runtime', nodeID] }); client.invalidateQueries({ queryKey: ['container-diagnostics', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['container-metrics', nodeID] }) } })
+  const rename = async () => { const name = await promptDialog({ title: t('renameContainer'), confirmLabel: t('save'), input: { label: t('newContainerName'), initialValue: query.data?.name } }); if (!name) return; await api(containerPath, { method: 'PATCH', body: JSON.stringify({ name }) }); await Promise.all([client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }), client.invalidateQueries({ queryKey: ['containers', nodeID] })]) }
+  const remove = async () => { const name = query.data?.name ?? containerId; if (!await confirmDialog({ title: t('removeContainer'), description: t('removeContainerDescription', { name }), confirmLabel: t('remove'), danger: true })) return; await api(containerPath, { method: 'DELETE' }); await Promise.all([client.invalidateQueries({ queryKey: ['containers', nodeID] }), client.invalidateQueries({ queryKey: ['container-metrics', nodeID] })]); bypassNavigationPrompt.current = true; void navigate({ to: '/containers', search: { node: nodeID } }) }
   const kill = async () => { const name = query.data?.name ?? containerId; if (await confirmDialog({ title: t('killContainer'), description: t('killContainerDescription', { name }), confirmLabel: zh ? '强制终止' : 'Force kill', danger: true })) action.mutate('kill') }
   if (query.isPending) return <LoadingState label={zh ? '正在加载容器详情' : 'Loading container details'} rows={6} />
-  if (!query.data) return <ErrorState description={zh ? '未找到容器。' : 'Container not found.'} />
+  if (!query.data) return <NodeResourceError node={node} error={query.error} missing={zh ? '此节点上已找不到该容器。' : 'This container was not found on this node.'} retry={() => void query.refetch()} />
   const row = query.data
   const label = (name: (typeof tabs)[number]) => zh ? ({ Overview: '概览', Files: '文件', Logs: '日志', Terminal: '终端', Monitoring: '监控', Events: '事件', Inspect: '检查' } as const)[name] : name
 
@@ -69,7 +71,7 @@ export function ContainerDetailPage() {
       <DropdownMenuContent align="end" className="w-44">
         {row.state === 'paused' ? <MenuAction label={zh ? '恢复' : 'Unpause'} icon={Play} run={() => action.mutate('unpause')} /> : <MenuAction label={zh ? '暂停' : 'Pause'} icon={Pause} run={() => action.mutate('pause')} />}
         <MenuAction label={zh ? '强制终止' : 'Kill process'} icon={OctagonX} danger run={() => void kill()} />
-        <MenuAction label={zh ? '查看事件' : 'View events'} icon={RefreshCw} run={() => void navigate({ to: '/containers/$containerId', params: { containerId }, hash: 'events' })} />
+        <MenuAction label={zh ? '查看事件' : 'View events'} icon={RefreshCw} run={() => void navigate({ to: '/containers/$containerId', params: { containerId }, search: { node: nodeID }, hash: 'events' })} />
         <MenuAction label={t('renameContainer')} icon={Pencil} run={() => void rename()} />
         <DropdownMenuSeparator />
         <MenuAction label={t('remove')} icon={Trash2} danger run={() => void remove()} />
@@ -79,17 +81,17 @@ export function ContainerDetailPage() {
 
   return <div className="flex w-full flex-col items-start gap-5">
     <div className="-mb-1">
-      <Button variant="ghost" size="sm" className="-ml-1 text-muted-foreground hover:text-foreground" onClick={() => void navigate({ to: '/containers' })}><ChevronLeft />{t('containers')}</Button>
+      <Button variant="ghost" size="sm" className="-ml-1 text-muted-foreground hover:text-foreground" onClick={() => void navigate({ to: '/containers', search: { node: nodeID } })}><ChevronLeft />{t('containers')}</Button>
     </div>
     <ResourceFrame title={row.name} detail={`${row.image} · ${row.status}`} action={actions}>
-    <Tabs value={tab} onValueChange={(name) => { const next = String(name).toLowerCase(); if (next !== hash.toLowerCase()) void navigate({ to: '/containers/$containerId', params: { containerId }, hash: next, resetScroll: false, hashScrollIntoView: false }) }}>
+    <Tabs value={tab} onValueChange={(name) => { const next = String(name).toLowerCase(); if (next !== hash.toLowerCase()) void navigate({ to: '/containers/$containerId', params: { containerId }, search: { node: nodeID }, hash: next, resetScroll: false, hashScrollIntoView: false }) }}>
       <TabsList className="max-w-full justify-start gap-1 overflow-x-auto">
         {tabs.map((name) => <TabsTrigger key={name} value={name} className="flex-none px-3">{label(name)}</TabsTrigger>)}
       </TabsList>
     </Tabs>
     <div className="mt-6 w-full">
       {tab === 'Overview' && <div className="grid gap-6 lg:grid-cols-2">
-        <section className="section-surface lg:col-span-2"><h3 className="mb-3 font-medium">{zh ? '运行诊断与健康检查' : 'Runtime diagnostics and health'}</h3><DiagnosticsContent nodeID={nodeID} containerID={containerId} zh={zh} /></section>
+        <section className="section-surface lg:col-span-2"><h3 className="mb-3 font-medium">{zh ? '运行诊断与健康检查' : 'Runtime diagnostics and health'}</h3><DiagnosticsContent nodeID={nodeID} containerID={row.id} zh={zh} /></section>
         <section className="section-surface lg:col-span-2"><ContainerTopologyContent data={row} zh={zh} /></section>
         <Card>
           <CardHeader><CardTitle>{zh ? '运行信息' : 'Runtime'}</CardTitle></CardHeader>
@@ -130,11 +132,11 @@ export function ContainerDetailPage() {
           </CardContent>
         </Card>
       </div>}
-      {tab === 'Logs' && <LogViewer nodeID={nodeID} containerId={containerId} />}
+      {tab === 'Logs' && <LogViewer nodeID={nodeID} containerId={row.id} />}
       {tab === 'Files' && <FileManager nodeID={nodeID} container={row} onDirtyChange={setFilesDirty} />}
-      {tab === 'Terminal' && <TerminalView nodeID={nodeID} containerId={containerId} />}
-      {tab === 'Monitoring' && <MonitoringView nodeID={nodeID} containerID={containerId} name={row.name} />}
-      {tab === 'Events' && <EventsView nodeID={nodeID} containerId={containerId} />}
+      {tab === 'Terminal' && <TerminalView nodeID={nodeID} containerId={row.id} />}
+      {tab === 'Monitoring' && <MonitoringView nodeID={nodeID} containerID={row.id} name={row.name} />}
+      {tab === 'Events' && <EventsView nodeID={nodeID} containerId={row.id} />}
       {tab === 'Inspect' && (
         <Card>
           <CardContent>

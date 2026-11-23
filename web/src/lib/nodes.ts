@@ -63,3 +63,15 @@ export const fleetGroupQuery = (filter: NodeGroupFilter): string => {
 
 export const nodePath = (nodeID: string, path: string) => `/nodes/${encodeURIComponent(nodeID)}${path}`
 export const currentNodePath = (path: string) => nodePath(useUIStore.getState().currentNodeID, path)
+
+export function routeNodeSearch(search: Record<string, unknown>): { node?: string } {
+  if (search.node === undefined) return {}
+  return { node: typeof search.node === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(search.node) ? search.node : '' }
+}
+
+export function defaultDockerNode(nodes: DockerNode[], currentID: string) {
+  return nodes.find(node => node.id === currentID && node.enabled)
+    ?? nodes.find(node => node.enabled && node.connection_type === 'unix')
+    ?? nodes.find(node => node.enabled)
+    ?? nodes[0]
+}

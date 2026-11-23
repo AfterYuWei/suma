@@ -17,6 +17,7 @@ export interface DeliveryProject {
   created_at: string
   updated_at: string
 	node_ids: string[]
+  latest_publication?: PublicationSummary
 }
 
 export interface GitRepositoryConfiguration {
@@ -32,6 +33,9 @@ export interface GitConnectionInput {
   repository: Pick<GitRepositoryConfiguration, 'clone_url' | 'ref_type' | 'ref' | 'authentication'>
   node_ids: string[]
 }
+
+export type PublicationSummary = { id: number; status: string; commit_sha: string }
+export type DeliveryRuntimeSummary = { total: number; known: number; healthy: number; unpublished: number; degraded: boolean }
 
 export interface GitConnectionResult {
   commit_sha?: string
@@ -322,4 +326,27 @@ export interface DeliveryHistoryPage {
   total: number
   page: number
   page_size: number
+}
+
+export function publicationFailed(status: string | undefined) {
+  return status === 'failed' || status === 'partial_failed' || status === 'interrupted' || status === 'rollback_failed'
+}
+
+export function publicationRunning(status: string | undefined) {
+  return status !== undefined && ['pending', 'running', 'validating', 'pulling', 'deploying', 'verifying', 'rolling_back'].includes(status)
+}
+
+export function summarizeRuntime(nodes: CDDrift['nodes']): DeliveryRuntimeSummary {
+  let known = 0, healthy = 0, unpublished = 0
+  let degraded = false
+  for (const node of nodes) {
+    if (node.runtime_available) {
+      known++
+      if (node.runtime_healthy) healthy++
+      degraded ||= node.drifted || !node.runtime_healthy
+    } else if (node.reason_code === 'no_active_release') {
+      unpublished++
+    }
+  }
+  return { total: nodes.length, known, healthy, unpublished, degraded }
 }

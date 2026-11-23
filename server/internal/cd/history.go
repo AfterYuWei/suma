@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/suma/suma/server/internal/database"
 	"gorm.io/gorm"
 )
 
@@ -47,6 +48,54 @@ type HistoryPage struct {
 	Total    int64           `json:"total"`
 	Page     int             `json:"page"`
 	PageSize int             `json:"page_size"`
+}
+
+// PublicationFailuresByTask locates actual publication evidence for inbox
+// notifications, including failures reported by a batch's per-node task.
+func (s *Service) PublicationFailuresByTask(ctx context.Context, ids []string) (map[string]string, error) {
+	matched := make(map[string]string)
+	if len(ids) == 0 {
+		return matched, nil
+	}
+	var children []struct {
+		ID           string
+		ParentTaskID string
+	}
+	db := s.db.WithContext(ctx)
+	if err := db.Model(&database.Task{}).Select("id, parent_task_id").
+		Where("id IN ? AND type = ? AND parent_task_id <> ''", ids, "cd.deploy.node").Scan(&children).Error; err != nil {
+		return nil, err
+	}
+	candidate := make(map[string]string, len(ids))
+	for _, id := range ids {
+		candidate[id] = id
+	}
+	for _, child := range children {
+		candidate[child.ID] = child.ParentTaskID
+	}
+	taskIDs := make([]string, 0, len(candidate))
+	for _, id := range candidate {
+		taskIDs = append(taskIDs, id)
+	}
+	var recorded []string
+	statuses := []string{StatusFailed, StatusPartialFailed, StatusInterrupted, "rollback_failed"}
+	if err := db.Raw(`
+		SELECT task_id FROM delivery_records WHERE task_id IN ? AND status IN ?
+		UNION
+		SELECT task_id FROM project_cd_records WHERE task_id IN ? AND status IN ? AND operation IN ?
+	`, taskIDs, statuses, taskIDs, statuses, []string{"apply", "retry", "rollback"}).Scan(&recorded).Error; err != nil {
+		return nil, err
+	}
+	failures := make(map[string]bool, len(recorded))
+	for _, id := range recorded {
+		failures[id] = true
+	}
+	for id, taskID := range candidate {
+		if failures[taskID] {
+			matched[id] = taskID
+		}
+	}
+	return matched, nil
 }
 
 type TaskReleaseEvidence struct {

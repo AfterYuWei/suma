@@ -25,10 +25,11 @@ type Sender interface {
 	Send(context.Context, Channel, Secrets, Message) (string, error)
 }
 type Dependencies struct {
-	Sender        Sender
-	Now           func() time.Time
-	OnError       func(error)
-	FeishuConnect func(context.Context, Channel, Secrets, func(ConnectionStatus), func(Incoming) error)
+	Sender           Sender
+	Now              func() time.Time
+	OnError          func(error)
+	FeishuConnect    func(context.Context, Channel, Secrets, func(ConnectionStatus), func(Incoming) error)
+	DeliveryFailures func(context.Context, []string) (map[string]string, error)
 }
 type Service struct {
 	db              *gorm.DB
@@ -589,29 +590,6 @@ func matches(tx *gorm.DB, c RuleConfig, e event.Event) bool {
 }
 func urgent(e event.Event) bool {
 	return e.Severity == "critical" || e.Type == "cd.awaiting_approval"
-}
-func (s *Service) Inbox(ctx context.Context, userID uint) (Inbox, error) {
-	var rows []database.NotificationEvent
-	err := s.db.WithContext(ctx).Order("created_at DESC").Limit(200).Find(&rows).Error
-	out := Inbox{Items: []InboxEvent{}}
-	if err != nil {
-		return out, err
-	}
-	var reads []database.NotificationRead
-	if err = s.db.WithContext(ctx).Where("user_id = ?", userID).Find(&reads).Error; err != nil {
-		return out, err
-	}
-	read := map[string]bool{}
-	for _, r := range reads {
-		read[r.EventID] = true
-	}
-	for _, r := range rows {
-		var e event.Event
-		_ = json.Unmarshal([]byte(r.DataJSON), &e)
-		out.Items = append(out.Items, InboxEvent{Event: e, Read: read[r.ID], Occurrences: r.Occurrences, LastOccurredAt: r.LastOccurredAt, ResolvedAt: r.ResolvedAt})
-	}
-	err = s.db.WithContext(ctx).Model(&database.NotificationEvent{}).Where("id NOT IN (?)", s.db.Model(&database.NotificationRead{}).Select("event_id").Where("user_id = ?", userID)).Count(&out.Unread).Error
-	return out, err
 }
 func (s *Service) Read(ctx context.Context, userID uint, id string) error {
 	var row database.NotificationEvent

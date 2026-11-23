@@ -60,6 +60,8 @@ async function setup(page: Page, options: {
     else if (path === '/nodes') data = ['local', 'edge-hk'].map(id => ({ id, name: id, enabled: true, connection_type: id === 'local' ? 'unix' : 'tcp', status: 'online', group_ids: [1] }))
     else if (path === '/node-groups') data = [{ id: 1, name: 'Default', is_default: true }]
     else if (path === '/notifications/inbox') data = { items: [], unread: 0 }
+    else if (path.endsWith('/projects')) data = [{ ...project, source: 'managed', service_count: project.declared_service_names.length, instance_count: nodeRows.length }]
+    else if (path.endsWith('/containers')) data = nodeRows
     else if (path.endsWith('/projects/compose/database/services')) {
       if (options.error === 'services') return route.fulfill({ status: 503, json: { code: 1, message: 'Engine unavailable', data: null } })
       data = nodeRows
@@ -85,7 +87,7 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
     const { zh, list } = await setup(page, { language, theme })
     const mysql = list.getByTestId('service-group').filter({ hasText: 'mysql' })
     await expect(mysql.getByRole('link', { name: 'database-mysql-1', exact: true })).toBeVisible()
-    await expect(mysql.getByRole('link', { name: 'database-mysql-1', exact: true })).toHaveAttribute('href', `/containers/${containers[0].id}`)
+    await expect(mysql.getByRole('link', { name: 'database-mysql-1', exact: true })).toHaveAttribute('href', `/containers/${containers[0].id}?node=local`)
     await expect(mysql.getByText(zh ? 'CPU 合计' : 'Total CPU', { exact: true })).toBeVisible()
     await expect(mysql.getByText('0.4%', { exact: true })).toHaveCount(1)
     if (width === 1440) expect((await mysql.boundingBox())?.width).toBeGreaterThan(700)
@@ -140,6 +142,10 @@ test('pagination includes undeployed services and resets on node change', async 
   await expect(list.getByText('worker-21', { exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Current Docker node', exact: true }).click()
   await page.getByRole('option', { name: /edge-hk/ }).click()
+  await expect(page).toHaveURL('/projects?node=edge-hk')
+  await page.getByRole('link', { name: 'database', exact: true }).click()
+  await expect(page).toHaveURL('/projects/compose/database?node=edge-hk')
+  await page.getByRole('tab', { name: 'Services', exact: true }).click()
   await expect(list.getByRole('button', { name: /Service details edge-only/ })).toBeVisible()
   await expect(pagination).toHaveCount(0)
   await expect(list.getByRole('button', { name: /Service details mysql/ })).toHaveCount(0)
@@ -165,7 +171,7 @@ test('changing project routes releases the old container Dialog and its stream',
   const dialog = page.getByRole('dialog', { name: 'database-mysql-1', exact: true })
   await expect(dialog).toContainText('project route log')
   await page.evaluate(() => { history.pushState(null, '', '/projects/compose/database-other'); window.dispatchEvent(new PopStateEvent('popstate')) })
-  await expect(page).toHaveURL(/database-other$/)
+  await expect(page).toHaveURL('/projects/compose/database-other?node=local')
   await expect(dialog).toHaveCount(0)
   await expect.poll(() => opened > 0 && closed === opened).toBe(true)
 })

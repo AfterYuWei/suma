@@ -157,7 +157,7 @@ const parseBody = (init?: RequestInit): Record<string, unknown> => {
 const authenticated = () => typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey) === '1'
 const requireSession = () => { if (!authenticated()) throw new ApiError('请先登录演示环境', 40101, 401) }
 const wait = () => new Promise((resolve) => setTimeout(resolve, 90))
-const nodeContainers = (id: string) => containerSets[id] ?? containerSets.local
+const nodeContainers = (id: string) => containerSets[id] ?? []
 
 function completedDemoTask(input: Pick<TaskRecord, 'type' | 'name' | 'node_id' | 'params' | 'result' | 'parent_task_id'>): TaskRecord {
   const at = new Date().toISOString()
@@ -256,6 +256,28 @@ for (const project of deliveryProjects) {
 }
 taskCenter.upsert({ name: 'media-stack image check', kind: 'image.update', node_id: 'local', subject: 'media-stack', params: { project: 'media-stack', auto_apply: false }, cron: '0 4 * * *', timezone: 'UTC', schedule_type: 'cron', enabled: false })
 
+function demoRecordForRelease(project: DeliveryProject, release: DeliveryRelease): DeliveryRecord {
+  return {
+    id: release.id + 1000, project_id: project.id, release_id: release.id, operation: 'deploy', actor_name: release.trigger_actor, trigger_type: release.trigger_type, status: release.status,
+    snapshot_complete: true, config_hash: release.config_hash, image_references: release.image_references, compose_files: release.compose_files, environment_file: '.env', environment: [], node_ids: [...project.node_ids], registry_credential_ids: [1], deployment_timeout: 180, auto_rollback: true, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: release.created_at,
+    task_id: release.task_id, attempts: (release.deployments || []).flatMap(deployment => (deployment.attempts || []).map(attempt => ({ ...attempt, node_id: deployment.node_id, node_name: deployment.node_name }))),
+  }
+}
+
+function demoPublicationRecords(project: DeliveryProject) {
+  const existing = deliveryRecords.get(project.name)
+  if (existing) return existing
+  const recordRows = releases.filter(release => release.project_id === project.id).map(release => demoRecordForRelease(project, release))
+  const projectRecords = recordRows.filter(record => record.status !== 'awaiting_approval')
+  deliveryRecords.set(project.name, projectRecords)
+  return projectRecords
+}
+
+function latestDemoPublication(project: DeliveryProject) {
+  const record = demoPublicationRecords(project).find(item => item.operation !== 'auto_rollback')
+  return record && { id: record.id, status: record.status, commit_sha: record.commit_sha }
+}
+
 function demoDeliveryHistory(): DeliveryHistoryRecord[] {
     const history: DeliveryHistoryRecord[] = []
     for (const [name, records] of deliveryRecords) for (const record of records) history.push({id:`continuous_delivery:${name}:${record.id}`,source:'continuous_delivery',record_id:record.id,project_id:record.project_id,project_name:name,release_id:record.release_id,node_exists:false,node_ids:record.node_ids,operation:record.operation,status:record.status,actor_name:record.actor_name,task_id:record.task_id||'',source_record_id:record.source_record_id,commit_sha:record.commit_sha,config_hash:record.config_hash,failure_reason:record.failure_reason||'',created_at:record.created_at,finished_at:record.finished_at})
@@ -293,7 +315,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
   if (centerResult !== undefined) return clone(centerResult) as T
   const monitoringResult = mockMonitoring(pathname, method, body, url)
   if (monitoringResult !== undefined) return monitoringResult as T
-  const operationsResult = mockNotifications(pathname, method, body)
+  const operationsResult = mockNotifications(pathname, method, body, url.searchParams)
  if (operationsResult !== undefined) { persistMockNotifications(); return clone(operationsResult) as T }
  const cleanupResult = mockCleanup.handle(pathname, method, body, url)
   if (cleanupResult !== undefined) {
@@ -499,7 +521,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     })
     return clone({ nodes: fleetNodes }) as T
   }
-  if (pathname === '/cd/overview') return clone({ projects: deliveryProjects.map((project) => ({ name: project.name, configured: project.configured, automation_enabled: project.automation_enabled, repository_url: project.repository_url, git_ref: project.git_ref, reconcile_mode: project.name === 'gateway-prod' ? 'auto' : 'manual', node_ids: project.node_ids, drifted: false, runtime_healthy: true, active_release: { id: project.active_release_id, status: 'succeeded', commit_sha: project.desired_commit, trigger_type: 'webhook', created_at: now }, latest_release: { id: project.active_release_id, status: 'succeeded', commit_sha: project.desired_commit, trigger_type: 'webhook', created_at: now }, awaiting_approval: false, releasing: false })), totals: { projects: 2, configured: 2, releasing: 0, awaiting_approval: 0, drifted: 0, healthy: 2 } }) as T
+  if (pathname === '/cd/overview') return clone({ projects: deliveryProjects.map((project) => ({ name: project.name, configured: project.configured, automation_enabled: project.automation_enabled, repository_url: project.repository_url, git_ref: project.git_ref, reconcile_mode: project.name === 'gateway-prod' ? 'auto' : 'manual', node_ids: project.node_ids, runtime: { total: project.node_ids.length, known: project.active_release_id ? project.node_ids.length : 0, healthy: project.active_release_id ? project.node_ids.length : 0, unpublished: project.active_release_id ? 0 : project.node_ids.length, degraded: false }, latest_publication: latestDemoPublication(project), drifted: false, runtime_healthy: true, active_release: { id: project.active_release_id, status: 'succeeded', commit_sha: project.desired_commit, trigger_type: 'webhook', created_at: now }, latest_release: { id: project.active_release_id, status: 'succeeded', commit_sha: project.desired_commit, trigger_type: 'webhook', created_at: now }, awaiting_approval: false, releasing: false })), totals: { projects: 2, configured: 2, releasing: 0, awaiting_approval: 0, drifted: 0, healthy: 2 } }) as T
 
   if (pathname === '/tasks') {
     const scope = url.searchParams.get('scope') || 'control_plane'
@@ -545,7 +567,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     const page=Number(url.searchParams.get('page')||1),pageSize=Number(url.searchParams.get('page_size')||20)
     return clone({items:filtered.slice((page-1)*pageSize,page*pageSize),total:filtered.length,page,page_size:pageSize}) as T
   }
-  if (pathname === '/delivery-projects' && method === 'GET') return clone(deliveryProjects) as T
+  if (pathname === '/delivery-projects' && method === 'GET') return clone(deliveryProjects.map(project => ({ ...project, latest_publication: latestDemoPublication(project) }))) as T
   if (pathname === '/delivery-projects' && method === 'POST') {
     const name = String(body.name || '')
     if (!/^[a-z0-9][a-z0-9_-]{0,127}$/.test(name)) throw new ApiError('Invalid delivery project name', 17713, 409)
@@ -624,13 +646,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       return clone(deliveryConfigurations.get(name) || cdConfiguration(name)) as T
     }
     if (suffix === '/drift') return clone({ drifted: false, status: 'healthy', desired_commit: project.desired_commit ?? '', observed_commit: project.observed_commit ?? '', active_commit: project.observed_commit ?? '', active_release_id: project.active_release_id, runtime_healthy: true, checked_at: now, nodes: project.node_ids.map((nodeID) => ({ node_id: nodeID, node_name: nodes.find((item) => item.id === nodeID)?.name ?? nodeID, runtime_available: true, runtime_healthy: true, health_checks: 1, runtime_containers: 1, status: 'healthy' as const, drifted: false, active_release_id: project.active_release_id, active_commit: project.observed_commit, health_summary: '[{"State":"running","Health":"healthy"}]', checked_at: now })) } satisfies CDDrift) as T
-    const recordRows: DeliveryRecord[] = releases.filter(release => release.project_id === project.id).map(release => ({
-      id: release.id + 1000, project_id: project.id, release_id: release.id, operation: 'deploy', actor_name: release.trigger_actor, trigger_type: release.trigger_type, status: release.status,
-      snapshot_complete: true, config_hash: release.config_hash, image_references: release.image_references, compose_files: release.compose_files, environment_file: '.env', environment: [], node_ids: [...project.node_ids], registry_credential_ids: [1], deployment_timeout: 180, auto_rollback: true, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: release.created_at,
-      task_id: release.task_id, attempts: (release.deployments || []).flatMap(deployment => (deployment.attempts || []).map(attempt => ({ ...attempt, node_id: deployment.node_id, node_name: deployment.node_name }))),
-    }))
-    const projectRecords = deliveryRecords.get(name) || recordRows.filter(record => record.status !== 'awaiting_approval')
-    deliveryRecords.set(name, projectRecords)
+    const projectRecords = demoPublicationRecords(project)
     if (suffix.startsWith('/release-plans') || suffix === '/release-activity') {
       const config = clone(deliveryConfigurations.get(name) || cdConfiguration(name))
       return clone(mockReleasePlans(`batch/${name}`, suffix, method, body, url.searchParams.get('task_id'), JSON.stringify(config), result => completedDemoTask({type: 'cd.prepare', name: `Prepare ${name}`, params: {project: name}, result}), request => {
@@ -675,7 +691,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       if (actionMatch[2] === 'reject') { release.status = 'rejected'; return clone(release) as T }
       const source = actionMatch[2] === 'rollback' ? projectRecords.find(record => record.id === body.record_id && record.release_id === release.id) : undefined
       if (actionMatch[2] === 'rollback' && !source) throw new ApiError('Configuration record not found', 17706, 404)
-      const baseRecord = source || recordRows.find(record => record.release_id === release.id)
+      const baseRecord = source || demoRecordForRelease(project, release)
       if (!baseRecord) throw new ApiError('Configuration record not found', 17706, 404)
       const overrideNodes = Array.isArray(body.node_ids) && body.node_ids.every((node): node is string => typeof node === 'string') ? body.node_ids : undefined
       const record: DeliveryRecord = { ...baseRecord, id: Math.max(...projectRecords.map(record => record.id), 1000) + 1, operation: source ? 'manual_rollback' : 'deploy', source_record_id: source?.id, status: 'succeeded', actor_name: user.username, node_ids: overrideNodes || source?.node_ids || cdConfiguration(name).node_ids, created_at: new Date().toISOString() }
@@ -705,6 +721,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       const created = new Date().toISOString()
       const row: ContainerSummary = { id, name: input.name, image: input.image, command: input.command.join(' '), created, state: input.start ? 'running' : 'created', status: input.start ? 'Up' : 'Created', ports: input.ports.map(port => ({ private_port: port.container_port, public_port: port.host_port || 32768, type: port.protocol, ip: port.host_ip })), networks: input.network === 'none' ? [] : [{ name: input.network }], labels: {}, cpu_percent: 0, memory_bytes: 0, uptime_seconds: 0 }
       containers.push(row)
+      containerSets[nodeID] = containers
       createdContainerDetails.set(nodeID + ':' + id, { ...row, pid: input.start ? 1 : 0, entrypoint: input.entrypoint, working_directory: input.working_directory, restart_policy: input.restart_policy, read_only_rootfs: input.read_only_rootfs, network_mode: input.network, environment: input.environment.map(variable => ({ key: variable.key, sensitive: true })), mounts: input.mounts.map(mount => ({ type: mount.type, name: mount.type === 'volume' ? mount.source : undefined, source: mount.source, destination: mount.target, read_write: !mount.read_only })), networks: (row.networks ?? []).map(network => ({ name: network.name, ip_address: '', gateway: '', mac_address: '' })) })
       const task: TaskRecord = { id: crypto.randomUUID(), scope: 'node', node_id: nodeID, node_name: node.name, type: 'container.create', name: 'Create ' + input.name, status: 'success', progress: 100, message: 'Container ready: ' + id, created_at: created }
       createdContainerIDs.set(task.id, id)
@@ -806,14 +823,16 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     }
     const observationMatch = suffix.match(/^\/containers\/([^/]+)\/(runtime|events)$/)
     if (observationMatch) {
-      const row = containers.find(item => item.id === observationMatch[1]) ?? containers[0]
+      const row = containers.find(item => item.id === observationMatch[1])
+      if (!row) throw new ApiError('Container not found', 20212, 404)
       if (observationMatch[2] === 'runtime') return clone(demoContainerDiagnostics(row)) as T
       const actions = ['create', 'start', 'health_status', 'restart', 'health_status']
       return clone({ source: 'docker', coverage: 'engine_retained', requested_since: url.searchParams.get('since'), requested_until: url.searchParams.get('until'), truncated: false, events: actions.map((action, i) => { const time = Date.now() - (actions.length - i) * 60_000; return { id: `demo-${row.id}-${i}`, node_id: nodeID, container_id: row.id, time: new Date(time).toISOString(), time_nano: String(BigInt(time) * 1000000n), action, exit_code: null, health_status: action === 'health_status' ? i === 2 ? 'unhealthy' : 'healthy' : undefined } }) }) as T
     }
     const containerMatch = suffix.match(/^\/containers\/([^/]+)(?:\/(start|stop|restart|pause|unpause))?$/)
     if (containerMatch) {
-      const row = containers.find((item) => item.id === containerMatch[1]) ?? containers[0]
+      const row = containers.find(item => item.id === containerMatch[1])
+      if (!row) throw new ApiError('Container not found', 20212, 404)
       const action = containerMatch[2]
       if (action) { row.state = action === 'stop' ? 'exited' : action === 'pause' ? 'paused' : 'running'; row.status = row.state === 'running' ? 'Up a few seconds' : row.state }
       if (method === 'PATCH' && typeof body.name === 'string') row.name = body.name

@@ -18,28 +18,45 @@ type ReleaseSummary struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type PublicationSummary struct {
+	ID        uint   `json:"id"`
+	ProjectID uint   `json:"-"`
+	Status    string `json:"status"`
+	CommitSHA string `json:"commit_sha"`
+}
+
+type RuntimeSummary struct {
+	Total       int  `json:"total"`
+	Known       int  `json:"known"`
+	Healthy     int  `json:"healthy"`
+	Unpublished int  `json:"unpublished"`
+	Degraded    bool `json:"degraded"`
+}
+
 // ProjectOverview is the control-plane view of one delivery project. CD is a
 // global feature: it aggregates releases, drift, and target nodes instead of
 // belonging to a single node.
 type ProjectOverview struct {
-	AutomationEnabled bool            `json:"automation_enabled"`
-	Name              string          `json:"name"`
-	Configured        bool            `json:"configured"`
-	RepositoryURL     string          `json:"repository_url,omitempty"`
-	GitRef            string          `json:"git_ref,omitempty"`
-	ReconcileMode     string          `json:"reconcile_mode"`
-	NodeIDs           []string        `json:"node_ids"`
-	DesiredCommit     string          `json:"desired_commit,omitempty"`
-	ActiveCommit      string          `json:"active_commit,omitempty"`
-	ActiveReleaseID   *uint           `json:"active_release_id,omitempty"`
-	Drifted           bool            `json:"drifted"`
-	DriftStatus       string          `json:"drift_status"`
-	RuntimeHealthy    bool            `json:"runtime_healthy"`
-	DriftReason       string          `json:"drift_reason,omitempty"`
-	ActiveRelease     *ReleaseSummary `json:"active_release,omitempty"`
-	LatestRelease     *ReleaseSummary `json:"latest_release,omitempty"`
-	AwaitingApproval  bool            `json:"awaiting_approval"`
-	Releasing         bool            `json:"releasing"`
+	AutomationEnabled bool                `json:"automation_enabled"`
+	Name              string              `json:"name"`
+	Configured        bool                `json:"configured"`
+	RepositoryURL     string              `json:"repository_url,omitempty"`
+	GitRef            string              `json:"git_ref,omitempty"`
+	ReconcileMode     string              `json:"reconcile_mode"`
+	NodeIDs           []string            `json:"node_ids"`
+	DesiredCommit     string              `json:"desired_commit,omitempty"`
+	ActiveCommit      string              `json:"active_commit,omitempty"`
+	ActiveReleaseID   *uint               `json:"active_release_id,omitempty"`
+	Drifted           bool                `json:"drifted"`
+	DriftStatus       string              `json:"drift_status"`
+	RuntimeHealthy    bool                `json:"runtime_healthy"`
+	DriftReason       string              `json:"drift_reason,omitempty"`
+	ActiveRelease     *ReleaseSummary     `json:"active_release,omitempty"`
+	LatestRelease     *ReleaseSummary     `json:"latest_release,omitempty"`
+	AwaitingApproval  bool                `json:"awaiting_approval"`
+	Releasing         bool                `json:"releasing"`
+	LatestPublication *PublicationSummary `json:"latest_publication,omitempty"`
+	Runtime           RuntimeSummary      `json:"runtime"`
 }
 
 type OverviewTotals struct {
@@ -64,6 +81,10 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	if err := s.db.WithContext(ctx).Order("name ASC").Find(&rows).Error; err != nil {
 		return Overview{}, err
 	}
+	publications, err := s.latestPublications(ctx, rows)
+	if err != nil {
+		return Overview{}, err
+	}
 	result := Overview{Projects: make([]ProjectOverview, len(rows))}
 	var wait sync.WaitGroup
 	for index := range rows {
@@ -71,6 +92,7 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 		go func(index int) {
 			defer wait.Done()
 			result.Projects[index] = s.projectOverview(ctx, rows[index])
+			result.Projects[index].LatestPublication = publications[rows[index].ID]
 		}(index)
 	}
 	wait.Wait()
@@ -108,6 +130,7 @@ func (s *Service) projectOverview(ctx context.Context, row database.DeliveryProj
 	}
 	if nodeIDs, err := s.projectNodeIDs(ctx, row.ID); err == nil {
 		item.NodeIDs = nodeIDs
+		item.Runtime.Total = len(nodeIDs)
 	}
 	var releases []database.DeliveryRelease
 	if err := s.db.WithContext(ctx).Where("project_id = ? AND canonical_release_id IS NULL", row.ID).Order("id DESC").Limit(50).Find(&releases).Error; err == nil && len(releases) > 0 {
@@ -143,6 +166,18 @@ func (s *Service) projectOverview(ctx context.Context, row database.DeliveryProj
 		item.DriftStatus = drift.Status
 		item.RuntimeHealthy = drift.RuntimeHealthy
 		item.DriftReason = drift.Reason
+		item.Runtime.Total = len(drift.Nodes)
+		for _, node := range drift.Nodes {
+			if node.RuntimeAvailable {
+				item.Runtime.Known++
+				if node.RuntimeHealthy {
+					item.Runtime.Healthy++
+				}
+				item.Runtime.Degraded = item.Runtime.Degraded || node.Drifted || !node.RuntimeHealthy
+			} else if node.ReasonCode == "no_active_release" {
+				item.Runtime.Unpublished++
+			}
+		}
 		item.ActiveReleaseID = drift.ActiveReleaseID
 		item.ActiveCommit = drift.ActiveCommit
 		item.ActiveRelease = nil
@@ -158,4 +193,33 @@ func (s *Service) projectOverview(ctx context.Context, row database.DeliveryProj
 		item.DriftReason = "drift state unavailable"
 	}
 	return item
+}
+
+// Use the same latest user-facing operation for the overview and project list.
+// Automatic rollback has its own historical record and cannot hide a failed release.
+func (s *Service) latestPublications(ctx context.Context, projects []database.DeliveryProject) (map[uint]*PublicationSummary, error) {
+	result := make(map[uint]*PublicationSummary, len(projects))
+	if len(projects) == 0 {
+		return result, nil
+	}
+	ids := make([]uint, 0, len(projects))
+	for _, project := range projects {
+		ids = append(ids, project.ID)
+	}
+	var rows []PublicationSummary
+	err := s.db.WithContext(ctx).Raw(`
+		SELECT DISTINCT ON (records.project_id) records.id, records.project_id, records.status,
+			COALESCE(releases.commit_sha, '') AS commit_sha
+		FROM delivery_records AS records
+		LEFT JOIN delivery_releases AS releases ON releases.id = records.release_id
+		WHERE records.project_id IN ? AND records.operation <> ?
+		ORDER BY records.project_id, records.id DESC
+	`, ids, AttemptAutoRollback).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		result[row.ProjectID] = &row
+	}
+	return result, nil
 }

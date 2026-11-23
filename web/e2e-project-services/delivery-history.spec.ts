@@ -74,7 +74,7 @@ test('history switches to the originating node and opens project CD',async({page
  const remote=page.locator('[data-record-id="project_cd:2"]')
  await remote.locator('summary').click()
  await remote.getByRole('button',{name:'Open project CD',exact:true}).click()
- await expect(page).toHaveURL(/\/projects\/compose\/app\?view=cd$/)
+ await expect(page).toHaveURL(url => url.pathname === '/projects/compose/app' && url.searchParams.get('view') === 'cd' && url.searchParams.get('node') === 'remote')
  await expect(page.getByRole('tab',{name:'Publish',exact:true})).toHaveAttribute('aria-selected','true')
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('suma-node'))).toBe('remote')
  expect(requests.some(path=>path==='/nodes/remote/projects/compose/app')).toBe(true)

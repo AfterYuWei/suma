@@ -25,6 +25,7 @@ interface UIState {
   setCommandOpen: (open: boolean) => void
   toggleSidebar: () => void
   setCurrentNodeID: (nodeID: string) => Promise<boolean>
+  syncRoutedNode: (nodeID: string) => void
 	setCurrentGroupFilter: (filter: NodeGroupFilter) => void
   setLogTail: (tail: LogTail) => void
   setListPageSize: (pageSize: ListPageSize) => void
@@ -62,7 +63,7 @@ const storedNodeCardOrder = readNodeCardOrder()
 const storedResolvedDark = applyTheme(storedTheme)
 document.documentElement.lang = storedLanguage
 
-export const useUIStore = create<UIState>((set) => ({
+export const useUIStore = create<UIState>((set, get) => ({
   theme: storedTheme,
   resolvedDark: storedResolvedDark,
   language: storedLanguage,
@@ -87,9 +88,13 @@ export const useUIStore = create<UIState>((set) => ({
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
   setCurrentNodeID: async (currentNodeID) => {
     if (!await allowProjectNodeChange()) return false
+    get().syncRoutedNode(currentNodeID)
+    return true
+  },
+  syncRoutedNode: (currentNodeID) => {
+    if (currentNodeID === get().currentNodeID) return
     localStorage.setItem('suma-node', currentNodeID)
     set({ currentNodeID })
-    return true
   },
 	setCurrentGroupFilter: (currentGroupFilter) => { localStorage.setItem('suma-node-group', currentGroupFilter); set({ currentGroupFilter }) },
   setLogTail: (logTail) => { localStorage.setItem('suma-log-tail', String(logTail)); set({ logTail }) },

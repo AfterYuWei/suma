@@ -1,3 +1,5 @@
+import { useResourceNode } from '../lib/node-resource-context'
+import { NodeResourceError } from '../components/shell/node-resource-route'
 import { MonitoringView } from '../features/monitoring/view'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,7 +17,6 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
-import { ErrorState } from '../components/ui/error-state'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../components/ui/input-group'
 import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
@@ -33,7 +34,6 @@ import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { useDateTime } from '../lib/time-zone'
 import { confirmDialog, promptDialog } from '../stores/dialog'
-import { useUIStore } from '../stores/ui'
 import { EmptyState, ResourceFrame } from './images'
 
 const memory = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(0)} MB`
@@ -57,13 +57,14 @@ const creationTime = (value: string, formatter: Intl.DateTimeFormat) => {
 const stateLabel = (state: string, zh: boolean) => zh ? ({ running: '运行中', paused: '已暂停', restarting: '重启中', exited: '已停止', dead: '异常', created: '已创建' }[state] ?? state) : state
 const healthLabel = (health: string | null | undefined, zh: boolean) => ({ healthy: zh ? '健康' : 'Healthy', unhealthy: zh ? '不健康' : 'Unhealthy', starting: zh ? '检查启动中' : 'Starting', syncing: zh ? '同步中' : 'Syncing', none: zh ? '未配置' : 'No check' }[health ?? ''] ?? (zh ? '未知' : 'Unknown'))
 
-export function ContainersPage() {
+export function ContainersPage(): React.JSX.Element | null {
   const pathname = useLocation({ select: location => location.pathname })
   return pathname === '/containers' ? <LiveContainersPage /> : null
 }
 function LiveContainersPage() {
   const navigate = useNavigate()
-  const nodeID = useUIStore((state) => state.currentNodeID)
+  const node = useResourceNode()
+  const nodeID = node.id
   const view = useContainerViewStore(state => state.views[nodeID]) ?? defaultContainerView
   const updateView = useContainerViewStore(state => state.update)
   const filter = view.search
@@ -183,9 +184,9 @@ function LiveContainersPage() {
   </>
 
   return <ResourceFrame compact title={t('containers')} detail={zh ? `${rows.length === query.data?.length ? '' : `${rows.length} / `}${query.data?.length ?? 0} 个容器` : `${rows.length === query.data?.length ? '' : `${rows.length} / `}${query.data?.length ?? 0} containers`} lead={statusStrip} action={toolbar}>
-      <div className="mb-3 flex justify-end"><Button disabled={!nodeID} nativeButton={false} render={<Link to="/containers/new" />}><Plus />{zh ? '新增容器' : 'New container'}</Button></div>
+      <div className="mb-3 flex justify-end"><Button disabled={!nodeID} nativeButton={false} render={<Link to="/containers/new" search={{ node: nodeID }} />}><Plus />{zh ? '新增容器' : 'New container'}</Button></div>
       {query.isPending && <LoadingState compact rows={7} label={zh ? '正在加载容器' : 'Loading containers'} />}
-      {query.isError && <ErrorState description={zh ? '无法连接 Docker Engine。' : 'Unable to reach the Docker Engine.'} />}
+      {query.isError && <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} />}
       {!!operationError && (
         <Alert variant="destructive" className="w-full">
           <CircleAlert />
@@ -243,7 +244,7 @@ function LiveContainersPage() {
                   </TableCell>
                   <TableCell>
                     <div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5">
-                      <TooltipHint content={row.name}><Link to="/containers/$containerId" params={{ containerId: row.id }} className="truncate text-left font-medium hover:underline">{row.name}</Link></TooltipHint>
+                      <TooltipHint content={row.name}><Link to="/containers/$containerId" params={{ containerId: row.id }} search={{ node: nodeID }} className="truncate text-left font-medium hover:underline">{row.name}</Link></TooltipHint>
                       <TooltipHint content={row.id}><span className="font-mono text-xs leading-5 text-muted-foreground">{row.id.slice(0, 12)}</span></TooltipHint>
                     </div>
                   </TableCell>
@@ -269,7 +270,7 @@ function LiveContainersPage() {
                   <TableCell>
                     <div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5">
                       <TooltipHint content={row.image}><span className="truncate text-left">{row.image}</span></TooltipHint>
-                      {project ? <TooltipHint content={`Compose · ${project}${service ? ` / ${service}` : ''}`}><span className="truncate text-left text-xs leading-5 text-muted-foreground"><Link to="/projects/$backend/$projectName" params={{ backend: 'compose', projectName: project }} className="hover:underline">{project}</Link>{service && <> / {service}</>}</span></TooltipHint> : <span className="text-xs leading-5 text-muted-foreground">{zh ? '独立容器' : 'Standalone'}</span>}
+                      {project ? <TooltipHint content={`Compose · ${project}${service ? ` / ${service}` : ''}`}><span className="truncate text-left text-xs leading-5 text-muted-foreground"><Link to="/projects/$backend/$projectName" params={{ backend: 'compose', projectName: project }} search={{ node: nodeID }} className="hover:underline">{project}</Link>{service && <> / {service}</>}</span></TooltipHint> : <span className="text-xs leading-5 text-muted-foreground">{zh ? '独立容器' : 'Standalone'}</span>}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -279,7 +280,7 @@ function LiveContainersPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <ContainerActions trend={()=>toggleTrend(row.id)} expanded={expanded===row.id} row={row} zh={zh} pending={action.isPending && action.variables?.id === row.id} open={(tab) => void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, hash: tab })} run={(name) => action.mutate({ id: row.id, name })} rename={() => void renameContainer(row)} kill={() => void killContainer(row)} remove={() => void removeContainer(row)} />
+                    <ContainerActions trend={()=>toggleTrend(row.id)} expanded={expanded===row.id} row={row} zh={zh} pending={action.isPending && action.variables?.id === row.id} open={(tab) => void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID }, hash: tab })} run={(name) => action.mutate({ id: row.id, name })} rename={() => void renameContainer(row)} kill={() => void killContainer(row)} remove={() => void removeContainer(row)} />
                   </TableCell>
                 </TableRow>
                 {expanded===row.id&&!mobile&&<TableRow><TableCell colSpan={10} className="bg-muted/20 !p-0"><div className="sticky left-0 w-[100cqw] max-w-full px-4 py-4"><MonitoringView nodeID={nodeID} containerID={row.id} name={row.name} compact /></div></TableCell></TableRow>}

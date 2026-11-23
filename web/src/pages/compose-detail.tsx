@@ -1,3 +1,5 @@
+import { useResourceNode } from '../lib/node-resource-context'
+import { NodeResourceError } from '../components/shell/node-resource-route'
 import {useProjectCDEnvironment, useProjectCDDraftGuard} from '../features/project-cd/environment'
 import {useProjectCD} from '../features/project-cd/queries'
 import { ProjectCD, ProjectCDEnvironment } from '../features/project-cd/project-cd'
@@ -62,7 +64,6 @@ import { api } from '../lib/api'
 import { nodePath } from '../lib/nodes'
 import { useI18n } from '../lib/i18n'
 import { confirmDialog } from '../stores/dialog'
-import { useUIStore } from '../stores/ui'
 import { ResourceFrame } from './images'
 
 import {
@@ -99,7 +100,8 @@ export function ComposeDetailPage() {
   const client = useQueryClient()
   const { t, language } = useI18n()
   const zh = language === 'zh-CN'
-  const nodeID = useUIStore((state) => state.currentNodeID)
+  const node = useResourceNode()
+  const nodeID = node.id
   const query = useQuery({
     queryKey: ['project', nodeID, backend, projectName],
     queryFn: () =>
@@ -469,7 +471,7 @@ export function ComposeDetailPage() {
       { method: 'DELETE' }
     )
     bypassNavigationPrompt.current = true
-    void navigate({ to: '/projects' })
+    void navigate({ to: '/projects', search: { node: nodeID } })
   }
   const cleanupExternal = async () => {
     if (cleanup.isPending) return
@@ -514,18 +516,8 @@ export function ComposeDetailPage() {
         rows={6}
       />
     )
-  if (query.isError || !query.data)
-    return (
-      <ErrorState
-        title={zh ? '无法加载 Compose 项目' : 'Unable to load Compose project'}
-        description={
-          query.error?.message ||
-          (zh
-            ? '服务端没有返回项目数据。'
-            : 'The server did not return project data.')
-        }
-      />
-    )
+  if (!query.data)
+    return <NodeResourceError node={node} error={query.error} missing={zh ? '此节点上已找不到该 Compose 项目。' : 'This Compose project was not found on this node.'} retry={() => void query.refetch()} />
 
   const project = query.data
   const taskActive = action.isPending || taskRunning
@@ -625,7 +617,7 @@ export function ComposeDetailPage() {
         variant="ghost"
         size="sm"
         className="-ml-2 text-muted-foreground"
-        onClick={() => void navigate({ to: '/projects' })}
+        onClick={() => void navigate({ to: '/projects', search: { node: nodeID } })}
       >
         <ChevronLeft />
         {zh ? '项目' : 'Projects'}
@@ -929,7 +921,8 @@ export function ComposeDetailPage() {
           setTakeoverOpen(false)
           void navigate({
             to: '/projects/$backend/$projectName/takeover',
-            params: { backend: 'compose', projectName }
+            params: { backend: 'compose', projectName },
+            search: { node: nodeID }
           })
         }}
       />

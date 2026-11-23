@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Copy, FolderTree, Link2Off, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { LoadingState } from '../components/ui/loading-state'
+import { ErrorState } from '../components/ui/error-state'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -22,6 +24,7 @@ import { Textarea } from '../components/ui/textarea'
 import { TooltipHint } from '../components/ui/tooltip-hint'
 import { api, ApiError } from '../lib/api'
 import { useI18n } from '../lib/i18n'
+import { useDateTime } from '../lib/time-zone'
 import { filterNodesByGroup, groupFilterID, type DockerNode, type NodeGroup } from '../lib/nodes'
 import { confirmDialog, promptDialog } from '../stores/dialog'
 import { useUIStore } from '../stores/ui'
@@ -36,6 +39,15 @@ const blank = (groupID?: number): NodeFormValues => ({ name: '', connection_type
 
 const connectionLabels: Record<string, string> = { unix: 'Unix Socket', tcp: 'Docker TCP', agent: 'Agent (WSS)' }
 
+function nodeStatus(node: DockerNode, zh: boolean) {
+  if (!node.enabled) return { tone: 'neutral', label: zh ? '已停用' : 'Disabled' } as const
+  if (node.status === 'online') return { tone: 'success', label: zh ? '在线' : 'Online' } as const
+  if (node.status === 'incompatible' || node.agent_enrollment?.last_error?.includes('protocol version is incompatible')) return { tone: 'critical', label: zh ? '版本不兼容' : 'Incompatible' } as const
+  if (node.status === 'pairing') return { tone: 'warning', label: zh ? '配对中' : 'Pairing' } as const
+  if (node.status === 'offline') return { tone: 'neutral', label: zh ? '离线' : 'Offline' } as const
+  return { tone: 'neutral', label: zh ? '状态未知' : 'Unknown' } as const
+}
+
 const agentCompose = (publicURL: string, token: string) => `services:\n  suma-agent:\n    image: ghcr.io/afteryuwei/suma-agent:stable\n    container_name: suma-agent\n    restart: unless-stopped\n    environment:\n      SUMA_AGENT_SERVER_URL: ${publicURL}\n      SUMA_AGENT_TOKEN: ${token}\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock:ro\n      - suma-agent-data:/var/lib/suma-agent\nvolumes:\n  suma-agent-data:\n`
 
 const tokenExpired = (expiresAt: string, now: number) => {
@@ -45,6 +57,9 @@ const tokenExpired = (expiresAt: string, now: number) => {
 
 export function NodesPage() {
   const { language } = useI18n()
+  const { formatDateTime } = useDateTime()
+  const { node: detailNodeID } = useSearch({ from: '/nodes' })
+  const navigate = useNavigate()
   const zh = language === 'zh-CN'
   const agentURLHelp = zh ? '请通过 HTTPS 打开 SUMA；若已设置 SUMA_AGENT_PUBLIC_URL，请检查它是否为有效的 HTTPS 来源。' : 'Open SUMA over HTTPS. If SUMA_AGENT_PUBLIC_URL is set, check that it is a valid HTTPS origin.'
   const client = useQueryClient()
@@ -129,6 +144,8 @@ export function NodesPage() {
   const pairingNode = pairing && query.data?.find((node) => node.id === pairing.node_id)
   const pairingUsed = Boolean(pairingNode?.agent_enrollment?.consumed_at)
   const pairingConnected = pairing !== null && pairingNode?.connection_type === 'agent' && pairingNode.status === 'online' && pairingNode.agent_connected_at && Date.parse(pairingNode.agent_connected_at) >= Date.parse(pairing.expires_at) - 10 * 60_000
+  const detailNode = query.data?.find(node => node.id === detailNodeID)
+  const detailStatus = detailNode && nodeStatus(detailNode, zh)
   const filteredNodes = filterNodesByGroup(query.data ?? [], currentGroupFilter)
   const pagination = useListPagination(filteredNodes)
 
@@ -171,7 +188,7 @@ export function NodesPage() {
               {pagination.items.map((node) => (
                 <TableRow key={node.id}>
                   <TableCell className="max-w-80 whitespace-normal">
-                    <div className="font-medium">{node.name}</div>
+                    <Link to="/nodes" search={{ node: node.id }} className="font-medium hover:underline">{node.name}</Link>
                     <TooltipHint content={node.endpoint}><span className="block truncate text-xs text-muted-foreground">{node.connection_type === 'agent' ? (zh ? '主动连接到 SUMA' : 'Outbound connection to SUMA') : node.endpoint}{node.agent_version ? ` · ${node.agent_version}` : ''}</span></TooltipHint>
                     {node.last_error && <div className="mt-0.5 text-xs break-all text-destructive">{node.last_error}</div>}
                     {node.agent_enrollment && (!node.agent_enrollment.consumed_at || (!node.agent_connected_at && node.status !== 'online')) && <div className={cn('mt-0.5 text-xs', !node.agent_enrollment.consumed_at && tokenExpired(node.agent_enrollment.expires_at, now) ? 'text-destructive' : 'text-muted-foreground')}>{node.agent_enrollment.consumed_at ? (zh ? '配对完成，等待 Agent 连接' : 'Paired; waiting for the Agent to connect') : tokenExpired(node.agent_enrollment.expires_at, now) ? (zh ? '配对令牌已过期；请刷新后再配对' : 'Pairing token expired; refresh it to pair') : (zh ? '等待 Agent 使用令牌' : 'Waiting for Agent to use the token')}</div>}
@@ -184,7 +201,7 @@ export function NodesPage() {
                     </div>
                   </TableCell>
                   <TableCell><div className="flex flex-wrap gap-1">{node.group_ids.length === 0 ? <span className="text-xs text-muted-foreground">{zh ? '无 Group' : 'No group'}</span> : node.group_ids.map((id) => { const group = groups.data?.find((item) => item.id === id); return <Badge key={id} variant="secondary" className="text-xs">{group?.name ?? `#${id}`}</Badge> })}</div></TableCell>
-                  <TableCell><StatusBadge tone={node.status === 'online' ? 'success' : node.status === 'incompatible' || node.agent_enrollment?.last_error?.includes('protocol version is incompatible') ? 'critical' : node.status === 'pairing' ? 'warning' : 'neutral'}>{node.status === 'incompatible' || node.agent_enrollment?.last_error?.includes('protocol version is incompatible') ? (zh ? '版本不兼容' : 'Incompatible') : node.status === 'pairing' ? (zh ? '配对中' : 'Pairing') : node.status === 'online' ? (zh ? '在线' : 'Online') : node.status === 'offline' ? (zh ? '离线' : 'Offline') : node.status}</StatusBadge></TableCell>
+                  <TableCell><StatusBadge tone={nodeStatus(node, zh).tone}>{nodeStatus(node, zh).label}</StatusBadge></TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end gap-0.5">
                       <TooltipHint content={zh ? '测试连接' : 'Test connection'}><Button
@@ -324,6 +341,35 @@ export function NodesPage() {
         </form>}
       </SheetContent>
     </Sheet>
+    <Sheet open={detailNodeID !== undefined} onOpenChange={open => { if (!open) void navigate({ to: '/nodes', search: {}, replace: true }) }}>
+      <SheetContent side="right" className="w-full sm:max-w-[480px]">
+        <SheetHeader>
+          <SheetTitle>{detailNode?.name ?? (zh ? '节点信息' : 'Node information')}</SheetTitle>
+          <SheetDescription>{zh ? 'Docker 节点的连接与检查结果' : 'Docker node connection and latest check'}</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 space-y-4 overflow-auto px-4 pb-4">
+          {query.isPending ? <LoadingState rows={3} label={zh ? '正在加载节点' : 'Loading node'} /> : query.isError && !detailNode
+            ? <><ErrorState description={query.error.message} /><Button variant="outline" size="sm" onClick={() => void query.refetch()}>{zh ? '重试' : 'Retry'}</Button></>
+            : !detailNode || !detailStatus ? <ErrorState description={zh ? '找不到目标 Docker 节点。' : 'The target Docker node was not found.'} />
+            : <>
+              <div className="space-y-3 rounded-md bg-surface p-3 text-sm">
+                <StatusBadge tone={detailStatus.tone}>{detailStatus.label}</StatusBadge>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs [&_dd]:break-all [&_dt]:text-muted-foreground">
+                  <dt>{zh ? '连接方式' : 'Connection type'}</dt><dd>{connectionLabels[detailNode.connection_type]}</dd>
+                  <dt>{zh ? '节点 ID' : 'Node ID'}</dt><dd>{detailNode.id}</dd>
+                  <dt>{zh ? '最后检查' : 'Last checked'}</dt><dd>{detailNode.last_checked_at ? formatDateTime(detailNode.last_checked_at) : '—'}</dd>
+                </dl>
+                {(detailNode.last_error || detailNode.agent_enrollment?.last_error) && <p className="break-words text-xs text-destructive">{detailNode.last_error || detailNode.agent_enrollment?.last_error}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" disabled={!detailNode.enabled || test.isPending} onClick={() => test.mutate(detailNode.id)}>{test.isPending && test.variables === detailNode.id && <Spinner />}{zh ? '测试连接' : 'Test connection'}</Button>
+                {detailNode.enabled && detailNode.status === 'online' && <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/containers" search={{ node: detailNode.id }} />}>{zh ? '查看此节点容器' : 'View containers on this node'}</Button>}
+              </div>
+              {test.isError && test.variables === detailNode.id && <ErrorState description={test.error.message} />}
+            </>}
+        </div>
+      </SheetContent>
+    </Sheet>
     <Sheet open={pairing !== null} onOpenChange={(next) => { if (!next) setPairing(null) }}>
       <SheetContent side="right" className="w-full sm:max-w-[620px]">
         <SheetHeader><SheetTitle>{zh ? 'Agent 配对' : 'Agent pairing'}</SheetTitle><SheetDescription>{zh ? '令牌只显示一次，最长有效期 10 分钟，首次成功使用后立即失效。配对后的 Agent 凭据长期有效，保存在数据卷中，重启或断线后可自动重连。撤销凭据或手动刷新令牌会使旧凭据失效，需要重新配对。请勿将含令牌的 Compose 提交到仓库。' : 'The token is shown once, is valid for up to 10 minutes, and can be used only once. After pairing, the Agent stores a persistent credential in its data volume and reconnects automatically after restarts or disconnections. Revoking the credential or manually refreshing the token invalidates the old credential and requires pairing again. Do not commit Compose files containing tokens.'}</SheetDescription></SheetHeader>
@@ -336,6 +382,7 @@ export function NodesPage() {
           </>}
           {agentActionError && <Alert variant="destructive"><AlertDescription>{agentActionError}</AlertDescription></Alert>}
           {pairingNode?.agent_enrollment?.last_error && <Alert variant="destructive"><AlertDescription>{pairingNode.agent_enrollment.last_error}</AlertDescription></Alert>}
+          {pairingConnected && pairingNode.enabled && <Button className="self-start" nativeButton={false} render={<Link to="/containers" search={{ node: pairing.node_id }} />}>{zh ? '查看此节点容器' : 'View containers on this node'}</Button>}
           {!pairingConnected && <Button type="button" variant="outline" disabled={reissuing} onClick={() => void reissue(pairing.node_id)}>{reissuing && <Spinner className="size-4" />}<RefreshCw />{zh ? '手动刷新令牌' : 'Refresh token manually'}</Button>}
           <p className="text-xs text-muted-foreground">{zh ? 'Docker socket 即使只读挂载，Agent 仍拥有 Docker 管理权限。生产环境请固定镜像版本，并确保 SUMA 的 HTTPS 证书受信任。' : 'A read-only Docker socket mount still grants Docker control. Pin the image version and use a trusted HTTPS certificate in production.'}</p>
         </div>}

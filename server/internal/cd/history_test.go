@@ -150,3 +150,53 @@ func TestDeliveryHistoryCombinesExistingSourcesWithoutChangingOwnership(t *testi
 		t.Fatal("history copied a project record into batch ownership", err)
 	}
 }
+
+func TestPublicationSummaryAndFailureLinksUseActualOperationRecords(t *testing.T) {
+	db, err := testutil.Open(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects := []database.DeliveryProject{{Name: "batch"}, {Name: "never-published"}}
+	if err := db.Create(&projects).Error; err != nil {
+		t.Fatal(err)
+	}
+	release := database.DeliveryRelease{ProjectID: projects[0].ID, CommitSHA: strings.Repeat("a", 40)}
+	if err := db.Create(&release).Error; err != nil {
+		t.Fatal(err)
+	}
+	batch := []database.DeliveryRecord{
+		{ProjectID: projects[0].ID, ReleaseID: release.ID, TaskID: "batch-task", Operation: AttemptDeploy, Status: StatusPartialFailed},
+		{ProjectID: projects[0].ID, ReleaseID: release.ID, TaskID: "batch-task", Operation: AttemptAutoRollback, Status: StatusSucceeded},
+	}
+	if err := db.Create(&batch).Error; err != nil {
+		t.Fatal(err)
+	}
+	child := database.Task{ID: "child-task", Type: "cd.deploy.node", ParentTaskID: "batch-task", Status: "failed"}
+	if err := db.Create(&child).Error; err != nil {
+		t.Fatal(err)
+	}
+	projectCD := database.ProjectCD{NodeID: "one", ProjectName: "node-project", WebhookID: "node-project"}
+	if err := db.Create(&projectCD).Error; err != nil {
+		t.Fatal(err)
+	}
+	records := []database.ProjectCDRecord{
+		{ProjectCDID: projectCD.ID, TaskID: "auto-task", Operation: "apply", Status: StatusFailed},
+		{ProjectCDID: projectCD.ID, TaskID: "check-task", Operation: "check", Status: StatusFailed},
+	}
+	if err := db.Create(&records).Error; err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(db, nil, nil, nil, nil, nil, nil)
+	ctx := context.Background()
+	publications, err := service.latestPublications(ctx, projects)
+	if err != nil || len(publications) != 1 {
+		t.Fatalf("expected only the project with a publication: %+v, %v", publications, err)
+	}
+	if latest := publications[projects[0].ID]; latest == nil || latest.ID != batch[0].ID || latest.Status != StatusPartialFailed || latest.CommitSHA != release.CommitSHA {
+		t.Fatalf("automatic restore masked the failed publication: %+v", latest)
+	}
+	links, err := service.PublicationFailuresByTask(ctx, []string{"batch-task", "child-task", "auto-task", "check-task", "deleted-task"})
+	if err != nil || len(links) != 3 || links["batch-task"] != "batch-task" || links["child-task"] != "batch-task" || links["auto-task"] != "auto-task" {
+		t.Fatalf("wrong publication links: %+v, %v", links, err)
+	}
+}

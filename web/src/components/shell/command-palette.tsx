@@ -7,7 +7,6 @@ import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { nodePath } from '../../lib/nodes'
 import { confirmDialog } from '../../stores/dialog'
-import { useUIStore } from '../../stores/ui'
 import {
   CommandDialog,
   CommandEmpty,
@@ -22,11 +21,10 @@ interface Project { name: string; backend: string }
 interface Image { id: string; tags: string[] }
 interface Result { id: string; label: string; detail: string; type: string; run: () => void }
 
-export function CommandPalette({ open, close }: { open: boolean; close: () => void }) {
+export function CommandPalette({ open, close, nodeID }: { open: boolean; close: () => void; nodeID: string }) {
   const navigate = useNavigate()
   const { language } = useI18n()
   const zh = language === 'zh-CN'
-  const nodeID = useUIStore((state) => state.currentNodeID)
   const containers = useQuery({ queryKey: ['containers', nodeID], queryFn: () => api<ContainerSummary[]>(nodePath(nodeID, '/containers')), enabled: open && !!nodeID })
   const projects = useQuery({ queryKey: ['projects', nodeID], queryFn: () => api<Project[]>(nodePath(nodeID, '/projects')), enabled: open && !!nodeID })
   const deliveries = useQuery({ queryKey: ['delivery-projects'], queryFn: () => api<Project[]>('/delivery-projects'), enabled: open })
@@ -42,10 +40,10 @@ export function CommandPalette({ open, close }: { open: boolean; close: () => vo
     }
 
     ;[
-      { id: 'abnormal-containers', label: zh ? '查看异常容器' : 'View abnormal containers', detail: zh ? '容器诊断' : 'Container diagnostics', type: zh ? '操作' : 'Actions', run: () => { useContainerViewStore.getState().update(nodeID, { diagnostic: 'abnormal', search: '', states: [], health: [], source: '', project: '' }); close(); void navigate({ to: '/containers' }) } },
-      { id: 'containers', label: zh ? '打开容器' : 'Open containers', detail: zh ? '导航' : 'Navigation', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/containers' }) } },
-      { id: 'create-container', label: zh ? '新增容器' : 'New container', detail: zh ? '当前节点' : 'Current node', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/containers/new' }) } },
-      { id: 'projects', label: zh ? '创建项目' : 'Create project', detail: zh ? '可视化或 Compose 配置' : 'Visual or Compose configuration', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/projects/new' }) } },
+      { id: 'abnormal-containers', label: zh ? '查看异常容器' : 'View abnormal containers', detail: zh ? '容器诊断' : 'Container diagnostics', type: zh ? '操作' : 'Actions', run: () => { useContainerViewStore.getState().update(nodeID, { diagnostic: 'abnormal', search: '', states: [], health: [], source: '', project: '' }); close(); void navigate({ to: '/containers', search: { node: nodeID } }) } },
+      { id: 'containers', label: zh ? '打开容器' : 'Open containers', detail: zh ? '导航' : 'Navigation', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/containers', search: { node: nodeID } }) } },
+      { id: 'create-container', label: zh ? '新增容器' : 'New container', detail: zh ? '当前节点' : 'Current node', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/containers/new', search: { node: nodeID } }) } },
+      { id: 'projects', label: zh ? '创建项目' : 'Create project', detail: zh ? '可视化或 Compose 配置' : 'Visual or Compose configuration', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/projects/new', search: { node: nodeID } }) } },
       { id: 'continuous-delivery', label: zh ? '打开持续交付' : 'Open continuous delivery', detail: zh ? 'Git 发布与回滚' : 'Git releases and rollback', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/continuous-delivery' }) } },
       { id: 'pull', label: zh ? '拉取镜像' : 'Pull an image', detail: zh ? 'Docker 镜像' : 'Docker image', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/images' }) } },
       { id: 'authentication', label: zh ? '打开认证中心' : 'Open Authentication Center', detail: zh ? 'Git 与镜像仓库凭据' : 'Git and registry credentials', type: zh ? '操作' : 'Actions', run: () => { close(); void navigate({ to: '/authentication' }) } },
@@ -58,10 +56,10 @@ export function CommandPalette({ open, close }: { open: boolean; close: () => vo
 
     rules.data?.forEach(r => push({ id: r.id, label: r.name, detail: zh ? '通知规则' : 'Notification rule', type: zh ? '通知规则' : 'Notification rules', run: () => { close(); void navigate({ to: '/settings', hash: 'notifications?tab=rules' }) } }))
  containers.data?.forEach((row) => {
-      for (const tab of ['events', 'monitoring'] as const) push({ id: `${tab}-${row.id}`, label: `${row.name} · ${tab === 'events' ? zh ? '查看事件' : 'View events' : zh ? '查看监控' : 'View monitoring'}`, detail: zh ? '容器排查' : 'Container inspection', type: zh ? '容器操作' : 'Container actions', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, hash: tab }) } })
-      push({ id: `container-${row.id}`, label: row.name, detail: `${row.state} · ${row.image}`, type: zh ? '容器' : 'Containers', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id } }) } })
-      push({ id: `logs-${row.id}`, label: zh ? `打开 ${row.name} 日志` : `Open ${row.name} logs`, detail: row.image, type: zh ? '容器操作' : 'Container actions', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, hash: 'logs' }) } })
-      push({ id: `terminal-${row.id}`, label: zh ? `打开 ${row.name} 终端` : `Open ${row.name} terminal`, detail: row.image, type: zh ? '容器操作' : 'Container actions', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, hash: 'terminal' }) } })
+      for (const tab of ['events', 'monitoring'] as const) push({ id: `${tab}-${row.id}`, label: `${row.name} · ${tab === 'events' ? zh ? '查看事件' : 'View events' : zh ? '查看监控' : 'View monitoring'}`, detail: zh ? '容器排查' : 'Container inspection', type: zh ? '容器操作' : 'Container actions', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID }, hash: tab }) } })
+      push({ id: `container-${row.id}`, label: row.name, detail: `${row.state} · ${row.image}`, type: zh ? '容器' : 'Containers', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID } }) } })
+      push({ id: `logs-${row.id}`, label: zh ? `打开 ${row.name} 日志` : `Open ${row.name} logs`, detail: row.image, type: zh ? '容器操作' : 'Container actions', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID }, hash: 'logs' }) } })
+      push({ id: `terminal-${row.id}`, label: zh ? `打开 ${row.name} 终端` : `Open ${row.name} terminal`, detail: row.image, type: zh ? '容器操作' : 'Container actions', run: () => { close(); void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID }, hash: 'terminal' }) } })
       push({ id: `restart-${row.id}`, label: zh ? `重启 ${row.name}` : `Restart ${row.name}`, detail: zh ? '容器操作' : 'Container action', type: zh ? '容器操作' : 'Container actions', run: () => { close(); void api(nodePath(nodeID, `/containers/${row.id}/restart`), { method: 'POST' }) } })
       if (row.state === 'running') {
         push({
@@ -77,7 +75,7 @@ export function CommandPalette({ open, close }: { open: boolean; close: () => vo
         })
       }
     })
-    projects.data?.forEach((row) => push({ id: `project-${row.backend}-${row.name}`, label: row.name, detail: row.backend === 'compose' ? 'Compose Project' : 'Swarm Stack', type: zh ? '项目' : 'Projects', run: () => { close(); void navigate({ to: '/projects/$backend/$projectName', params: { backend: row.backend, projectName: row.name } }) } }))
+    projects.data?.forEach((row) => push({ id: `project-${row.backend}-${row.name}`, label: row.name, detail: row.backend === 'compose' ? 'Compose Project' : 'Swarm Stack', type: zh ? '项目' : 'Projects', run: () => { close(); void navigate({ to: '/projects/$backend/$projectName', params: { backend: row.backend, projectName: row.name }, search: { node: nodeID } }) } }))
     deliveries.data?.forEach((row) => push({ id: `delivery-${row.name}`, label: row.name, detail: zh ? '持续交付项目' : 'Continuous delivery project', type: zh ? '持续交付' : 'Continuous Delivery', run: () => { close(); void navigate({ to: '/continuous-delivery/$projectName', params: { projectName: row.name } }) } }))
     images.data?.forEach((row) => push({ id: `image-${row.id}`, label: row.tags?.[0] || row.id.slice(0, 19), detail: zh ? '本地镜像' : 'Local image', type: zh ? '镜像' : 'Images', run: () => { close(); void navigate({ to: '/images' }) } }))
     return [...byType.entries()]

@@ -138,6 +138,18 @@ func TestReadAllPreservesUsersHistoryAndLaterEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	page, err := s.InboxPage(ctx, 1, "all", 11, 20)
+	if err != nil || page.Total != 205 || len(page.Items) != 5 || page.Items[4].ID != rows[0].ID || !page.Items[4].Read {
+		t.Fatalf("oldest page did not retain per-user history: %+v, %v", page, err)
+	}
+	page, err = s.InboxPage(ctx, 1, "unread", 11, 20)
+	if err != nil || page.Total != 204 || page.Unread != 204 || len(page.Items) != 4 || page.Items[3].ID != rows[1].ID {
+		t.Fatalf("unread page did not apply the caller's read filter: %+v, %v", page, err)
+	}
+	linked, err := s.InboxEvent(ctx, 2, rows[0].ID)
+	if err != nil || linked.ID != rows[0].ID || linked.Read {
+		t.Fatalf("old message failed to resolve for another user: %+v, %v", linked, err)
+	}
 	originalReadAt := *now
 	*now = now.Add(time.Hour)
 	for range 2 {

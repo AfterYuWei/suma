@@ -9,9 +9,9 @@ import {LoadingState} from '../../components/ui/loading-state'
 import {ErrorState} from '../../components/ui/error-state'
 import {api} from '../../lib/api'
 import {useDateTime} from '../../lib/time-zone'
-import {useUIStore, type ListPageSize} from '../../stores/ui'
+import type {ListPageSize} from '../../stores/ui'
 import {ReleaseStatus} from './releases'
-import {recordOperationLabel, shortCommit, type DeliveryHistoryPage, type DeliveryHistoryRecord} from './types'
+import {publicationFailed, recordOperationLabel, shortCommit, type DeliveryHistoryPage, type DeliveryHistoryRecord} from './types'
 
 const operations = ['check', 'deploy', 'retry', 'manual_rollback', 'auto_rollback', 'rollback_failed', 'start', 'stop', 'restart', 'detach']
 const statuses = ['succeeded', 'failed', 'partial_failed', 'running', 'pending', 'validating', 'pulling', 'deploying', 'verifying', 'interrupted', 'rolling_back', 'rolled_back', 'rollback_failed', 'canceled']
@@ -21,7 +21,6 @@ export function DeliveryHistory({zh, taskID}: {zh: boolean; taskID?: string}) {
   const [page, setPage] = useState(0), [pageSize, setPageSize] = useState<ListPageSize>(20)
   const {formatDateTime} = useDateTime()
   const navigate = useNavigate()
-  const setCurrentNode = useUIStore(state => state.setCurrentNodeID)
   const sources = [{value: 'all', label: zh ? '全部来源' : 'All sources'}, {value: 'continuous_delivery', label: zh ? '批量交付' : 'Batch delivery'}, {value: 'project_cd', label: zh ? '节点项目 CD' : 'Node project CD'}]
   const operationItems = [{value: 'all', label: zh ? '全部操作' : 'All operations'}, ...operations.map(value => ({value, label: recordOperationLabel(value, zh)}))]
   const statusItems = [{value: 'all', label: zh ? '全部状态' : 'All statuses'}, ...statuses.map(value => ({value, label: <ReleaseStatus status={value} zh={zh}/>}))]
@@ -40,7 +39,7 @@ export function DeliveryHistory({zh, taskID}: {zh: boolean; taskID?: string}) {
   })
   const openProject = async (record: DeliveryHistoryRecord) => {
     if (record.source === 'project_cd' && record.node_id) {
-      if (await setCurrentNode(record.node_id)) await navigate({to: '/projects/$backend/$projectName', params: {backend: 'compose', projectName: record.project_name}, search: {view: 'cd'}})
+      await navigate({to: '/projects/$backend/$projectName', params: {backend: 'compose', projectName: record.project_name}, search: {node: record.node_id, view: 'cd'}})
     } else {
       await navigate({to: '/continuous-delivery/$projectName', params: {projectName: record.project_name}, search: {view: 'records'}})
     }
@@ -55,7 +54,7 @@ export function DeliveryHistory({zh, taskID}: {zh: boolean; taskID?: string}) {
     </div>
     {query.isPending ? <LoadingState label={zh ? '正在加载交付记录' : 'Loading delivery records'}/> : query.isError ? <ErrorState description={query.error.message}/> : <>
       {!query.data.items.length && <p className="rounded-lg bg-muted/40 p-8 text-center text-sm text-muted-foreground">{zh ? '暂无匹配的交付记录' : 'No matching delivery records'}</p>}
-      {query.data.items.map(record => <details key={record.id} className="min-w-0 rounded-lg bg-surface p-3" data-testid="delivery-history-row" data-record-id={record.id}>
+      {query.data.items.map(record => <details key={record.id} open={!!taskID && record.operation !== 'check' && publicationFailed(record.status) || undefined} className="min-w-0 rounded-lg bg-surface p-3" data-testid="delivery-history-row" data-record-id={record.id}>
         <summary className="cursor-pointer list-none"><div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span className="font-medium break-all">{record.project_name || `${zh ? '已删除项目' : 'Deleted project'} #${record.project_id}`}</span>
           <span className="rounded-md bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground">{record.source === 'project_cd' ? (zh ? '节点项目 CD' : 'Node project CD') : (zh ? '批量交付' : 'Batch delivery')}</span>

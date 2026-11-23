@@ -11,6 +11,7 @@ SUMA is a single control plane for multi-node Docker management. Manage Engines 
 - Three connection types: mounted Unix sockets, direct Docker TCP, or an Agent that connects outbound over HTTPS/WSS
 - TCP connections enforce mutual TLS by default; plaintext TCP is limited to loopback, private-network, or Tailscale IP addresses and requires re-entering the target IP before saving
 - Global node switcher: flip the active node from the header; resources, Compose, and tasks all follow
+- Container and Compose project links carry the source node ID. Opening a link to an enabled node updates the active node and keeps the same target after reload.
 - Multi-membership Node Groups: nodes may belong to several Groups or no Group; Groups filter fleet and node choices, while only an explicit Node selection changes Docker context
 - Automatic probing: node status and latency refresh every 30 seconds with graceful degradation
 - Remote bind validation: Compose mount sources on TCP and Agent nodes must use non-interpolated absolute paths
@@ -200,6 +201,8 @@ volumes:
 ```
 
 Run `docker compose up -d` and verify the node is online. You can then remove `SUMA_AGENT_TOKEN` from Compose and run the command again; the named volume stores the reconnect credential. With Docker enabled at boot and the Agent not manually stopped, `restart: unless-stopped` starts it automatically. Revoking the credential or manually refreshing the token invalidates the old credential and closes the Agent connection immediately. To pair again, generate a new token, update the environment variable, and redeploy the Agent; it exchanges the new token when its old credential is rejected. Compose files and the CLI remain on the SUMA control plane, so remote bind sources must be explicit absolute paths on the Agent host.
+
+After pairing, select **View containers on this node** to confirm SUMA can read its Docker container list.
 
 After migrating servers or reinitializing Docker, an `Agent Docker Engine ID does not match the node` error can be resolved through the original node's **Edit → Migrate server / replace Docker Engine** action. Run `docker -H unix:///var/run/docker.sock info --format '{{.ID}}'` on the new host (adjust custom socket paths), enter its Engine ID and type the existing node name to confirm. This atomically registers the expected Engine, revokes the old Agent credential and issues a new ten-minute single-use token. Set `SUMA_AGENT_TOKEN` on the new host and redeploy the Agent. It must pass Ping/Info and the exact Engine ID check before going online. Node ID, groups, project links, credential grants and history remain intact. Disabled nodes stay disabled, and historical container monitoring keeps its original Engine identity.
 

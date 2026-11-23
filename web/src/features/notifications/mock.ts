@@ -14,9 +14,9 @@ catalog.events.push(
  { type: 'cd.recovered', category: 'delivery', title: '发布状态恢复', title_en: 'Deployment recovered' },
  { type: 'tls.recovered', category: 'nodes', title: 'TLS 证书恢复', title_en: 'TLS certificate renewed' },
 )
-const inbox: Inbox = { unread: 1, items: [{ id: 'demo-event', type: 'container.oom', severity: 'error', time: new Date().toISOString(), node_id: 'local', node_name: 'Local', resource_id: 'redis-main', title: 'Container OOM', message: 'The container exceeded its memory limit.', task_id: '', read: false }] }
+const inbox: Inbox = { unread: 1, items: [{ id: 'demo-event', type: 'container.oom', severity: 'error', time: new Date().toISOString(), node_id: 'local', node_name: 'homelab-01', resource_id: 'd'.repeat(64), title: 'redis-cache', message: 'The container exceeded its memory limit.', task_id: '', read: false }] }
 const conflict = () => { throw new ApiError('Configuration changed; reload before saving', 20801, 409) }
-export function mockNotifications(path: string, method: string, body: Record<string, unknown>): unknown {
+export function mockNotifications(path: string, method: string, body: Record<string, unknown>, search: URLSearchParams): unknown {
  if (path === '/notifications/catalog') return catalog
  if (path === '/notifications/channels' && method === 'GET') return channels
  if (/^\/notifications\/channels(?:\/[^/]+)?$/.test(path) && (method === 'POST' || method === 'PUT')) {
@@ -90,7 +90,20 @@ export function mockNotifications(path: string, method: string, body: Record<str
   return { queued: true }
  }
  if (path === '/notifications/inbox/read-all' && method === 'POST') { for (const item of inbox.items) item.read = true; inbox.unread = 0; return { read: true } }
- if (path === '/notifications/inbox') return inbox
+ if (path === '/notifications/inbox') {
+  if (!search.size) return { items: inbox.items.slice(0, 200), unread: inbox.unread }
+  const page = Number(search.get('page') ?? 1)
+  const pageSize = Number(search.get('page_size') ?? 20)
+  const filter = search.get('filter') ?? 'all'
+  if (!Number.isInteger(page) || page < 1 || page > 1_000_000 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 || !['all', 'unread', 'ongoing'].includes(filter)) throw new ApiError('Invalid inbox filter or pagination', 20801, 400)
+  const rows = filter === 'unread' ? inbox.items.filter(item => !item.read) : filter === 'ongoing' ? inbox.items.filter(item => item.occurrences && !item.resolved_at) : inbox.items
+  return { items: rows.slice((page - 1) * pageSize, page * pageSize), unread: inbox.unread, total: rows.length, page, page_size: pageSize }
+ }
+ if (/^\/notifications\/inbox\/[^/]+$/.test(path) && method === 'GET') {
+  const item = inbox.items.find(event => event.id === path.split('/')[3])
+  if (!item) throw new ApiError('Notification not found', 20801, 404)
+  return item
+ }
  if (/\/notifications\/inbox\/[^/]+\/read$/.test(path)) { const item = inbox.items.find(e => e.id === path.split('/')[3]); if (item && !item.read) { item.read = true; inbox.unread-- } return { read: true } }
  return undefined
 }

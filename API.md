@@ -284,6 +284,7 @@ Repository constraints:
 - Compose files are passed to Docker Compose in list order. The first file establishes the project directory for relative Compose paths; later files override or extend earlier files according to Docker Compose merge rules.
 - `reconcile_mode` is `observe`, `manual`, or `auto`. Observe synchronizes and reports but blocks deployment and rollback. Manual prepares a release for review. Auto synchronizes and delivers a valid release.
 - `automation_enabled` defaults to true for new and upgraded projects. Configuration updates that omit it retain its current value. Projects, configuration and `/cd/overview` expose it. A paused project's authenticated Webhook returns 200 with `{ "ignored": true, "reason": "automatic delivery is paused" }` without consuming its delivery ID or queuing work; invalid signatures still return 401. Paused events are not replayed automatically.
+- `GET /delivery-projects` and `GET /cd/overview` include an optional `latest_publication` containing the operation record's `id`, `status` and `commit_sha`. Automatic rollback is recorded separately so the original failed operation stays visible. The overview additionally includes per-project `runtime` fields `total`, `known`, `healthy`, `unpublished` and `degraded`.
 - `sync_interval_seconds` accepts 30 through 86400 seconds. The background reconciler scans for due Git projects at startup and every 15 seconds; manual and verified-webhook triggers are also available.
 - `deployment_timeout` accepts 10 through 3600 seconds and is passed to Compose health waiting.
 
@@ -440,10 +441,13 @@ Connection state is held in memory. Feishu returns `message_count`, `last_messag
 | GET | `/notifications/channels/:id/connection` | Feishu connection state and discovery observations |
 | GET / POST | `/notifications/rules` | List or create a reusable event filter |
 | PUT / DELETE | `/notifications/rules/:id` | Edit or remove a rule |
-| GET | `/notifications/inbox` | Latest 200 historical messages and per-user unread count; ongoing fault evidence includes `occurrences`, `last_occurred_at`, optional `resolved_at`; recovery events include original IDs in `recovery_of` |
+| GET | `/notifications/inbox` | Without query parameters, returns the latest 200 messages and the account's full unread count. With `filter` (`all`, `unread` or `ongoing`), `page` or `page_size`, also returns the filtered `total`, `page` and `page_size`. Defaults are page 1 and 20 items, with a maximum page size of 100. |
+| GET | `/notifications/inbox/:id` | Read the original message and the account's read state, including messages outside the current page. Returns 404 for a missing event. |
 | POST | `/notifications/inbox/:id/read` | Persist per-user read state |
 | GET | `/notifications/deliveries` | Latest 200 deliveries and suppression reasons |
 | POST | `/notifications/deliveries/:id/resend` | Queue a separate manual delivery using the original snapshot |
+
+Inbox messages include `occurrences`, `last_occurred_at` and `resolved_at` when available. Recovery events reference their original messages in `recovery_of`. A failed publication may include `delivery_task_id`, which can be passed to the existing delivery history `task_id` filter.
 
 Delivery evidence includes `chat_id`. Schema incompatibility returns HTTP 503 / `20802`; the current legacy message mentions fresh initialization, but it does not authorize resetting production data. Production is live: future upgrades must retain existing state through new versioned SQL migrations, preserving published migration files and historical evidence. The application does not automatically delete existing data.
 

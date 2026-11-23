@@ -824,7 +824,7 @@ for (const language of ['en-US', 'zh-CN']) {
     await count.fill('0'); await count.press('Enter'); await expect(count).toHaveValue('0')
     await count.fill('2'); await count.press('Enter')
     await save.click()
-    await expect(page).toHaveURL(/\/projects\/compose\/replicas-(en|zh)$/)
+    await expect(page).toHaveURL(/\/projects\/compose\/replicas-(en|zh)\?node=local$/)
     await page.getByRole('button', { name: 'api', exact: true }).click()
     await expect(page.getByLabel(zh ? '副本数量' : 'Replica count', { exact: true })).toHaveValue('2')
     await workspace.getByRole('tab', { name: zh ? '源码' : 'Compose', exact: true }).click()

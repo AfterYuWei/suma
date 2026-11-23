@@ -527,14 +527,14 @@ test('search covers project and all ports, and shortcuts preserve node actions',
   await search.fill('project-vaultwarden'); await expect(page.locator('tbody tr')).toHaveCount(1)
   await search.fill('32832'); await expect(rowFor(page, 'suma')).toBeVisible()
   await search.fill(''); const row = rowFor(page, 'suma')
-  await expect(row.getByRole('link', { name: 'project-suma', exact: true })).toHaveAttribute('href', '/projects/compose/project-suma')
+  await expect(row.getByRole('link', { name: 'project-suma', exact: true })).toHaveAttribute('href', '/projects/compose/project-suma?node=local')
   await row.getByRole('button', { name: 'Restart', exact: true }).click()
   await expect.poll(() => state.calls).toContain(`POST /nodes/local/containers/${containers[0].id}/restart`)
   await row.getByRole('button', { name: 'More actions', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await row.getByRole('button', { name: 'Logs', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/containers/${containers[0].id}#logs$`))
+  await expect(page).toHaveURL(`/containers/${containers[0].id}?node=local#logs`)
 })
 
 test('pagination resets after filtering and selecting a different page size', async ({ page }) => {

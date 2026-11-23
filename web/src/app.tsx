@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Outlet, RouterProvider, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { lazy, Suspense, type ComponentType } from 'react'
 import { AppShell } from './components/shell/app-shell'
+import { NodeResourceRoute } from './components/shell/node-resource-route'
+import { routeNodeSearch } from './lib/nodes'
 import { TimeZoneProvider } from './features/settings/time-zone-provider'
 import { AuthGate } from './features/auth/auth-gate'
 import { OverviewPage } from './pages/overview'
@@ -31,34 +33,42 @@ const ProjectCreatePage = lazy(() => import('./pages/project-create').then((modu
 const ProjectTakeoverPage = lazy(() => import('./pages/project-takeover').then((module) => ({ default: module.ProjectTakeoverPage })))
 const ContinuousDeliveryDetailPage = lazy(() => import('./pages/continuous-delivery-detail').then((module) => ({ default: module.ContinuousDeliveryDetailPage })))
 const ContinuousDeliveryCreatePage = lazy(() => import('./pages/continuous-delivery-create').then((module) => ({ default: module.ContinuousDeliveryCreatePage })))
-const deferred = (Component: ComponentType) => () => <Suspense fallback={<div role="status" className="grid min-h-72 place-items-center gap-2 text-muted-foreground"><Spinner /><span className="text-sm">Loading module</span></div>}><Component /></Suspense>
+const deferred = (Component: ComponentType, nodeScope?: 'resource' | 'detail') => () => {
+  const content = <Suspense fallback={<div role="status" className="grid min-h-72 place-items-center gap-2 text-muted-foreground"><Spinner /><span className="text-sm">Loading module</span></div>}><Component /></Suspense>
+  return nodeScope ? <NodeResourceRoute pinLegacy={nodeScope === 'detail'}>{content}</NodeResourceRoute> : content
+}
 
 const rootRoute = createRootRoute({ component: () => <AuthGate><TimeZoneProvider><AppShell><Outlet /></AppShell></TimeZoneProvider></AuthGate> })
 const overviewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: OverviewPage })
-const containersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers', component: ContainersPage, beforeLoad: ({ location }) => { if (location.hash === 'monitoring-history') throw redirect({ to: '/monitoring-history', hash: '', replace: true }) } })
+const containersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers', component: () => <NodeResourceRoute><ContainersPage /></NodeResourceRoute>, validateSearch: routeNodeSearch, beforeLoad: ({ location }) => { if (location.hash === 'monitoring-history') throw redirect({ to: '/monitoring-history', hash: '', replace: true }) } })
 const monitoringHistoryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/monitoring-history', component: deferred(MonitoringHistoryPage) })
 const monitoringHistoryDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/monitoring-history/$instanceId', component: deferred(MonitoringHistoryDetailPage), validateSearch: (search: Record<string, unknown>): { compare?: string } => ({ compare: typeof search.compare === 'string' ? search.compare : undefined }), remountDeps: ({ params }) => params.instanceId })
 const legacyMonitoringHistoryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/history/$instanceId', validateSearch: (search: Record<string, unknown>): { compare?: string } => ({ compare: typeof search.compare === 'string' ? search.compare : undefined }), beforeLoad: ({ params, search }) => { throw redirect({ to: '/monitoring-history/$instanceId', params: { instanceId: params.instanceId }, search, replace: true }) } })
-const containerDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/$containerId', component: deferred(ContainerDetailPage), remountDeps: ({ params }) => params.containerId })
-const containerCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/new', component: deferred(ContainerCreatePage) })
+const containerDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/$containerId', component: deferred(ContainerDetailPage, 'detail'), validateSearch: routeNodeSearch, remountDeps: ({ params }) => params.containerId })
+const containerCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/new', component: deferred(ContainerCreatePage, 'resource'), validateSearch: routeNodeSearch })
 const imagesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/images', component: ImagesPage })
 const networksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/networks', component: NetworksPage })
 const volumesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/volumes', component: VolumesPage })
 const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksPage, validateSearch: (search: Record<string, unknown>): { tab?: string } => ({ tab: typeof search.tab === 'string' && ['schedules', 'records'].includes(search.tab) ? search.tab : undefined }) })
 const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: '/audit-logs', component: AuditLogsPage })
-const projectsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects', component: ComposePage })
-const projectCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/new', component: deferred(ProjectCreatePage) })
-const projectDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/$backend/$projectName', component: deferred(ComposeDetailPage), validateSearch: (search: Record<string, unknown>): { task?: string; action?: string; view?: 'cd' } => ({ view: search.view === 'cd' ? 'cd' : undefined, task: typeof search.task === 'string' ? search.task : undefined, action: typeof search.action === 'string' ? search.action : undefined }), remountDeps: ({ params }) => [params.backend, params.projectName] })
-const projectTakeoverRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/$backend/$projectName/takeover', component: deferred(ProjectTakeoverPage) })
+const projectsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects', component: () => <NodeResourceRoute><ComposePage /></NodeResourceRoute>, validateSearch: routeNodeSearch })
+const projectCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/new', component: deferred(ProjectCreatePage, 'resource'), validateSearch: routeNodeSearch })
+const projectSearch = (search: Record<string, unknown>): { node?: string; task?: string; action?: string; view?: 'cd' } => ({ ...routeNodeSearch(search), view: search.view === 'cd' ? 'cd' : undefined, task: typeof search.task === 'string' ? search.task : undefined, action: typeof search.action === 'string' ? search.action : undefined })
+const projectDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/$backend/$projectName', component: deferred(ComposeDetailPage, 'detail'), validateSearch: projectSearch, remountDeps: ({ params }) => [params.backend, params.projectName] })
+const projectTakeoverRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects/$backend/$projectName/takeover', component: deferred(ProjectTakeoverPage, 'detail'), validateSearch: routeNodeSearch, remountDeps: ({ params }) => [params.backend, params.projectName] })
 const composeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/compose', beforeLoad: () => { throw redirect({ to: '/projects' }) } })
-const composeDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/compose/$projectName', beforeLoad: ({ params }) => { throw redirect({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName: params.projectName } }) } })
+const composeDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/compose/$projectName', validateSearch: projectSearch, beforeLoad: ({ params, search, location }) => { throw redirect({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName: params.projectName }, search, hash: location.hash, replace: true }) } })
 const continuousDeliveryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/continuous-delivery', component: ContinuousDeliveryPage, validateSearch: (search: Record<string, unknown>): {view?: 'records'; task?: string} => ({view: search.view === 'records' ? 'records' : undefined, task: typeof search.task === 'string' && search.task.length <= 64 ? search.task : undefined}) })
 const continuousDeliveryCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/continuous-delivery/new/project', component: deferred(ContinuousDeliveryCreatePage) })
-const continuousDeliveryDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/continuous-delivery/$projectName', component: deferred(ContinuousDeliveryDetailPage), validateSearch: (search: Record<string, unknown>): {view?: 'records'} => ({view: search.view === 'records' ? 'records' : undefined}) })
+const continuousDeliveryDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/continuous-delivery/$projectName', component: deferred(ContinuousDeliveryDetailPage), validateSearch: (search: Record<string, unknown>): { view?: 'records'; record?: number } => {
+  if (search.view !== 'records') return {}
+  const record = typeof search.record === 'number' || typeof search.record === 'string' ? Number(search.record) : 0
+  return { view: 'records', record: Number.isSafeInteger(record) && record > 0 ? record : undefined }
+}, remountDeps: ({ params }) => params.projectName })
 const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: NotificationInbox })
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsPage })
 const authenticationRoute = createRoute({ getParentRoute: () => rootRoute, path: '/authentication', component: AuthenticationPage })
-const nodesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nodes', component: NodesPage })
+const nodesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nodes', component: NodesPage, validateSearch: routeNodeSearch })
 const accountRoute = createRoute({ getParentRoute: () => rootRoute, path: '/account', component: AccountPage })
 const router = createRouter({ routeTree: rootRoute.addChildren([overviewRoute, containersRoute, monitoringHistoryRoute, monitoringHistoryDetailRoute, legacyMonitoringHistoryRoute, containerCreateRoute, containerDetailRoute, imagesRoute, networksRoute, volumesRoute, tasksRoute, auditRoute, projectsRoute, projectCreateRoute, projectDetailRoute, projectTakeoverRoute, composeRoute, composeDetailRoute, continuousDeliveryRoute, continuousDeliveryCreateRoute, continuousDeliveryDetailRoute, authenticationRoute, nodesRoute, settingsRoute, accountRoute, notificationsRoute]) })
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } })

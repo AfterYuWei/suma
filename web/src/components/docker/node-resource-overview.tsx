@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { useI18n } from '../../lib/i18n'
 import type { DockerNode } from '../../lib/nodes'
 import { useUIStore } from '../../stores/ui'
+import { allowProjectNodeChange } from '../../lib/project-navigation-guard'
 import { useNodeOverview } from '../../features/overview/use-node-overview'
 import { memoryTopFive, nodeLoads, nodeMetricSummary, overviewBytes, type NodeMetricPoint } from '../../features/overview/observation'
 import type { FleetNode } from '../../features/overview/types'
@@ -153,7 +154,7 @@ function NodeResourceDetails({ id, labelledBy, overview, zh }: { id: string; lab
   const viewAll = async () => {
     if (opening) return
     setOpening(true)
-    try { if (await useUIStore.getState().setCurrentNodeID(node.id)) await navigate({ to: '/containers' }) }
+    try { if (await allowProjectNodeChange()) await navigate({ to: '/containers', search: { node: node.id } }) }
     finally { setOpening(false) }
   }
   return <section id={id} data-node-detail-id={node.id} aria-labelledby={labelledBy} className="@container min-w-0 px-4 pt-2 pb-4 @3xl:px-12">

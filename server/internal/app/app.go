@@ -262,7 +262,10 @@ func New(logger *slog.Logger) (*App, error) {
 	if setupToken != "" {
 		logger.Info("SUMA initialization key", "setup_token", setupToken, "expires_at", setupExpires.UTC().Format(time.RFC3339))
 	}
-	notifications := notification.NewService(db, secretStore, notification.Dependencies{OnError: func(err error) { logger.Warn("notification service", "error", err) }})
+	notifications := notification.NewService(db, secretStore, notification.Dependencies{
+		OnError:          func(err error) { logger.Warn("notification service", "error", err) },
+		DeliveryFailures: continuousDelivery.PublicationFailuresByTask,
+	})
 	imageUpdates.SetEventSink(notifications.Emit)
 	auditService.SetSink(auditNotifications(db, notifications.Emit))
 	continuousDelivery.SetEventSink(notifications.Emit)

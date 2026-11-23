@@ -9,7 +9,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { api, demoMode } from '../../lib/api'
 import type { User } from '../../features/auth/types'
 import { useI18n, type TranslationKey } from '../../lib/i18n'
-import { filterNodesByGroup, groupFilterID, type DockerNode, type NodeGroup, type NodeGroupFilter } from '../../lib/nodes'
+import { defaultDockerNode, filterNodesByGroup, groupFilterID, routeNodeSearch, type DockerNode, type NodeGroup, type NodeGroupFilter } from '../../lib/nodes'
 import { confirmDialog } from '../../stores/dialog'
 import { useUIStore } from '../../stores/ui'
 import { LogoMark } from '../ui/logo-mark'
@@ -50,23 +50,41 @@ function latencyTone(node: DockerNode) {
 export function AppShell({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { commandOpen, setCommandOpen, sidebarOpen, toggleSidebar, language, currentNodeID, setCurrentNodeID, currentGroupFilter, setCurrentGroupFilter } = useUIStore()
+  const { commandOpen, setCommandOpen, sidebarOpen, toggleSidebar, language, currentNodeID, setCurrentNodeID, syncRoutedNode, currentGroupFilter, setCurrentGroupFilter } = useUIStore()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { t } = useI18n()
   const zh = language === 'zh-CN'
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const location = useRouterState({ select: state => state.resolvedLocation ?? state.location })
+  const pathname = location.pathname
+  const nodeDestination = pathname === '/nodes' ? '/nodes'
+    : /^\/containers(?:\/|$)/.test(pathname) ? '/containers'
+    : /^\/projects(?:\/|$)/.test(pathname) ? '/projects' : undefined
+  const routedNodeID = nodeDestination ? routeNodeSearch(location.search).node : undefined
   useEffect(() => { setMobileNavOpen(false) }, [pathname])
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), refetchInterval: 30_000 })
   const groups = useQuery({ queryKey: ['node-groups'], queryFn: () => api<NodeGroup[]>('/node-groups') })
-  const inbox = useQuery({ queryKey: ['notification-inbox'], queryFn: () => api<Inbox>('/notifications/inbox'), refetchInterval: 10000 })
+  const inbox = useQuery({ queryKey: ['notification-inbox', 'summary'], queryFn: ({ signal }) => api<Inbox>('/notifications/inbox?page_size=1', { signal }), refetchInterval: 10000 })
  const session = useQuery({ queryKey: ['session'], queryFn: () => api<User>('/auth/session') })
 
+  const routedNode = nodes.data?.find(node => node.id === routedNodeID && node.enabled)
+  const effectiveNodeID = routedNode?.id ?? currentNodeID
   useEffect(() => {
-    if (!nodes.data?.length) return
-    if (!nodes.data.some((node) => node.id === currentNodeID && node.enabled)) {
-      setCurrentNodeID(nodes.data.find((node) => node.enabled && node.connection_type === 'unix')?.id ?? nodes.data.find((node) => node.enabled)?.id ?? nodes.data[0].id)
+    if (routedNode) {
+      // The router has already accepted navigation through the draft blockers.
+      syncRoutedNode(routedNode.id)
+    } else if (routedNodeID === undefined && nodes.data) {
+      const fallback = defaultDockerNode(nodes.data, currentNodeID)
+      if (fallback && fallback.id !== currentNodeID) void setCurrentNodeID(fallback.id)
     }
-  }, [nodes.data, currentNodeID, setCurrentNodeID])
+  }, [nodes.data, currentNodeID, routedNode, routedNodeID, setCurrentNodeID, syncRoutedNode])
+
+  const selectNode = (node: string) => {
+    if (nodeDestination && routedNodeID !== undefined) {
+      if (node !== routedNodeID) void navigate({ to: nodeDestination, search: { node } })
+    } else {
+      void setCurrentNodeID(node)
+    }
+  }
 
   useEffect(() => {
     if (!groups.data) return
@@ -179,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     )
   }
 
-  const currentNode = nodes.data?.find((node) => node.id === currentNodeID)
+  const currentNode = nodes.data?.find((node) => node.id === effectiveNodeID)
   const filteredNodes = filterNodesByGroup(nodes.data ?? [], currentGroupFilter)
   const currentOutsideFilter = currentNode != null && !filteredNodes.some((node) => node.id === currentNode.id)
   const selectedGroup = groups.data?.find((group) => group.id === groupFilterID(currentGroupFilter))
@@ -216,7 +234,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {(groups.data ?? []).map((group) => <SelectItem key={group.id} value={`group:${group.id}`}>{`${group.name} · ${group.node_count}`}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={currentNodeID} onValueChange={(value) => setCurrentNodeID(String(value))}>
+            <Select value={effectiveNodeID} onValueChange={value => { if (value) selectNode(String(value)) }}>
               <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="w-32 sm:w-52">
                 <SelectValue>
                   {currentNode && (
@@ -302,7 +320,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {navigation(true)}
         </SheetContent>
       </Sheet>
-      <CommandPalette open={commandOpen} close={() => setCommandOpen(false)} />
+      <CommandPalette nodeID={effectiveNodeID} open={commandOpen} close={() => setCommandOpen(false)} />
     </div>
   )
 }

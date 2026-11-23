@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -138,7 +140,37 @@ func registerNotificationRoutes(v1 *gin.RouterGroup, deps Dependencies) {
 			success(c, gin.H{"deleted": true})
 		})
 		routes.GET("/inbox", func(c *gin.Context) {
+			params := c.Request.URL.Query()
+			if params.Has("filter") || params.Has("page") || params.Has("page_size") {
+				filter := c.DefaultQuery("filter", "all")
+				page, pageErr := strconv.Atoi(c.DefaultQuery("page", "1"))
+				size, sizeErr := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+				if (filter != "all" && filter != "unread" && filter != "ongoing") || pageErr != nil || sizeErr != nil || page < 1 || page > 1_000_000 || size < 1 || size > 100 {
+					failure(c, http.StatusBadRequest, 20801, "Invalid inbox filter or pagination")
+					return
+				}
+				result, err := service.InboxPage(c.Request.Context(), currentUser(c).ID, filter, page, size)
+				if err != nil {
+					operationsFailure(c, err)
+					return
+				}
+				success(c, result)
+				return
+			}
 			result, err := service.Inbox(c.Request.Context(), currentUser(c).ID)
+			if err != nil {
+				operationsFailure(c, err)
+				return
+			}
+			success(c, result)
+		})
+		routes.GET("/inbox/:id", func(c *gin.Context) {
+			id := c.Param("id")
+			if len(id) > 64 || strings.ContainsAny(id, "\x00\r\n") {
+				failure(c, http.StatusBadRequest, 20801, "Invalid event identifier")
+				return
+			}
+			result, err := service.InboxEvent(c.Request.Context(), currentUser(c).ID, id)
 			if err != nil {
 				operationsFailure(c, err)
 				return

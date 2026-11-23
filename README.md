@@ -11,6 +11,7 @@ SUMA 是一个面向多节点 Docker 管理的单体控制平面：通过一个 
 - 三种节点接入：挂载 Unix socket、直连 Docker TCP，或部署主动通过 HTTPS/WSS 回连的 Agent
 - TCP 默认强制双向 TLS（mTLS）；明文 TCP 仅允许回环、私有内网或 Tailscale IP，且保存时必须再次输入目标 IP 确认风险
 - 全局节点选择器：Header 一键切换当前操作节点，资源、Projects、任务全部跟随
+- 容器和 Compose 项目的分享链接携带节点 ID。打开已启用节点的链接会同步当前节点，刷新后仍定位同一目标。
 - 多归属节点 Group：节点可加入多个 Group 或不属于任何 Group；Group 统一筛选概览和节点候选，但只有显式选择节点才会切换 Docker 上下文
 - 自动状态探测：每 30 秒探测所有节点在线状态与延迟，异常自动降级显示
 - 远端 bind 安全校验：TCP 和 Agent 节点上的 Compose 挂载源必须使用不可插值的绝对路径
@@ -226,6 +227,8 @@ volumes:
 ```
 
 运行 `docker compose up -d`，确认节点在线后可从 Compose 删除 `SUMA_AGENT_TOKEN` 并再次运行该命令；持久卷保存后续重连凭据。Docker 服务随系统启动且 Agent 未被手动停止时，`restart: unless-stopped` 会自动启动 Agent。撤销凭据或手动刷新令牌会立即作废旧凭据并断开 Agent；如需重新配对，生成新令牌、更新环境变量并重新部署 Agent，旧身份认证失败时会自动用新令牌注册。Agent 只转发 Docker API；Compose 文件与 CLI 仍在 SUMA 控制端，远端 bind 源必须是目标主机上的明确绝对路径。
+
+配对成功后，点击「查看此节点容器」确认 SUMA 能读取该节点的 Docker 容器列表。
 
 迁移服务器或重新初始化 Docker 后，如果出现 `Agent Docker Engine ID does not match the node`，在节点页选择原节点的「编辑 → 迁移服务器 / 更换 Docker Engine」。先在新主机运行 `docker -H unix:///var/run/docker.sock info --format '{{.ID}}'`（自定义 socket 请替换路径），填入新 Engine ID，再输入原节点名确认。确认会原子更新预期的 Engine 绑定、撤销旧 Agent 凭据并生成新的十分钟单次令牌；节点在新 Agent 通过 Ping/Info 和精确 Engine ID 校验前保持离线。将新令牌写入新主机的 `SUMA_AGENT_TOKEN` 并重新部署 Agent，即可沿用原节点 ID、分组、项目关联、凭据授权和历史记录。禁用节点仍保持禁用；历史容器监控继续保留原 Engine 身份，不拼接为新引擎的运行记录。
 

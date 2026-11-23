@@ -1,3 +1,4 @@
+import { useResourceNode } from '../lib/node-resource-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate, useParams } from '@tanstack/react-router'
 import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePause, Eye, EyeOff, FileCheck2, FlaskConical, PencilLine, ShieldAlert, Trash2 } from 'lucide-react'
@@ -206,7 +207,7 @@ function takeoverMessage(message: string | undefined, zh: boolean): string {
 
 export function ProjectTakeoverPage() {
   const { backend, projectName } = useParams({ from: '/projects/$backend/$projectName/takeover' })
-  const nodeID = useUIStore((state) => state.currentNodeID)
+  const nodeID = useResourceNode().id
   const dark = useUIStore((state) => state.resolvedDark)
   const logTail = useUIStore((state) => state.logTail)
   const { language } = useI18n()
@@ -277,20 +278,20 @@ export function ProjectTakeoverPage() {
   })
   const takeover = useMutation({
     mutationFn: () => api<Project>(nodePath(nodeID, `/projects/compose/${encoded}/takeover`), { method: 'POST', headers: dockerSocketHeaders(composeMountsDockerSocket(compose)), body: JSON.stringify({ mode, fingerprint: preview.data?.fingerprint, confirmation_name: confirmation, compose, environment }) }),
-    onSuccess: async () => { if (shadowSession) await cleanupShadow.mutateAsync(shadowSession); await client.invalidateQueries({ queryKey: ['projects', nodeID] }); bypassNavigationPrompt.current = true; void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName } }) },
+    onSuccess: async () => { if (shadowSession) await cleanupShadow.mutateAsync(shadowSession); await client.invalidateQueries({ queryKey: ['projects', nodeID] }); bypassNavigationPrompt.current = true; void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node: nodeID } }) },
   })
   const leave = async () => {
     if (step !== 'analysis' && !await confirmDialog({ title: zh ? '放弃接管草稿？' : 'Discard takeover draft?', description: zh ? '未保存的变量选择和配置编辑将丢失。' : 'Unsaved variable choices and configuration edits will be lost.', confirmLabel: zh ? '放弃' : 'Discard', danger: true })) return
     if (shadowSession) await cleanupShadow.mutateAsync(shadowSession)
     bypassNavigationPrompt.current = true
-    void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName } })
+    void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node: nodeID } })
   }
   const postpone = async () => {
     if (shadowSession && shadowTask?.status !== 'failed' && shadowTask?.status !== 'canceled') await cleanupShadow.mutateAsync(shadowSession)
     shadowSessionRef.current = null
     setShadowSession(null)
     bypassNavigationPrompt.current = true
-    void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName } })
+    void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node: nodeID } })
   }
   const confirmCleanup = async () => {
     const result = await confirmExternalProjectCleanup(projectName, zh)

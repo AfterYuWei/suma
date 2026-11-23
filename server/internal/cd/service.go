@@ -105,21 +105,22 @@ type Configuration struct {
 }
 
 type Project struct {
-	AutomationVersion uint64    `json:"automation_version,omitempty"`
-	AutomationEnabled bool      `json:"automation_enabled"`
-	ID                uint      `json:"id"`
-	Name              string    `json:"name"`
-	DeploymentName    string    `json:"deployment_name"`
-	Configured        bool      `json:"configured"`
-	RepositoryURL     string    `json:"repository_url,omitempty"`
-	GitRef            string    `json:"git_ref,omitempty"`
-	DesiredCommit     string    `json:"desired_commit,omitempty"`
-	ObservedCommit    string    `json:"observed_commit,omitempty"`
-	ActiveCommit      string    `json:"active_commit,omitempty"`
-	ActiveReleaseID   *uint     `json:"active_release_id,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
-	NodeIDs           []string  `json:"node_ids"`
+	AutomationVersion uint64              `json:"automation_version,omitempty"`
+	AutomationEnabled bool                `json:"automation_enabled"`
+	ID                uint                `json:"id"`
+	Name              string              `json:"name"`
+	DeploymentName    string              `json:"deployment_name"`
+	Configured        bool                `json:"configured"`
+	RepositoryURL     string              `json:"repository_url,omitempty"`
+	GitRef            string              `json:"git_ref,omitempty"`
+	DesiredCommit     string              `json:"desired_commit,omitempty"`
+	ObservedCommit    string              `json:"observed_commit,omitempty"`
+	ActiveCommit      string              `json:"active_commit,omitempty"`
+	ActiveReleaseID   *uint               `json:"active_release_id,omitempty"`
+	CreatedAt         time.Time           `json:"created_at"`
+	UpdatedAt         time.Time           `json:"updated_at"`
+	NodeIDs           []string            `json:"node_ids"`
+	LatestPublication *PublicationSummary `json:"latest_publication,omitempty"`
 }
 
 type Drift struct {
@@ -270,6 +271,10 @@ func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
 	if err := s.db.WithContext(ctx).Order("updated_at DESC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	publications, err := s.latestPublications(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	projects := make([]Project, 0, len(rows))
 	versions := map[string]uint64{}
 	if s.automation != nil {
@@ -284,6 +289,7 @@ func (s *Service) ListProjects(ctx context.Context) ([]Project, error) {
 	for _, row := range rows {
 		value := projectSummary(row)
 		value.AutomationVersion = versions[row.Name]
+		value.LatestPublication = publications[row.ID]
 		value.NodeIDs, _ = s.projectNodeIDs(ctx, row.ID)
 		projects = append(projects, value)
 	}
