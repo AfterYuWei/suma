@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { RefreshCw, Rocket, RotateCcw } from 'lucide-react'
@@ -27,13 +27,18 @@ const terminal = (status?: string) => status === 'success' || status === 'failed
 
 export function requestInitialRelease(base: string) { useReleaseUI.getState().update(base, {...initialUI, autoPrepare: true}) }
 
-export function useReleaseFlow({base, projectName, zh, singleNode = false, enabled = true, canPublish = true, releases = []}: {base: string; projectName: string; zh: boolean; singleNode?: boolean; enabled?: boolean; canPublish?: boolean; releases?: DeliveryRelease[]}) {
+export function useReleaseFlow({base, projectName, zh, singleNode = false, inline = false, enabled = true, canPublish = true, releases = []}: {base: string; projectName: string; zh: boolean; singleNode?: boolean; inline?: boolean; enabled?: boolean; canPublish?: boolean; releases?: DeliveryRelease[]}) {
   const client = useQueryClient()
   const ui = useReleaseUI(state => state.jobs[base]) ?? initialUI
   const update = useReleaseUI(state => state.update)
   const [showLogs, setShowLogs] = useState(false)
   const [clock, setClock] = useState(Date.now)
   const refreshed = useRef('')
+  const headingID = useId()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (inline && ui.open) headingRef.current?.focus()
+  }, [inline, ui.open])
   const activity = useQuery({queryKey: ['release-activity', base], queryFn: () => api<ReleaseActivity>(`${base}/release-activity`), enabled, refetchInterval: 3000})
   const prepare = useMutation({
     mutationFn: (request: ReleaseRequest) => api<ReleaseTask>(`${base}/release-plans`, {method: 'POST', body: JSON.stringify(request)}),
@@ -87,9 +92,9 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, enabl
   const versions = [{value: 'latest', label: zh ? '已配置引用的最新版本' : 'Latest configured version'}, ...releases.filter(release => release.status !== 'rejected').map(release => ({value: String(release.id), label: `${release.commit_sha.slice(0, 8)} · ${release.commit_message}`}))]
   if (plan.data?.release_id && !versions.some(version => version.value === String(plan.data?.release_id))) versions.push({value: String(plan.data.release_id), label: `${plan.data.commit_sha.slice(0, 8)} · ${plan.data.commit_message}`})
   const errors = [restore.error, prepare.error, task.error, plan.error, confirm.error, cancel.error].filter(Boolean)
-  const panel = <Dialog open={ui.open} onOpenChange={open => update(base, {open})}><DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[960px]">
-    <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12"><DialogTitle>{title}</DialogTitle><DialogDescription className="text-xs"><span className="break-all font-medium text-foreground">{projectName}</span> · {zh ? '确认前不改变容器；本次固定版本、配置、镜像和目标。' : 'Preparation leaves containers unchanged. Version, configuration, images and targets are frozen.'}</DialogDescription></DialogHeader>
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:px-6">
+  const description = zh ? '确认前不改变容器。本次固定版本、配置、镜像和目标。' : 'Preparation leaves containers unchanged. Version, configuration, images and targets are frozen.'
+  const close = () => update(base, {open: false})
+  const content = <>
       {errors.map((error, index) => <InlineStatus key={index} tone="error">{error?.message}</InlineStatus>)}
       {ui.phase === 'preparing' && (restore.isPending || prepare.isPending || !!ui.taskID && !terminal(task.data?.status)) && <LoadingState compact label={task.data?.message || (zh ? '检查 Git、配置、镜像与节点授权' : 'Checking Git, configuration, images and node access')} />}
       {ui.phase === 'preparing' && task.data?.status === 'failed' && <InlineStatus tone="error">{task.data.message}</InlineStatus>}
@@ -124,10 +129,29 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, enabl
       </>}
       {!!ui.taskID && <details onToggle={event => setShowLogs(event.currentTarget.open)}><summary className="cursor-pointer text-xs text-muted-foreground">{zh ? '任务日志' : 'Task logs'}</summary>{logs.isError ? <InlineStatus tone="error">{logs.error.message}</InlineStatus> : <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 text-xs">{compactTaskLogs(logs.data ?? []).map(log => log.message).join('\n')}</pre>}</details>}
       {(restore.isError || prepare.isError || plan.isError || ui.phase === 'preparing' && task.data && terminal(task.data.status) && task.data.status !== 'success') && <Button className="self-start" onClick={() => restore.isError ? restore.mutate() : start(ui.request)}>{zh ? '重新准备发布' : 'Prepare again'}</Button>}
-    </div>
-    <DialogFooter className="m-0 shrink-0 px-4 py-4 sm:px-6"><Button variant="outline" onClick={() => update(base, {open: false})}>{pending ? (zh ? '收起到后台' : 'Continue in background') : (zh ? '关闭' : 'Close')}</Button>{ui.phase === 'review' && plan.data && <><Button variant="outline" onClick={() => start(ui.request)} disabled={pending}><RefreshCw />{zh ? '重新准备' : 'Prepare again'}</Button><Button disabled={!canPublish || confirm.isPending || !ui.selected.length || noChanges && !ui.force || expired} onClick={() => confirm.mutate()}><Rocket />{confirm.isPending ? (zh ? '启动中' : 'Starting') : recovering ? (operation === 'reapply' ? (zh ? '重新应用历史配置' : 'Reapply historical configuration') : (zh ? '确认恢复' : 'Restore version')) : operation === 'retry' ? (zh ? `重试 ${ui.selected.length} 个失败节点` : `Retry ${ui.selected.length} failed ${ui.selected.length === 1 ? 'node' : 'nodes'}`) : singleNode ? (zh ? '发布到当前节点' : 'Publish to current node') : (zh ? `发布到 ${ui.selected.length} 个节点` : `Publish to ${ui.selected.length} ${ui.selected.length === 1 ? 'node' : 'nodes'}`)}</Button></>}</DialogFooter>
-  </DialogContent></Dialog>
-  return {start, panel, pending, initialRequested: ui.autoPrepare, hasTask: !!ui.taskID, ready: ui.phase === 'review' && !!ui.planID && !expired || activity.data?.phase === 'review', open: () => { if (restore.isPending || prepare.isPending) { update(base, {open: true}); return }; if (ui.taskID && (pending || ui.phase === 'review' && !expired)) update(base, {open: true}); else restore.mutate() }, reopen: () => update(base, {open: true}), resume: (taskID: string) => { restore.reset(); prepare.reset(); confirm.reset(); setShowLogs(false); update(base, {open: true, taskID, phase: 'running', planID: ''}) }}
+  </>
+  const controls = <>
+    <Button variant="outline" onClick={close}>{pending ? (zh ? '收起到后台' : 'Continue in background') : inline ? (zh ? '收起' : 'Collapse') : (zh ? '关闭' : 'Close')}</Button>
+    {ui.phase === 'review' && plan.data && <>
+      <Button variant="outline" onClick={() => start(ui.request)} disabled={pending}><RefreshCw />{zh ? '重新准备' : 'Prepare again'}</Button>
+      <Button disabled={!canPublish || confirm.isPending || !ui.selected.length || noChanges && !ui.force || expired} onClick={() => confirm.mutate()}><Rocket />{confirm.isPending ? (zh ? '启动中' : 'Starting') : recovering ? (operation === 'reapply' ? (zh ? '重新应用历史配置' : 'Reapply historical configuration') : (zh ? '确认恢复' : 'Restore version')) : operation === 'retry' ? (zh ? `重试 ${ui.selected.length} 个失败节点` : `Retry ${ui.selected.length} failed ${ui.selected.length === 1 ? 'node' : 'nodes'}`) : singleNode ? (zh ? '发布到当前节点' : 'Publish to current node') : (zh ? `发布到 ${ui.selected.length} 个节点` : `Publish to ${ui.selected.length} ${ui.selected.length === 1 ? 'node' : 'nodes'}`)}</Button>
+    </>}
+  </>
+  const panel = inline ? ui.open && <section aria-labelledby={headingID} className="section-surface flex min-w-0 flex-col gap-4">
+    <header className="space-y-1">
+      <h3 id={headingID} ref={headingRef} tabIndex={-1} className="text-sm font-semibold outline-none">{title}</h3>
+      <p className="text-xs text-muted-foreground">{description}</p>
+    </header>
+    <div className="flex min-w-0 flex-col gap-5">{content}</div>
+    <div className="flex flex-wrap items-center gap-2 sm:justify-end">{controls}</div>
+  </section> : <Dialog open={ui.open} onOpenChange={open => update(base, {open})}>
+    <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[960px]">
+      <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12"><DialogTitle>{title}</DialogTitle><DialogDescription className="text-xs"><span className="break-all font-medium text-foreground">{projectName}</span> · {description}</DialogDescription></DialogHeader>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:px-6">{content}</div>
+      <DialogFooter className="m-0 shrink-0 px-4 py-4 sm:px-6">{controls}</DialogFooter>
+    </DialogContent>
+  </Dialog>
+  return {start, panel, pending, isOpen: ui.open, close, initialRequested: ui.autoPrepare, hasTask: !!ui.taskID, ready: ui.phase === 'review' && !!ui.planID && !expired || activity.data?.phase === 'review', open: () => { if (restore.isPending || prepare.isPending) { update(base, {open: true}); return }; if (ui.taskID && (pending || ui.phase === 'review' && !expired)) update(base, {open: true}); else restore.mutate() }, reopen: () => update(base, {open: true}), resume: (taskID: string) => { restore.reset(); prepare.reset(); confirm.reset(); setShowLogs(false); update(base, {open: true, taskID, phase: 'running', planID: ''}) }}
 }
 
 function actionLabel(action: string, zh: boolean) {
