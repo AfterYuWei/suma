@@ -329,7 +329,11 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
 test('events merge replay with nanosecond precision and disconnect when leaving the tab', async ({ page }) => {
   await setup(page)
   let closed = false
+  let truncated = false
   const now = Date.now(), id = containers[0].id
+  await page.route(`**/api/v1/nodes/local/containers/${id}/events?*`, route => route.fulfill({
+    json: { code: 0, message: '', data: { source: 'docker', coverage: 'engine_retained', events: [], truncated } },
+  }))
   await page.routeWebSocket('**/ws/nodes/local/containers/*/events?*', ws => {
     ws.onClose(() => { closed = true })
     const event = { id: 'one', node_id: 'local', container_id: id, time: new Date(now).toISOString(), time_nano: String(BigInt(now) * 1000000n + 1n), action: 'die', exit_code: 137 }
@@ -337,7 +341,18 @@ test('events merge replay with nanosecond precision and disconnect when leaving 
   })
   await page.goto(`/containers/${id}#events`)
   await expect(page.getByText('Process exited · exit 137', { exact: true })).toHaveCount(1)
-  await expect(page.getByText('Recent events retained by Docker; the selected time range may be incomplete.')).toBeVisible()
+  const coverage = page.getByRole('dialog', { name: 'About event coverage' })
+  const coverageButton = page.getByRole('button', { name: 'About event coverage' })
+  await expect(coverage).toHaveCount(0)
+  await expect(coverageButton.locator('.lucide-circle-question-mark')).toBeVisible()
+  truncated = true
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(coverageButton.locator('.lucide-circle-alert')).toBeVisible()
+  await coverageButton.hover()
+  await expect(coverage).toContainText('The selected time range may be incomplete.')
+  await expect(coverage).toContainText('Display limit reached.')
+  await page.keyboard.press('Escape')
+  await expect(coverage).toHaveCount(0)
   await page.getByRole('tab', { name: 'Overview', exact: true }).click()
   await expect.poll(() => closed).toBe(true)
 })

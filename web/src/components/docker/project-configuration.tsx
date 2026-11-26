@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
+import { InlineHelp } from '../ui/inline-help'
 import { Textarea } from '../ui/textarea'
 import { Label } from '../ui/label'
 import {
@@ -650,12 +651,14 @@ function ConfigGroup({
   context,
   value,
   title,
+  hint,
   fields,
   children
 }: {
   context: FormContext
   value: string
   title: ReactNode
+  hint?: ReactNode
   fields: string[]
   children: ReactNode
 }) {
@@ -668,6 +671,7 @@ function ConfigGroup({
     <TabsContent value={value} className="space-y-4 pt-4">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-sm font-medium">{title}</h4>
+        {hint}
         <span className="text-xs text-muted-foreground">{context.zh ? `已配置 ${count} 项` : `${count} configured fields`}</span>
       </div>
       <fieldset disabled={context.readOnly} className="min-w-0 space-y-4">{children}</fieldset>
@@ -1111,11 +1115,9 @@ function ServiceForm({ context: c, tab, onTabChange }: { context: FormContext; t
           context={c}
           value="environment"
           title={c.zh ? '环境变量' : 'Environment'}
+          hint={<InlineHelp label={c.zh ? '环境变量' : 'environment variables'}>{c.zh ? '在服务中显式引用 .env 变量后，变量才会传入容器。' : 'Reference .env variables in the service to pass them to its containers.'}</InlineHelp>}
           fields={['environment']}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">{c.zh ? `仅应用于服务 ${c.displayService}。.env 变量须显式引用后才会传入。` : `Applies only to ${c.displayService}. Reference .env variables explicitly to pass them in.`}</p>
-          </div>
           <EnvironmentFields context={c} />
           <details className="pt-3 text-sm" data-testid="service-interpolation-variables">
             <summary className="cursor-pointer text-muted-foreground">{c.zh ? '插值变量 .env' : 'Interpolation variables .env'}</summary>
@@ -1281,8 +1283,13 @@ function MapFields({ context: c, path }: { context: FormContext; path: ConfigPat
   }
   const addLabel = labels ? c.zh ? '添加标签' : 'Add label' : c.zh ? '添加日志选项' : 'Add log option'
   return <section className="space-y-3" data-testid={labels ? 'service-labels' : 'service-log-options'}>
-    <div className="flex items-center gap-2"><h5 className="text-sm font-medium"><FieldCaption zh={c.zh} chinese={labels ? '标签' : '日志选项'} english={labels ? 'Labels' : 'Log options'} /></h5><span className="text-xs text-muted-foreground">{Object.keys(map).length}</span></div>
-    <p className="text-xs text-muted-foreground">{labels ? c.zh ? '容器元数据，以键和值填写，例如 com.example.role = api。' : 'Container metadata as key/value pairs, such as com.example.role = api.' : c.zh ? '传给所选日志驱动的选项，例如 max-size = 10m。' : 'Options passed to the selected log driver, such as max-size = 10m.'}</p>
+    <div className="flex items-center gap-2">
+      <h5 className="text-sm font-medium"><FieldCaption zh={c.zh} chinese={labels ? '标签' : '日志选项'} english={labels ? 'Labels' : 'Log options'} /></h5>
+      <span className="text-xs text-muted-foreground">{Object.keys(map).length}</span>
+      <InlineHelp label={labels ? (c.zh ? '标签' : 'labels') : (c.zh ? '日志选项' : 'log options')}>{labels
+        ? (c.zh ? '以键值对填写容器元数据，例如 com.example.role = api。' : 'Container metadata as key/value pairs, such as com.example.role = api.')
+        : (c.zh ? '传给所选日志驱动的选项，例如 max-size = 10m。' : 'Options for the selected log driver, such as max-size = 10m.')}</InlineHelp>
+    </div>
     {complex || readonlyGroupReason(c.compose, path) ? <SourceLink context={c} path={path} /> : <>
       {Object.entries(map).map(([key, item]) => <div key={key} className="flex items-end gap-2 pb-3"><div className="min-w-0 flex-1"><ValueInput label={key} value={text(item)} secret={sensitiveKey(key)} disabled={!!readonlyReason(c.compose, [...path, key]) || (item !== null && typeof item === 'object')} onChange={next => update(key, next)} /></div><DeleteButton zh={c.zh} onClick={() => update(key, REMOVE)} /></div>)}
       {adding ? <form className="space-y-3" data-testid={labels ? 'new-label-form' : 'new-log-option-form'} onSubmit={event => {
@@ -1330,8 +1337,10 @@ function Mounts({ context: c }: { context: FormContext }) {
   if (readonlyGroupReason(c.compose, path) || (raw !== undefined && !Array.isArray(raw))) return <SourceLink context={c} path={path} />
   const rows = Array.isArray(raw) ? raw : []
   return <div className="space-y-2">
-    <p className="text-sm font-medium">{c.zh ? '来源 → 容器内路径' : 'Source → container path'}</p>
-    <p className="text-xs text-muted-foreground">{c.zh ? `命名卷由 Docker 管理；主机路径使用节点 ${c.nodeID} 上的目录或文件。` : `Named volumes are managed by Docker; host paths use directories or files on node ${c.nodeID}.`}</p>
+    <div className="flex items-center gap-1">
+      <p className="text-sm font-medium">{c.zh ? '来源 → 容器内路径' : 'Source → container path'}</p>
+      <InlineHelp label={c.zh ? '挂载来源' : 'mount sources'}>{c.zh ? `具名卷由 Docker 管理。主机路径使用节点 ${c.nodeID} 上的目录或文件。` : `Docker manages named volumes. Host paths use directories or files on node ${c.nodeID}.`}</InlineHelp>
+    </div>
     {rows.map((row, index) => {
       const mount = parseMount(row)
       if (!mount || !['volume', 'bind', 'tmpfs'].includes(text(mount.type)) || readonlyReason(c.compose, [...path, index]) || ['source', 'target', 'read_only'].some(key => mount[key] != null && typeof mount[key] === 'object')) return <div key={index} className="py-3"><SourceLink context={c} path={[...path, index]} /></div>
@@ -1645,7 +1654,6 @@ function ServiceNetworks({ context: c }: { context: FormContext }) {
     else c.set([...path, name], REMOVE)
   }
   return <div className="space-y-3">
-    <p className="text-xs text-muted-foreground">{c.zh ? `只有服务 ${c.displayService} 会连接下列网络。` : `Only ${c.displayService} is connected to the networks selected here.`}</p>
     {!entries.length && <div className="py-3"><p className="text-sm">{c.zh ? '默认网络' : 'Default network'}</p><p className="mt-1 text-xs text-muted-foreground">{c.zh ? '沿用 Compose 默认连接，部署时创建或复用。' : 'Use Compose’s default connection; created or reused on deployment.'}</p></div>}
     {entries.map(([name, value]) => {
       const resource = record(configValue(c.compose, ['networks', name]))
@@ -1665,7 +1673,6 @@ function ServiceNetworks({ context: c }: { context: FormContext }) {
         }} />
       </div>
     })}
-    <p className="text-xs text-muted-foreground">{c.zh ? '未显式选择网络时，服务会使用默认网络。' : 'Without explicit networks, the service uses the project default network.'}</p>
     <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus />{c.zh ? '添加网络' : 'Add network'}</Button>
     {adding && <AddNetworkDialog key={c.service} context={c} onClose={() => setAdding(false)} />}
   </div>

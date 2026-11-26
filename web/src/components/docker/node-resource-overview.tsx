@@ -11,6 +11,7 @@ import { useNodeOverview } from '../../features/overview/use-node-overview'
 import { memoryTopFive, nodeLoads, nodeMetricSummary, overviewBytes, type NodeMetricPoint } from '../../features/overview/observation'
 import type { FleetNode } from '../../features/overview/types'
 import { Button } from '../ui/button'
+import { InlineHelp } from '../ui/inline-help'
 import { LoadingState } from '../ui/loading-state'
 import { TooltipHint } from '../ui/tooltip-hint'
 import { NodeInformationSheet } from './node-information-sheet'
@@ -86,6 +87,13 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
     onMove(event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1)
   }
   const errorLabels = { info: zh ? '节点信息加载失败' : 'Node information failed to load', metrics: zh ? '指标加载失败' : 'Metrics unavailable' }
+  const loadingMetrics = zh ? '正在加载指标' : 'Loading metrics'
+  const incompleteMetrics = available && !loading.metrics && !node.metrics_available
+  const metricsHelp = errors.metrics || errors.info ? null
+    : stale ? (zh ? '数据已过期，等待更新' : 'Data is stale; waiting for updates')
+    : loading.metrics ? loadingMetrics
+    : incompleteMetrics ? (zh ? '汇总数据不完整' : 'Aggregate data is incomplete')
+    : null
   const summaryID = `node-resource-summary-${node.id}`
   const detailID = `node-resource-details-${node.id}`
   return <motion.div layout="position" data-node-resource-id={node.id} className={cn('@container group relative min-w-0 rounded-lg', expanded ? 'bg-surface' : 'bg-surface/50 hover:bg-surface/80', isDragging && 'z-10 opacity-60')}
@@ -94,8 +102,8 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
       <button type="button" aria-label={zh ? `调整 ${node.name} 节点顺序` : `Reorder ${node.name} node`} className="absolute top-2 left-1 flex size-8 shrink-0 touch-none cursor-grab items-center justify-center rounded text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [@media(pointer:coarse)]:size-11 @3xl:top-1/2 @3xl:-translate-y-1/2"
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onKeyDown={keyboard}><GripVertical className="size-3.5" /></button>
       <button id={summaryID} type="button" aria-label={zh ? `查看 ${node.name} 资源` : `View ${node.name} resources`} aria-expanded={expanded} aria-controls={detailID} onClick={() => setExpanded(value => !value)}
-        className="grid w-full min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 rounded-md px-4 py-3 text-left @3xl:px-12 focus-visible:ring-2 focus-visible:ring-ring @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.9fr)] @3xl:items-center @3xl:gap-x-5">
-        <span className="col-span-2 flex min-w-0 items-start justify-between gap-2 pr-6 pl-6 [@media(pointer:coarse)]:px-10 @3xl:col-span-1 @3xl:pr-0 @3xl:pl-0">
+        className="grid w-full min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 rounded-md px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.9fr)] @3xl:items-center @3xl:gap-x-5 @3xl:pr-16 @3xl:pl-12 @3xl:[@media(pointer:coarse)]:pr-20">
+        <span className="col-span-2 flex min-w-0 items-start justify-between gap-2 pr-12 pl-6 [@media(pointer:coarse)]:pr-16 [@media(pointer:coarse)]:pl-10 @3xl:col-span-1 @3xl:pr-0 @3xl:pl-0">
           <span className="block min-w-0"><span className="block break-words text-sm font-medium [overflow-wrap:anywhere]">{node.name}</span><span className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span className={cn('size-1.5 rounded-full', status.dot)} />{status.label}</span></span>
           <ChevronDown aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
         </span>
@@ -103,13 +111,14 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
         <ResourceSummary node={node} metric="memory" value={loads.memory} zh={zh} />
         <ContainerSummary node={node} available={available} zh={zh} />
       </button>
-      <Button variant="ghost" size="icon" className="absolute top-2 right-1 text-muted-foreground [@media(pointer:coarse)]:size-11 @3xl:top-1/2 @3xl:-translate-y-1/2" aria-label={zh ? `查看 ${node.name} 节点信息` : `Node information for ${node.name}`} onClick={() => setInfoOpen(true)}><Info className="size-3.5" /></Button>
+      <div className="absolute top-2 right-1 flex items-center @3xl:top-1/2 @3xl:-translate-y-1/2">
+        {metricsHelp && <InlineHelp variant={stale || incompleteMetrics ? 'notice' : 'help'} label={zh ? `${node.name} 指标` : `${node.name} metrics`}>{metricsHelp}</InlineHelp>}
+        <Button variant="ghost" size="icon" className="text-muted-foreground [@media(pointer:coarse)]:size-11" aria-label={zh ? `查看 ${node.name} 节点信息` : `Node information for ${node.name}`} onClick={() => setInfoOpen(true)}><Info className="size-3.5" /></Button>
+      </div>
+      <span role="status" className="sr-only">{loading.metrics ? loadingMetrics : ''}</span>
     </div>
     <div className="px-4 @3xl:px-12">
       {(Object.keys(errors) as (keyof typeof errors)[]).filter(key => errors[key]).map(key => <div key={key} role="alert" className="flex flex-wrap items-center justify-between gap-2 pb-3 text-xs text-destructive"><span>{errorLabels[key]}</span><button type="button" className="underline underline-offset-4" aria-label={zh ? `重试：${errorLabels[key]}` : `Retry: ${errorLabels[key]}`} onClick={retry[key]}>{zh ? '重试' : 'Retry'}</button></div>)}
-      {stale && <p className="pb-3 text-xs text-muted-foreground">{zh ? '数据已过期，等待更新' : 'Data is stale; waiting for updates'}</p>}
-      {loading.metrics && <p role="status" className="pb-3 text-xs text-muted-foreground">{zh ? '正在加载指标' : 'Loading metrics'}</p>}
-      {available && !loading.metrics && !errors.metrics && !stale && !node.metrics_available && <p className="pb-3 text-xs text-muted-foreground">{zh ? '汇总数据不完整' : 'Aggregate data is incomplete'}</p>}
     </div>
     {expanded && <NodeResourceDetails id={detailID} labelledBy={summaryID} overview={overview} zh={zh} />}
     {infoOpen && <NodeInformationSheet metadata={metadata} node={node} zh={zh} onClose={() => setInfoOpen(false)} />}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../ui/sheet'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet'
+import { InlineHelp } from '../ui/inline-help'
 import { Spinner } from '../ui/spinner'
 import { useNodeOverviewDetails } from '../../features/overview/use-node-overview'
 import { overviewBytes } from '../../features/overview/observation'
@@ -7,9 +8,12 @@ import type { FleetNode } from '../../features/overview/types'
 import type { DockerNode } from '../../lib/nodes'
 import { useDateTime } from '../../lib/time-zone'
 
-function InfoSection({ title, entries }: { title: string; entries: [string, ReactNode][] }) {
+function InfoSection({ title, hint, entries }: { title: string; hint?: string; entries: [string, ReactNode][] }) {
   return <section className="rounded-lg bg-surface p-3">
-    <h4 className="mb-3 text-xs font-medium">{title}</h4>
+    <div className="mb-3 flex items-center gap-1">
+      <h4 className="text-xs font-medium">{title}</h4>
+      {hint && <InlineHelp label={title}>{hint}</InlineHelp>}
+    </div>
     <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)] gap-x-3 gap-y-2 text-xs">
       {entries.map(([label, value]) => <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 break-words text-right [overflow-wrap:anywhere]">{value == null || value === '' ? '—' : value}</dd></div>)}
     </dl>
@@ -29,7 +33,7 @@ export function NodeInformationSheet({ metadata, node, zh, onClose }: { metadata
   }
   return <Sheet open onOpenChange={open => { if (!open) onClose() }}>
     <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]">
-      <SheetHeader className="pr-12"><SheetTitle className="break-words [overflow-wrap:anywhere]">{node.name} · {zh ? '节点信息' : 'Node information'}</SheetTitle><SheetDescription>{zh ? '主机、连接与 Docker 资源' : 'Host, connection, and Docker resources'}</SheetDescription></SheetHeader>
+      <SheetHeader className="pr-12"><SheetTitle className="break-words [overflow-wrap:anywhere]">{node.name} · {zh ? '节点信息' : 'Node information'}</SheetTitle></SheetHeader>
       <div className="min-h-0 space-y-3 overflow-y-auto px-4 pb-4">
         <InfoSection title={zh ? '主机与 Engine' : 'Host and Engine'} entries={[
           [zh ? '主机名' : 'Hostname', engineValue(node.hostname)], [zh ? '系统' : 'OS', engineValue(node.os)],
@@ -47,13 +51,12 @@ export function NodeInformationSheet({ metadata, node, zh, onClose }: { metadata
           [zh ? '延迟' : 'Latency', available && node.last_latency_ms != null ? `${node.last_latency_ms} ms` : '—'],
           [zh ? '最后检查' : 'Last checked', node.last_checked_at ? formatDateTime(node.last_checked_at) : '—'],
         ]} />
-        <InfoSection title={zh ? '资源数量与 Docker 占用' : 'Resources and Docker disk'} entries={[
+        <InfoSection title={zh ? '资源数量与 Docker 占用' : 'Resources and Docker disk'} hint={zh ? '资源数量每 10 秒刷新，Docker 占用每 60 秒刷新。' : 'Resource counts refresh every 10 seconds. Docker disk usage refreshes every 60 seconds.'} entries={[
           [zh ? '镜像' : 'Images', engineValue(node.images)],
           [zh ? '网络' : 'Networks', queryValue(resources.data?.networks, resources.isPending, resources.isError, () => void resources.refetch(), zh ? '资源数量' : 'Resource counts')],
           [zh ? '存储卷' : 'Volumes', queryValue(resources.data?.volumes, resources.isPending, resources.isError, () => void resources.refetch(), zh ? '资源数量' : 'Resource counts')],
           ['Docker disk', queryValue(disk.data ? overviewBytes(disk.data.docker_disk_usage_bytes) : null, disk.isPending, disk.isError, () => void disk.refetch(), zh ? '磁盘占用' : 'Disk usage')],
         ]} />
-        <p className="text-xs text-muted-foreground">{zh ? '资源数量每 10 秒刷新，Docker 占用每 60 秒刷新。' : 'Resource counts refresh every 10 seconds; Docker disk every 60 seconds.'}</p>
       </div>
     </SheetContent>
   </Sheet>

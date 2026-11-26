@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { ListPagination } from '../../components/ui/list-pagination'
 import { LoadingState } from '../../components/ui/loading-state'
@@ -23,14 +24,19 @@ export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRe
     : (zh ? '历史配置快照不完整，无法用于回滚。' : record.snapshot_note || 'The historical snapshot is incomplete and cannot be restored.')
   return <div className="flex min-w-0 flex-col gap-3 text-xs">
     {!record.snapshot_complete && <p className="text-amber-600 dark:text-amber-400">{snapshotNote}</p>}
-    {!record.images_pinned && <p className="text-xs text-muted-foreground">{zh ? '此历史记录未固定镜像内容，只能重新应用配置，不能保证恢复原版本。' : 'Historical image contents were not pinned. Reapplying configuration cannot guarantee the original version.'}</p>}
     <dl className="grid min-w-0 gap-2 rounded-lg bg-muted/40 p-3 sm:grid-cols-2 [&_dd]:break-all [&_dt]:text-muted-foreground">
       <div><dt>Commit</dt><dd>{record.commit_sha}</dd></div>
       <div><dt>{zh ? '配置 Hash' : 'Configuration hash'}</dt><dd>{record.config_hash || '—'}</dd></div>
       <div><dt>Compose</dt><dd>{parseStringList(record.compose_files).join(', ') || '—'}</dd></div>
       <div><dt>{zh ? '环境文件' : 'Environment file'}</dt><dd>{record.environment_file || '—'}</dd></div>
       <div><dt>{zh ? '目标节点' : 'Target nodes'}</dt><dd>{record.node_ids.join(', ') || '—'}</dd></div>
-      <div><dt>{zh ? '镜像' : 'Images'}</dt><dd>{parseStringList(record.image_references).join(', ') || '—'}</dd></div>
+      <div>
+        <dt className="flex items-center gap-1">
+          {zh ? '镜像' : 'Images'}
+          {!record.images_pinned && <InlineHelp variant="notice" label={zh ? '历史镜像' : 'historical images'}>{zh ? '此记录未固定镜像。重新应用配置时会重新解析镜像，可能使用不同版本。' : 'This record has no pinned images. Reapplying resolves the images again and may use different versions.'}</InlineHelp>}
+        </dt>
+        <dd>{parseStringList(record.image_references).join(', ') || '—'}</dd>
+      </div>
       <div><dt>{zh ? 'Git 凭据' : 'Git credential'}</dt><dd>{record.git_credential_id || '—'}</dd></div>
       <div><dt>{zh ? '镜像仓库凭据' : 'Registry credentials'}</dt><dd>{record.registry_credential_ids.join(', ') || '—'}</dd></div>
       <div><dt>{zh ? '超时 / 自动回滚' : 'Timeout / automatic rollback'}</dt><dd>{record.snapshot_complete ? `${record.deployment_timeout}s / ${record.auto_rollback ? (zh ? '开启' : 'On') : (zh ? '关闭' : 'Off')}` : '—'}</dd></div>

@@ -16,7 +16,7 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
     await page.goto('/settings')
     const zone = page.getByLabel(zh ? '时区' : 'Timezone', { exact: true })
     await expect(zone).toHaveValue('America/Los_Angeles')
-    await expect(page.getByText(zh ? '跟随当前设备：America/Los_Angeles' : 'Following this device: America/Los_Angeles', { exact: true })).toBeVisible()
+    await expect(page.getByText(zh ? '跟随当前设备' : 'Following this device', { exact: true })).toBeVisible()
     await zone.fill('Not/AZone')
     await expect(page.getByRole('button', { name: zh ? '保存更改' : 'Save changes', exact: true })).toBeDisabled()
     await expect(page.getByRole('alert')).toContainText(zh ? '有效的 IANA 时区' : 'valid IANA timezone')

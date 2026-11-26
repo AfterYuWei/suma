@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Checkbox } from '../../components/ui/checkbox'
 import { ErrorState } from '../../components/ui/error-state'
 import { Input } from '../../components/ui/input'
@@ -666,15 +667,7 @@ export function CleanupNodeSheet({
                       {save.isPending ? <Spinner /> : <Save />}
                       {zh ? '保存策略' : 'Save policy'}
                     </Button>
-                    <span className="text-xs text-muted-foreground">
-                      {dirty
-                        ? zh
-                          ? '有未保存修改'
-                          : 'Unsaved changes'
-                        : zh
-                          ? '新节点默认关闭定时清理'
-                          : 'Scheduling is disabled for new nodes'}
-                    </span>
+                    {dirty && <span className="text-xs text-muted-foreground">{zh ? '有未保存修改' : 'Unsaved changes'}</span>}
                   </div>
                 </>
               )}
@@ -1145,19 +1138,20 @@ function PreviewResources({
   }
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        {zh
-          ? '容量均为估算或当前报告，镜像含共享层，不汇总成预计释放空间。缓存候选由 Engine 按规则最终决定。'
-          : 'Sizes are estimates or current reports; shared image layers are not summed as reclaimable space. Engine selects the final cache records.'}
-      </p>
       <Tabs value={kind} onValueChange={(value) => setKind(value as Kind)}>
-        <TabsList className="flex h-auto flex-wrap">
-          {kinds.map((value) => (
-            <TabsTrigger key={value} value={value}>
-              {kindLabel(value, zh)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="flex flex-wrap items-center gap-1">
+          <TabsList className="flex h-auto flex-wrap">
+            {kinds.map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {kindLabel(value, zh)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <InlineHelp label={zh ? '清理预览' : 'cleanup estimates'}>{zh
+            ? '容量取估算值或当前报告。镜像可能共用层，释放空间不能按镜像容量相加。缓存清理范围由 Docker Engine 决定。'
+            : 'Sizes are estimated or currently reported. Image layers can be shared, so adding image sizes overstates reclaimable space. Docker Engine selects the final cache records.'}
+          </InlineHelp>
+        </div>
       </Tabs>
       {kind === 'cache' && !preview.capabilities.build_cache && (
         <p className="text-sm text-muted-foreground">

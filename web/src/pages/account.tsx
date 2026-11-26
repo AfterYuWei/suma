@@ -4,6 +4,7 @@ import { Camera, Copy, Fingerprint, KeyRound, Pencil, Plus, RefreshCw, Save, Shi
 import { type FormEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
+import { InlineHelp } from '../components/ui/inline-help'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
@@ -99,7 +100,7 @@ export function AccountPage() {
   const submitPassword = (event: FormEvent) => { event.preventDefault(); changePassword.mutate() }
   const user = session.data
 
-  return <ResourceFrame title={zh ? '账户设置' : 'Account settings'} detail={zh ? '管理本地管理员资料、头像和登录安全。' : 'Manage the local administrator profile, avatar, and sign-in security.'}>
+  return <ResourceFrame title={zh ? '账户设置' : 'Account settings'}>
     {!user ? <div className="flex min-h-48 items-center justify-center"><Spinner /></div> : <div className="mx-auto w-full max-w-5xl space-y-4">
       <section className="flex flex-col gap-5 px-5 py-6 sm:px-7 lg:flex-row lg:flex-wrap lg:items-center">
         <UserAvatar user={user} className="size-18 shrink-0 text-xl ring-1 ring-foreground/10" />
@@ -109,17 +110,17 @@ export function AccountPage() {
             <span className="text-sm text-muted-foreground">@{user.username}</span>
           </div>
           <p className="mt-1 truncate text-sm text-muted-foreground">{user.email || (zh ? '尚未设置邮箱' : 'No email address')}</p>
-          <p className="mt-2 text-xs text-muted-foreground">{zh ? 'JPEG、PNG 或 WebP，最大 2 MB；上传后可裁剪。' : 'JPEG, PNG, or WebP up to 2 MB; crop after upload.'}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button variant="outline" nativeButton={false} render={<label />}><Camera />{user.has_avatar ? (zh ? '更换头像' : 'Replace avatar') : (zh ? '上传头像' : 'Upload avatar')}<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void selectAvatar(event.target.files?.[0]); event.target.value = '' }} /></Button>
+          <InlineHelp label={zh ? '头像上传' : 'avatar uploads'}>{zh ? 'JPEG、PNG 或 WebP，最大 2 MB。上传后可裁剪。' : 'JPEG, PNG, or WebP up to 2 MB. You can crop the image after selecting it.'}</InlineHelp>
           {user.has_avatar && <Button variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={deleteAvatar.isPending} onClick={() => void removeAvatar()}>{deleteAvatar.isPending ? <Spinner /> : <Trash2 />}{zh ? '移除' : 'Remove'}</Button>}
         </div>
         {(fileError || deleteAvatar.isError) && <div className="w-full space-y-2 lg:basis-full">{fileError && <InlineError message={fileError} />}{deleteAvatar.isError && <InlineError message={deleteAvatar.error.message} />}</div>}
       </section>
 
       <section className="section-surface grid gap-6 px-5 py-7 sm:px-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <SectionHeading icon={<UserRound />} title={zh ? '个人资料' : 'Profile'} description={zh ? '用于识别当前管理员，并作为登录凭据。' : 'Identify this administrator and manage sign-in details.'} />
+        <SectionHeading icon={<UserRound />} title={zh ? '个人资料' : 'Profile'} />
         <form className="flex min-w-0 max-w-2xl flex-col gap-5" onSubmit={submitProfile}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={zh ? '昵称' : 'Nickname'} htmlFor="account-nickname"><Input id="account-nickname" maxLength={64} autoComplete="name" value={profile.nickname} onChange={(event) => setProfile({ ...profile, nickname: event.target.value })} /></Field>
@@ -136,7 +137,7 @@ export function AccountPage() {
       </section>
 
       <section className="section-surface grid gap-6 px-5 py-7 sm:px-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-        <SectionHeading icon={<ShieldCheck />} title={zh ? '登录安全' : 'Sign-in security'} description={zh ? '更新密码后，除当前设备外的其他会话将退出。' : 'Updating your password signs out every session except this device.'} />
+        <SectionHeading icon={<ShieldCheck />} title={zh ? '登录安全' : 'Sign-in security'} />
         <form className="flex min-w-0 max-w-2xl flex-col gap-5" onSubmit={submitPassword}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2"><Field label={zh ? '当前密码' : 'Current password'} htmlFor="password-current"><Input id="password-current" required type="password" autoComplete="current-password" value={passwords.current_password} onChange={(event) => setPasswords({ ...passwords, current_password: event.target.value })} /></Field></div>
@@ -144,6 +145,7 @@ export function AccountPage() {
             <Field label={zh ? '确认新密码' : 'Confirm new password'} htmlFor="password-confirm"><Input id="password-confirm" required minLength={8} maxLength={128} type="password" autoComplete="new-password" value={passwords.confirm_password} onChange={(event) => setPasswords({ ...passwords, confirm_password: event.target.value })} /></Field>
           </div>
           {changePassword.isError && <InlineError message={changePassword.error.message} />}
+          <p className="text-xs text-muted-foreground">{zh ? '更新密码会退出其他设备上的会话。' : 'Updating your password signs out other devices.'}</p>
           <div className="flex min-h-8 flex-wrap items-center justify-end gap-3">
             {changePassword.isSuccess && <Success message={zh ? '密码已更新，其他登录会话已退出。' : 'Password updated and other sessions signed out.'} />}
             <Button type="submit" disabled={changePassword.isPending}>{changePassword.isPending ? <Spinner /> : <Save />}{zh ? '更新密码' : 'Update password'}</Button>
@@ -165,18 +167,18 @@ export function AccountPage() {
   </ResourceFrame>
 }
 
-function SectionHeading({ icon, title, description }: { icon: React.ReactNode; title: string; description: string }) {
+function SectionHeading({ icon, title, description }: { icon: React.ReactNode; title: string; description?: string }) {
   return <div className="flex gap-3 lg:block">
     <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4">{icon}</div>
-    <div className="lg:mt-3">
+    <div className="flex items-center gap-1 lg:mt-3">
       <h3 className="cn-font-heading text-sm font-semibold">{title}</h3>
-      <p className="mt-1 max-w-xs text-sm leading-5 text-muted-foreground">{description}</p>
+      {description && <InlineHelp label={title}>{description}</InlineHelp>}
     </div>
   </div>
 }
 
 function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: React.ReactNode }) {
-  return <div className="flex flex-col gap-1.5"><div className="flex items-center justify-between gap-3"><Label htmlFor={htmlFor}>{label}</Label>{hint && <span className="text-xs text-muted-foreground">{hint}</span>}</div>{children}</div>
+  return <div className="flex flex-col gap-1.5"><div className="flex items-center gap-1"><Label htmlFor={htmlFor}>{label}</Label>{hint && <InlineHelp label={label}>{hint}</InlineHelp>}</div>{children}</div>
 }
 
 function InlineError({ message }: { message: string }) { return <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert> }
@@ -336,7 +338,7 @@ function PasskeySettings({ zh, twoFactorEnabled }: { zh: boolean; twoFactorEnabl
   return <div className="flex min-w-0 max-w-2xl flex-col gap-4">
     {!available && <InlineError message={demoMode ? (zh ? '演示模式不会创建真实 Passkey。' : 'Demo mode does not create real passkeys.') : (zh ? '当前浏览器或连接不支持 Passkey。请使用 HTTPS，或在 localhost 上访问。' : 'This browser or connection does not support passkeys. Use HTTPS or access SUMA on localhost.')} />}
     {passkeys.isPending ? <div className="flex min-h-16 items-center"><Spinner /></div> : passkeys.isError ? <InlineError message={passkeys.error.message} /> : <div className="space-y-1 overflow-hidden rounded-md bg-background/40">
-      {passkeys.data.length === 0 ? <div className="px-4 py-5 text-sm text-muted-foreground">{zh ? '尚未添加 Passkey。添加后即可在登录页直接使用设备验证。' : 'No passkeys yet. Add one to sign in with device verification.'}</div> : passkeys.data.map((passkey) => <div key={passkey.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+      {passkeys.data.length === 0 ? <div className="px-4 py-5 text-sm text-muted-foreground">{zh ? '尚未添加 Passkey' : 'No passkeys yet'}</div> : passkeys.data.map((passkey) => <div key={passkey.id} className="flex flex-wrap items-center gap-3 px-4 py-3.5">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Fingerprint className="size-4" /></div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{passkey.name}</p>
@@ -352,7 +354,7 @@ function PasskeySettings({ zh, twoFactorEnabled }: { zh: boolean; twoFactorEnabl
 
     <Dialog open={addOpen} onOpenChange={(open) => { if (!open) closeAdd() }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{zh ? '添加 Passkey' : 'Add a passkey'}</DialogTitle><DialogDescription>{zh ? '为这台设备或安全密钥创建一个容易识别的名称。' : 'Create a recognizable name for this device or security key.'}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{zh ? '添加 Passkey' : 'Add a passkey'}</DialogTitle></DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); add.mutate() }}>
           <Field label={zh ? '名称' : 'Name'} htmlFor="passkey-name"><Input id="passkey-name" autoFocus required maxLength={64} value={name} onChange={(event) => setName(event.target.value)} placeholder={zh ? '例如：MacBook Touch ID' : 'e.g. MacBook Touch ID'} /></Field>
           <Field label={zh ? '当前密码' : 'Current password'} htmlFor="passkey-password"><Input id="passkey-password" required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
@@ -365,7 +367,7 @@ function PasskeySettings({ zh, twoFactorEnabled }: { zh: boolean; twoFactorEnabl
 
     <Dialog open={rename !== null} onOpenChange={(open) => { if (!open && !updateName.isPending) setRename(null) }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{zh ? '重命名 Passkey' : 'Rename passkey'}</DialogTitle><DialogDescription>{zh ? '名称仅用于帮助你识别登录设备。' : 'The name only helps you identify the sign-in device.'}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{zh ? '重命名 Passkey' : 'Rename passkey'}</DialogTitle></DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); updateName.mutate() }}>
           <Field label={zh ? '名称' : 'Name'} htmlFor="passkey-rename"><Input id="passkey-rename" autoFocus required maxLength={64} value={renameValue} onChange={(event) => setRenameValue(event.target.value)} /></Field>
           {updateName.isError && <InlineError message={updateName.error.message} />}

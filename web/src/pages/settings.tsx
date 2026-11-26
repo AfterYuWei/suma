@@ -11,6 +11,7 @@ import { Save } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { LoadingState } from '../components/ui/loading-state'
 import { Button } from '../components/ui/button'
+import { InlineHelp } from '../components/ui/inline-help'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group'
@@ -35,7 +36,7 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const section = hash.split('?')[0]
   const tab = ['cleanup', 'notifications', 'monitoring'].includes(section) ? section : 'general'
-  return <ResourceFrame title={t('settings')} detail={t('localConfiguration')}>
+  return <ResourceFrame title={t('settings')}>
     <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6">
       <Tabs value={tab} onValueChange={value => { void navigate({ to: '/settings', hash: value === 'general' ? '' : value }) }}><TabsList className="max-w-full justify-start overflow-x-auto"><TabsTrigger value="general">{zh ? '常规设置' : 'General settings'}</TabsTrigger><TabsTrigger value="monitoring">{zh ? '监控' : 'Monitoring'}</TabsTrigger><TabsTrigger value="cleanup">{zh ? '存储清理' : 'Storage cleanup'}</TabsTrigger><TabsTrigger value="notifications">{zh ? '通知渠道' : 'Notification channels'}</TabsTrigger></TabsList></Tabs>
       {tab === 'monitoring' ? <MonitoringSettings /> : tab === 'notifications' ? <NotificationSettings /> : tab === 'cleanup' ? <StorageCleanup /> : <GeneralSettings />}
@@ -96,15 +97,13 @@ function GeneralSettings() {
         </div>
       </section>
 
-      <section className="flex w-full flex-col gap-2">
-        <h3 className="text-sm font-medium">{t('security')}</h3>
-        <p className="text-sm text-muted-foreground">{t('automaticSecurity')}</p>
-      </section>
-
       <form onSubmit={(event) => { event.preventDefault(); submit() }} className="flex w-full flex-col gap-8">
         {sections.map(([section, fields]) => (
           <section key={section} className="flex w-full flex-col gap-4">
-            <h3 className="text-sm font-medium">{t(section)}</h3>
+            <div className="flex items-center gap-1">
+              <h3 className="text-sm font-medium">{t(section)}</h3>
+              {section === 'general' && <InlineHelp label={t('security')}>{t('automaticSecurity')}</InlineHelp>}
+            </div>
             <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
               {fields.map(([key, label]) => (
                 <div key={key} className="grid gap-1.5">

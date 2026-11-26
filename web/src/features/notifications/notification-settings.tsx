@@ -3,8 +3,9 @@ import { useLocation } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search, X } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Input } from '../../components/ui/input'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../../components/ui/sheet'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../../components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { ErrorState } from '../../components/ui/error-state'
 import { LoadingState } from '../../components/ui/loading-state'
@@ -41,6 +42,7 @@ export function NotificationSettings() {
  return <section className="space-y-4">
   <div className="flex flex-wrap items-center gap-3">
    <Tabs value={tab} onValueChange={setTab}><TabsList><TabsTrigger value="channels">{t('渠道', 'Channels')}</TabsTrigger><TabsTrigger value="rules">{t('通知规则', 'Rules')}</TabsTrigger><TabsTrigger value="deliveries">{t('发送记录', 'Deliveries')}</TabsTrigger></TabsList></Tabs>
+   <InlineHelp label={t('通知订阅', 'notification subscriptions')}>{t('在渠道中订阅规则。同一事件只向同一目标投递一次，站内消息独立保留。', 'Subscribe to rules in each channel. Each event is delivered once per recipient. Inbox events are retained independently.')}</InlineHelp>
    <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto">
     <div className="relative min-w-0 flex-1 sm:w-64">
      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -50,14 +52,13 @@ export function NotificationSettings() {
     {tab !== 'deliveries' && <Button size="sm" onClick={() => tab === 'channels' ? (setChannelView('connection'), setEditing('new')) : setRuleEdit('new')}><Plus data-icon="inline-start" />{tab === 'channels' ? t('添加通知渠道', 'Add channel') : t('添加规则', 'Add rule')}</Button>}
    </div>
   </div>
-  <p className="text-sm text-muted-foreground">{t('站内事件始终保留。在渠道中订阅规则；同一事件在同一接收目标自动去重。', 'Events remain available in your inbox. Subscribe to rules in each channel. Overlapping rules deliver each event once per recipient.')}</p>
   <ErrorText error={action.error} />
   {listPending ? <LoadingState compact rows={4} label={t('正在加载通知列表', 'Loading notifications')} /> : listError ? <ErrorState description={listError.message} /> : <>
   {tab === 'channels' && <ChannelList channels={channels.data || []} search={search} pending={action.isPending} onEdit={row => { setChannelView('connection'); setEditing(row) }} onTest={row => row.provider === 'feishu_app' ? (setChannelView('connection'), setEditing(row)) : action.mutate({ path: `/notifications/channels/${row.id}/test` })} onToggle={row => action.mutate({ path: `/notifications/channels/${row.id}`, method: 'PUT', body: { name: row.name, provider: row.provider, enabled: !row.enabled, version: row.version, config: row.config } })} onRemove={row => { void remove(`/notifications/channels/${row.id}`, row.name) }} />}
   {tab === 'rules' && <RuleList rules={rules.data || []} channels={channels.data || []} catalog={catalog.data} search={search} pending={action.isPending} onEdit={setRuleEdit} onSubscription={channel => { setChannelView('subscriptions'); setEditing(channel) }} onRemove={row => { void remove(`/notifications/rules/${row.id}`, row.name) }} />}
   {tab === 'deliveries' && <DeliveryList deliveries={deliveries.data || []} channels={channels.data || []} search={search} pending={action.isPending} onResend={row => action.mutate({ path: `/notifications/deliveries/${row.id}/resend` })} />}
   </>}
-  <Sheet open={editing !== null} onOpenChange={open => { if (!open) setEditing(null) }}><SheetContent className="w-full gap-0 data-[side=right]:w-full sm:max-w-xl"><SheetHeader><SheetTitle>{t('配置通知渠道', 'Configure channel')}</SheetTitle><SheetDescription>{t('配置凭证、接收目标和通知订阅。', 'Configure credentials, recipients and notification subscriptions.')}</SheetDescription></SheetHeader>{editing && <ChannelEditor key={editing === 'new' ? 'new' : editing.id} row={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} initialView={channelView} />}</SheetContent></Sheet>
-  <Sheet open={ruleEdit !== null} onOpenChange={open => { if (!open) setRuleEdit(null) }}><SheetContent className="w-full gap-0 data-[side=right]:w-full sm:max-w-xl"><SheetHeader><SheetTitle>{t('通知规则', 'Notification rule')}</SheetTitle><SheetDescription>{t('选择触发事件和筛选范围，可由多个渠道复用', 'Choose events and scope. Multiple channels can subscribe to this rule.')}</SheetDescription></SheetHeader>{ruleEdit && <RuleEditor key={ruleEdit === 'new' ? 'new' : ruleEdit.id} row={ruleEdit === 'new' ? undefined : ruleEdit} onDone={() => setRuleEdit(null)} />}</SheetContent></Sheet>
+  <Sheet open={editing !== null} onOpenChange={open => { if (!open) setEditing(null) }}><SheetContent className="w-full gap-0 data-[side=right]:w-full sm:max-w-xl"><SheetHeader><SheetTitle>{t('配置通知渠道', 'Configure channel')}</SheetTitle></SheetHeader>{editing && <ChannelEditor key={editing === 'new' ? 'new' : editing.id} row={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} initialView={channelView} />}</SheetContent></Sheet>
+  <Sheet open={ruleEdit !== null} onOpenChange={open => { if (!open) setRuleEdit(null) }}><SheetContent className="w-full gap-0 data-[side=right]:w-full sm:max-w-xl"><SheetHeader><SheetTitle>{t('通知规则', 'Notification rule')}</SheetTitle></SheetHeader>{ruleEdit && <RuleEditor key={ruleEdit === 'new' ? 'new' : ruleEdit.id} row={ruleEdit === 'new' ? undefined : ruleEdit} onDone={() => setRuleEdit(null)} />}</SheetContent></Sheet>
  </section>
 }

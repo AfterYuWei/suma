@@ -21,7 +21,7 @@ interface PasskeyOptions { ceremony_token: string; options: unknown }
 
 const setupKeyCommand = String.raw`docker logs suma 2>&1 | sed -n 's/.*"msg":"SUMA initialization key".*"setup_token":"\([^"]*\)".*/\1/p' | tail -n 1`
 
-function AuthFrame({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function AuthFrame({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <main className="grid min-h-screen place-items-center p-6">
     <div className="fixed top-6 right-6"><ThemeToggle /></div>
     <Card className="w-full max-w-[420px] rounded-xl bg-card ring-1 ring-foreground/10">
@@ -32,7 +32,7 @@ function AuthFrame({ title, description, children }: { title: string; descriptio
         </div>
         <div className="flex flex-col gap-1.5">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+          {description && <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>}
         </div>
         {children}
       </CardContent>
@@ -177,17 +177,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
     </AuthFrame>
   }
   if (status.data?.needs_setup) {
-    return <AuthFrame title={zh ? '创建管理员' : 'Create administrator'} description={zh ? '为此 SUMA 实例设置本地管理员账户。' : 'Set up the local administrator account for this SUMA instance.'}>
+    return <AuthFrame title={zh ? '创建管理员' : 'Create administrator'}>
       <AuthForm setup pending={initialize.isPending} error={error} onSubmit={(values) => initialize.mutate(values)} />
     </AuthFrame>
   }
   if (!session.data) {
     if (challengeToken) {
-      return <AuthFrame title={zh ? '两步验证' : 'Two-factor authentication'} description={zh ? '密码验证成功。请完成第二步身份验证。' : 'Your password was accepted. Complete the second verification step.'}>
+      return <AuthFrame title={zh ? '两步验证' : 'Two-factor authentication'}>
         <TwoFactorForm pending={verifyTwoFactor.isPending} error={error} onBack={() => { setChallengeToken(''); setError(''); verifyTwoFactor.reset() }} onSubmit={(code) => verifyTwoFactor.mutate(code)} />
       </AuthFrame>
     }
-    return <AuthFrame title={zh ? '登录 SUMA' : 'Sign in to SUMA'} description={zh ? '使用本地管理员账户管理此 Docker 主机。' : 'Manage this Docker host with your local administrator account.'}>
+    return <AuthFrame title={zh ? '登录 SUMA' : 'Sign in to SUMA'}>
       <AuthForm setup={false} pending={login.isPending} error={error} initialValues={credentials.data} onSubmit={(values) => login.mutate(values)} />
       {!demoMode && passkeysAvailable() && <div className="flex w-full flex-col gap-4">
         <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" /><span>{zh ? '或' : 'or'}</span><span className="h-px flex-1 bg-border" /></div>

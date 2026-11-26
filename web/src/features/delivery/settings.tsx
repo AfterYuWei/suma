@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Card, CardContent } from '../../components/ui/card'
 import { Checkbox } from '../../components/ui/checkbox'
 import { Input } from '../../components/ui/input'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Label } from '../../components/ui/label'
 import { ListPagination } from '../../components/ui/list-pagination'
 import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group'
@@ -205,7 +206,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
     </Alert>}
 
     <fieldset disabled={save.isPending || creation?.created} className="flex min-w-0 flex-col gap-7">
-    {creation && <SettingsSection title={zh ? '基本信息' : 'Basics'} description={zh ? '为这份交付配置命名，后续发布记录按此项目归档。' : 'Name this delivery configuration. Its releases are recorded under this project.'}>
+    {creation && <SettingsSection title={zh ? '基本信息' : 'Basics'}>
       <Field label={zh ? '项目名称' : 'Project name'} hint={zh ? '同时用作节点上的 Compose 项目名；小写字母、数字、短横线或下划线，最多 128 字符' : 'Also used as the Compose project name on each node; lowercase letters, numbers, hyphens or underscores, up to 128 characters'}>
         <Input required maxLength={128} pattern="[a-z0-9][a-z0-9_\-]{0,127}" value={creation.name} onChange={event => creation.onNameChange(event.target.value)} placeholder="gateway-prod" autoComplete="off" />
       </Field>
@@ -249,8 +250,9 @@ type EnvironmentValues = Omit<ComponentProps<typeof EnvironmentFields>, 'variabl
 
 export function CDEnvironmentSettings({variables, onChange, zh, values, children}: Pick<ComponentProps<typeof EnvironmentFields>, 'variables' | 'onChange' | 'zh'> & {values: EnvironmentValues; children?: ReactNode}) {
   return (
-<SettingsSection title={zh ? '手动环境变量' : 'Manual environment variables'} description={zh ? '用于 Compose 的 ${VARIABLE} 插值，覆盖环境变量文件中的同名值。容器需要的变量请在 Compose 的 environment 中引用。' : 'Used for ${VARIABLE} interpolation, overriding matching values in the environment file. Reference them in Compose environment to pass them to containers.'}>
-      <p className="text-xs text-muted-foreground">{zh ? '值会加密保存，默认隐藏。点击“显示变量值”可查看并编辑已保存的值；未修改时保留，清空输入框保存为空值，删除行后保存即可移除。修改后请重新同步并发布。' : 'Values are encrypted and hidden by default. Show variable values to view and edit saved values. Unchanged values are kept; clear an input to save an empty value, or remove a row to delete it. Sync and deploy again after changes.'}</p>
+    <SettingsSection title={zh ? '手动环境变量' : 'Manual environment variables'} description={zh
+      ? '用于 Compose 的 ${VARIABLE} 插值，覆盖环境文件中的同名值。通过 Compose 的 environment 传入容器。变量加密保存并默认隐藏，可用「显示变量值」查看。未修改的值会保留，勾选「空值」为变量赋空值，删除整行可移除变量。保存后重新同步并发布。'
+      : 'Overrides matching values from the environment file for Compose ${VARIABLE} interpolation. Use Compose environment to pass values to containers. Values are encrypted and hidden by default. Use Show variable values to inspect them. Unchanged values are kept. Select Empty to save an empty value, or remove the row to delete the variable. Sync and deploy after saving.'}>
       <EnvironmentFields variables={variables} onChange={onChange} zh={zh} {...values} />
       {children}
     </SettingsSection>
@@ -274,21 +276,22 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
   environmentValues: EnvironmentValues
 }) {
   const automationID = useId()
+  const automationHelp = zh ? '关闭后暂停轮询和 Webhook。仍可手动同步、发布和回滚，进行中的任务会继续。' : 'Turning this off pauses polling and webhooks. Manual sync, deploy and rollback remain available, and running tasks continue.'
   const nodes = useQuery({queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), enabled: !fixedNodeID})
   const registries = useQuery({queryKey: ['registry-credentials'], queryFn: () => api<{id: number; name: string; server_address: string; authorized_node_ids: string[]}[]>('/credentials/registries')})
   const updateRepository = <K extends keyof CDConfigureInput['repository']>(key: K, value: CDConfigureInput['repository'][K]) => {
     setDraft(current => ({...current, repository: {...current.repository, [key]: value}}))
   }
   return <>
-    <SettingsSection title={zh ? 'Git 仓库' : 'Git repository'} description={zh ? '支持任意标准 HTTPS 或 SSH Git 仓库，不区分代码托管平台。' : 'Works with any standard HTTPS or SSH Git repository without a hosting-provider setting.'}>
-      <Field label="Git Clone URL" hint={zh ? '支持 HTTPS、ssh:// 或 git@host:path；认证信息请使用下方凭据，不要写入 URL。' : 'Supports HTTPS, ssh://, or git@host:path. Use a credential below instead of embedding secrets in the URL.'}>
+    <SettingsSection title={zh ? 'Git 仓库' : 'Git repository'}>
+      <Field label="Git Clone URL" hint={zh ? '支持 HTTPS、ssh:// 和 git@host:path。认证信息请填入下方的 Git 凭据。' : 'Supports HTTPS, ssh:// and git@host:path. Enter authentication details in Git credentials below.'}>
         <Input required value={draft.repository.clone_url} onChange={(event) => updateRepository('clone_url', event.target.value)} placeholder="https://git.example.com/team/deploy.git" />
       </Field>
     </SettingsSection>
 
-    <SettingsSection title={zh ? '版本与文件' : 'Revision and files'} description={zh ? 'SUMA 会检出精确 Commit，并按仓库根目录相对路径依次合并 Compose 文件。' : 'SUMA checks out an exact commit and merges repository-root-relative Compose files in order.'}>
+    <SettingsSection title={zh ? '版本与文件' : 'Revision and files'}>
       <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
-        <Field label={zh ? '引用类型' : 'Reference type'}>
+        <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
           <Select items={[{ value: 'branch', label: 'Branch' }, { value: 'tag', label: 'Tag' }, { value: 'commit', label: 'Commit' }]} value={draft.repository.ref_type} onValueChange={(value) => updateRepository('ref_type', value as CDConfigureInput['repository']['ref_type'])}>
             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -318,7 +321,7 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
 
     <CDEnvironmentSettings variables={draft.environment ?? []} onChange={environment=>setDraft(current=>({...current,environment}))} zh={zh} values={environmentValues} />
 
-    <SettingsSection title={zh ? 'Git 认证' : 'Git authentication'} description={zh ? '凭据独立加密保存，可用于任何兼容的 HTTPS 或 SSH 仓库；公开仓库可以不选择。' : 'Credentials are encrypted separately and work with any compatible HTTPS or SSH repository. Public repositories need none.'}>
+    <SettingsSection title={zh ? 'Git 认证' : 'Git authentication'} description={zh ? '凭据独立加密保存。公开仓库可选「无需凭据」。' : 'Credentials are stored separately and encrypted. For public repositories, select No credential.'}>
       <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
       <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
     </SettingsSection>
@@ -332,9 +335,13 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
       <RegistryCredentialSelector rows={(registries.data || []).filter((row) => draft.node_ids.every((id) => row.authorized_node_ids.includes(id)))} value={draft.registry_credential_ids} zh={zh} onChange={(registry_credential_ids) => setDraft((current) => ({ ...current, registry_credential_ids }))} />
     </SettingsSection>
 
-    <SettingsSection title={zh ? '交付策略' : 'Delivery policy'} description={zh ? '选择发现更新后的处理方式；周期和 Webhook 负责触发检查。' : 'Choose what happens after updates are found. Timers and webhooks trigger checks.'}>
+    <SettingsSection title={zh ? '交付策略' : 'Delivery policy'}>
       {showAutomationToggle && <div className="flex items-start justify-between gap-4 rounded-lg bg-muted/40 p-3">
-        <div className="min-w-0"><Label htmlFor={automationID}>{zh ? '允许自动触发' : 'Allow automatic triggers'}</Label><p id={`${automationID}-description`} className="mt-1 text-xs text-muted-foreground">{zh ? '关闭后停止轮询和 Webhook 触发；手动同步仅生成候选版本，仍可手动发布和回滚。已开始的任务会继续完成。' : 'When off, polling and webhooks stop. Manual sync creates candidates; manual deploy and rollback remain available. Started tasks finish normally.'}</p></div>
+        <div className="flex min-w-0 items-center gap-1">
+          <Label htmlFor={automationID}>{zh ? '允许自动触发' : 'Allow automatic triggers'}</Label>
+          <InlineHelp label={zh ? '自动触发' : 'automatic triggers'}>{automationHelp}</InlineHelp>
+          <span id={`${automationID}-description`} className="sr-only">{automationHelp}</span>
+        </div>
         <Switch id={automationID} checked={draft.automation_enabled} onCheckedChange={(automation_enabled) => setDraft((current) => ({ ...current, automation_enabled }))} aria-describedby={`${automationID}-description`} />
       </div>}
       <RadioGroup value={draft.reconcile_mode} onValueChange={(value) => setDraft((current) => ({ ...current, reconcile_mode: value as CDConfigureInput['reconcile_mode'] }))} className="grid gap-2 sm:grid-cols-3">
@@ -362,7 +369,7 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
       </label>
     </SettingsSection>
 
-    <SettingsSection title="Webhook" description={zh ? 'Webhook 只触发安全的 Git 拉取；Commit 和配置始终由 SUMA 从仓库读取。轮询仍作为兜底。' : 'Webhooks only trigger a safe Git fetch. SUMA always reads commits and configuration from the repository; polling remains the fallback.'}>
+    <SettingsSection title="Webhook" description={zh ? 'Webhook 触发 Git 检查，轮询仍会继续。支持 GitHub、GitLab 的 Push 事件和使用 Bearer Secret 的通用 JSON Webhook。' : 'Webhooks trigger a Git check while polling continues. Supports GitHub or GitLab push events and generic JSON webhooks using a bearer secret.'}>
       <label className="flex w-fit cursor-pointer items-center gap-2">
         <Checkbox checked={draft.webhook_enabled} onCheckedChange={(checked) => setDraft((current) => ({ ...current, webhook_enabled: !!checked }))} />
         <span className="text-sm">{zh ? '启用仓库 Webhook' : 'Enable repository webhook'}</span>
@@ -372,17 +379,16 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
         <Field label={zh ? 'Webhook Secret' : 'Webhook secret'} hint={configuration.webhook_id && !configuration.webhook_secret ? (zh ? '留空以保留已保存的 Secret；输入新值可轮换。' : 'Leave empty to keep the stored secret, or enter a new value to rotate it.') : (zh ? '留空时 SUMA 会生成随机 Secret，并只显示一次。' : 'Leave empty and SUMA generates a random secret that is shown once.')}>
           <Input type="password" autoComplete="new-password" value={draft.webhook_secret} onChange={(event) => setDraft((current) => ({ ...current, webhook_secret: event.target.value }))} placeholder={configuration.webhook_id ? '••••••••••••••••' : (zh ? '自动生成' : 'Generate automatically')} />
         </Field>
-        <p className="text-xs text-muted-foreground">{zh ? '支持 GitHub、GitLab 原生 Push Webhook，也支持 Authorization: Bearer <secret> 的通用 JSON Webhook。' : 'Accepts native GitHub and GitLab push webhooks plus a generic JSON webhook using Authorization: Bearer <secret>.'}</p>
       </CardContent></Card>}
     </SettingsSection>
   </>
 }
 
-export function SettingsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+export function SettingsSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <section className="section-surface grid w-full min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-    <header className="flex min-w-0 flex-col gap-0.5">
+    <header className="flex min-w-0 items-center gap-1 self-start">
       <h3 className="text-sm font-semibold">{title}</h3>
-      <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{description}</p>
+      {description && <InlineHelp label={title}>{description}</InlineHelp>}
     </header>
     <div className="flex min-w-0 flex-col gap-4">{children}</div>
   </section>
@@ -401,9 +407,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     return child
   })
   return <div className="flex flex-col gap-1.5">
-    <div className="flex flex-wrap items-baseline gap-x-2">
+    <div className="flex flex-wrap items-center gap-x-1">
       <Label id={labelID} htmlFor={id}>{label}</Label>
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      {hint && <InlineHelp label={label}>{hint}</InlineHelp>}
     </div>
     <div className="flex min-w-0 flex-col gap-2 [&_input]:w-full">{controls}</div>
   </div>
@@ -424,7 +430,7 @@ export function CredentialSelector({ zh, nodeIDs, value, onChange, creating }: {
         : { source },
   )
   return <div className="flex w-full flex-col gap-4">
-    <Field label={zh ? '认证来源' : 'Authentication source'} hint={value.source === 'none' ? (zh ? '公开仓库无需提供凭据' : 'Public repositories need no credential') : undefined}>
+    <Field label={zh ? '认证来源' : 'Authentication source'}>
       <Select items={[{ value: 'none', label: zh ? '无需认证（公开仓库）' : 'No authentication (public repository)' }, { value: 'center', label: zh ? '从认证中心选择' : 'Choose from Authentication Center' }, { value: 'project', label: zh ? '使用当前项目凭据' : 'Use a project credential' }]} value={value.source} onValueChange={(next) => selectSource(next as GitAuthentication['source'])}>
         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent>

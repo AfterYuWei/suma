@@ -22,6 +22,7 @@ import { StatusBadge } from '../components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { Textarea } from '../components/ui/textarea'
 import { TooltipHint } from '../components/ui/tooltip-hint'
+import { InlineHelp } from '../components/ui/inline-help'
 import { api, ApiError } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { useDateTime } from '../lib/time-zone'
@@ -149,12 +150,13 @@ export function NodesPage() {
   const filteredNodes = filterNodesByGroup(query.data ?? [], currentGroupFilter)
   const pagination = useListPagination(filteredNodes)
 
-  return <ResourceFrame title={zh ? 'Docker 节点' : 'Docker nodes'} detail={zh ? '通过 Group 组织节点；Docker 操作仍始终绑定明确的单个节点。' : 'Organize nodes with groups while every Docker operation remains bound to one explicit node.'} action={<Button onClick={createNode}><Plus />{zh ? '添加节点' : 'Add node'}</Button>}>
+  return <ResourceFrame title={zh ? 'Docker 节点' : 'Docker nodes'} action={<Button onClick={createNode}><Plus />{zh ? '添加节点' : 'Add node'}</Button>}>
     <section className="section-surface mb-4 flex flex-col gap-3" aria-labelledby="node-groups-heading">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto flex min-w-0 items-center gap-2">
           <FolderTree className="size-4 text-muted-foreground" />
-          <div><h2 id="node-groups-heading" className="text-sm font-medium">{zh ? '节点 Group' : 'Node groups'}</h2><p className="text-xs text-muted-foreground">{zh ? 'Group 只筛选节点，不会切换当前 Docker 上下文。' : 'Groups filter nodes without switching the current Docker context.'}</p></div>
+          <h2 id="node-groups-heading" className="text-sm font-medium">{zh ? '节点 Group' : 'Node groups'}</h2>
+          <InlineHelp label={zh ? '节点 Group' : 'node groups'}>{zh ? 'Group 用于筛选节点，当前操作节点保持不变。' : 'Groups filter the node list while keeping the current Docker node selected.'}</InlineHelp>
         </div>
         <Button variant="outline" size="sm" onClick={createGroup}><Plus />{zh ? '新建 Group' : 'New group'}</Button>
       </div>
@@ -244,7 +246,6 @@ export function NodesPage() {
       <SheetContent side="right" className="w-full sm:max-w-[520px]">
         <SheetHeader>
           <SheetTitle>{editing ? (zh ? '编辑节点' : 'Edit node') : (zh ? '添加节点' : 'Add node')}</SheetTitle>
-          <SheetDescription>{values.connection_type === 'agent' ? (zh ? '配对成功后校验 Engine 身份。' : 'Engine identity is verified when the Agent pairs.') : (zh ? '保存前会连接 Engine 并校验身份。' : 'The Engine identity is verified before saving.')}</SheetDescription>
         </SheetHeader>
         <form onSubmit={(event) => { event.preventDefault(); void submitNode() }} className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
           <div className="grid gap-1.5">
@@ -252,7 +253,12 @@ export function NodesPage() {
             <Input id="node-name" required value={values.name} onChange={(event) => update({ name: event.target.value })} />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="node-connection">{zh ? '连接方式' : 'Connection type'}</Label>
+            <div className="flex items-center gap-1">
+              <Label htmlFor="node-connection">{zh ? '连接方式' : 'Connection type'}</Label>
+              <InlineHelp label={zh ? '节点连接' : 'node connection'}>{values.connection_type === 'agent'
+                ? (zh ? '保存后生成 10 分钟内有效的配对令牌。Agent 主动连接，配对时校验 Engine 身份。' : 'Saving creates a pairing token valid for 10 minutes. The Agent connects outbound and verifies the Engine identity during pairing.')
+                : (zh ? '保存前会连接并校验 Engine 身份。' : 'SUMA connects and verifies the Engine identity before saving.')}</InlineHelp>
+            </div>
             <Select<'unix' | 'tcp' | 'agent'> value={values.connection_type} onValueChange={(next) => { if (next === null) return; const isTCP = next === 'tcp'; update({ connection_type: next, endpoint: next === 'agent' ? (editing?.connection_type === 'agent' ? editing.endpoint : '') : isTCP ? 'tcp://docker.example.com:2376' : 'unix:///var/run/docker.sock', tls_mode: isTCP ? 'required' : 'disabled', tls_credential_id: undefined }) }}>
               <SelectTrigger id="node-connection" aria-label={zh ? '连接方式' : 'Connection type'} className="w-full min-w-0"><SelectValue>{connectionLabels[values.connection_type]}</SelectValue></SelectTrigger>
               <SelectContent align="start" alignItemWithTrigger={false}>
@@ -268,7 +274,6 @@ export function NodesPage() {
             <Label htmlFor="node-endpoint">Endpoint</Label>
             <Input id="node-endpoint" required value={values.endpoint} onChange={(event) => update({ endpoint: event.target.value })} />
           </div>}
-          {values.connection_type === 'agent' && <p className="text-sm text-muted-foreground">{zh ? 'Agent 主动通过 HTTPS/WSS 连接；保存后生成 10 分钟有效的配对令牌。' : 'The Agent connects outbound over HTTPS/WSS. Saving generates a pairing token valid for 10 minutes.'}</p>}
           {editing?.connection_type === 'agent' && values.connection_type === 'agent' && editing.engine_id && <Button type="button" variant="outline" onClick={() => { setOpen(false); setReplacementNode(editing); setReplacementEngineID(''); setReplacementConfirmation(''); replaceEngine.reset() }}>{zh ? '迁移服务器 / 更换 Docker Engine' : 'Migrate server / replace Docker Engine'}</Button>}
           {tcp && <>
             <div className="grid gap-1.5">
@@ -302,7 +307,7 @@ export function NodesPage() {
           <div className="grid gap-2">
             <Label>{zh ? '所属 Group（可多选）' : 'Groups (multiple allowed)'}</Label>
             <div className="flex max-h-40 flex-col gap-2 overflow-y-auto rounded-md bg-surface p-3">
-              {(groups.data ?? []).length === 0 ? <p className="text-xs text-muted-foreground">{zh ? '暂无 Group；节点将不属于任何 Group。' : 'No groups exist; the node will not belong to a Group.'}</p> : (groups.data ?? []).map((group) => <label key={group.id} className="flex cursor-pointer items-start gap-2">
+              {(groups.data ?? []).length === 0 ? <p className="text-xs text-muted-foreground">{zh ? '暂无 Group' : 'No groups'}</p> : (groups.data ?? []).map((group) => <label key={group.id} className="flex cursor-pointer items-start gap-2">
                 <Checkbox checked={values.group_ids.includes(group.id)} onCheckedChange={(checked) => update({ group_ids: checked ? [...values.group_ids, group.id] : values.group_ids.filter((id) => id !== group.id) })} className="mt-0.5" />
                 <span className="min-w-0"><span className="block truncate text-sm">{group.name}</span>{group.description && <span className="block truncate text-xs text-muted-foreground">{group.description}</span>}</span>
               </label>)}
@@ -345,7 +350,6 @@ export function NodesPage() {
       <SheetContent side="right" className="w-full sm:max-w-[480px]">
         <SheetHeader>
           <SheetTitle>{detailNode?.name ?? (zh ? '节点信息' : 'Node information')}</SheetTitle>
-          <SheetDescription>{zh ? 'Docker 节点的连接与检查结果' : 'Docker node connection and latest check'}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 space-y-4 overflow-auto px-4 pb-4">
           {query.isPending ? <LoadingState rows={3} label={zh ? '正在加载节点' : 'Loading node'} /> : query.isError && !detailNode

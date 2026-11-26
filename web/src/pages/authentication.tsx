@@ -3,6 +3,7 @@ import { GitBranch, KeyRound, Pencil, Plus, Search, Server, ShieldCheck, Trash2,
 import { Children, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Button } from '../components/ui/button'
+import { InlineHelp } from '../components/ui/inline-help'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Checkbox } from '../components/ui/checkbox'
 import { Input } from '../components/ui/input'
@@ -56,7 +57,7 @@ export function AuthenticationPage() {
   const removeRegistry = async (row: RegistryCredential) => { if (!await confirmDialog({ title: zh ? '删除镜像仓库凭据？' : 'Delete registry credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/registries/${row.id}`, { method: 'DELETE' }); await client.invalidateQueries({ queryKey: ['registry-credentials'] }) }
   const removeTLS = async (row: TLSCredential) => { if (!await confirmDialog({ title: zh ? '删除 Docker TLS 凭据？' : 'Delete Docker TLS credential?', description: zh ? '请先取消节点引用和全部授权。' : 'Detach node references and grants first.', confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/docker-tls/${row.id}`, { method: 'DELETE' }); await client.invalidateQueries({ queryKey: ['docker-tls-credentials'] }) }
 
-  return <ResourceFrame title={zh ? '认证中心' : 'Authentication Center'} detail={zh ? '集中保存 Git、镜像仓库与 Docker TLS 凭据，并按节点授权。' : 'Store Git, registry, and Docker TLS credentials with per-node grants.'} action={<Button onClick={create}><Plus data-icon="inline-start" />{zh ? '新增凭据' : 'New credential'}</Button>}>
+  return <ResourceFrame title={zh ? '认证中心' : 'Authentication Center'} action={<Button onClick={create}><Plus data-icon="inline-start" />{zh ? '新增凭据' : 'New credential'}</Button>}>
     <div className="flex w-full flex-col gap-5">
       <div className="flex w-full flex-wrap items-center gap-3">
         <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
@@ -101,9 +102,9 @@ function CredentialRow({ icon, title, detail, meta, onEdit, onRemove }: { icon: 
 }
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <div className="flex flex-col gap-1.5">
-    <div className="flex flex-wrap items-baseline gap-x-2">
+    <div className="flex flex-wrap items-center gap-x-1">
       <Label>{label}</Label>
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      {hint && <InlineHelp label={label}>{hint}</InlineHelp>}
     </div>
     {children}
   </div>
@@ -165,7 +166,7 @@ function RegistryEditor({ zh, nodes, editing, input, setInput, close, submit, er
   return <EditorShell title={editing ? (zh ? '编辑镜像仓库凭据' : 'Edit registry credential') : (zh ? '新增镜像仓库凭据' : 'New registry credential')} close={close} submit={submit} error={error} pending={pending}>
     <Field label={zh ? '名称' : 'Name'}><Input aria-label={zh ? '名称' : 'Name'} required value={input.name} onChange={(event) => set('name', event.target.value)} /></Field>
     <Field label={zh ? '仓库地址' : 'Registry address'} hint="host[:port]"><Input aria-label={zh ? '仓库地址' : 'Registry address'} required value={input.server_address} onChange={(event) => set('server_address', event.target.value)} placeholder="registry.example.com:5000" /></Field>
-    <Field label={zh ? '认证类型' : 'Authentication type'}>
+    <Field label={zh ? '认证类型' : 'Authentication type'} hint={zh ? '访问令牌通常填在密码栏；Docker 身份令牌使用单独的选项。CNB 用户名填 cnb。' : 'Most access tokens go in the password field. Choose the separate option for Docker identity tokens. For CNB, use cnb as the username.'}>
       <Select items={authTypes} value={input.auth_type} onValueChange={(value) => set('auth_type', value as RegistryAuthType)}>
         <SelectTrigger aria-label={zh ? '认证类型' : 'Authentication type'} className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
@@ -174,7 +175,6 @@ function RegistryEditor({ zh, nodes, editing, input, setInput, close, submit, er
       </Select>
     </Field>
     {input.auth_type === 'basic' && <Field label={zh ? '用户名' : 'Username'}><Input aria-label={zh ? '用户名' : 'Username'} value={input.username} onChange={(event) => set('username', event.target.value)} /></Field>}
-    <p className="text-xs text-muted-foreground">{zh ? '访问令牌通常作为密码使用；Token 模式仅接受 Docker identity token。CNB：选择用户名 + 密码／访问令牌，用户名填 cnb。' : 'Access tokens usually go in the password field. Token mode accepts Docker identity tokens only. For CNB, choose username + password / access token and use cnb as the username.'}</p>
     <Field label={input.auth_type === 'basic' ? (zh ? '密码或访问令牌' : 'Password or access token') : (zh ? 'Docker 身份令牌' : 'Docker identity token')} hint={editing ? (zh ? '认证方式不变时，留空保留原值' : 'Leave empty to preserve when authentication type is unchanged') : undefined}>
       <Input aria-label={input.auth_type === 'basic' ? (zh ? '密码或访问令牌' : 'Password or access token') : (zh ? 'Docker 身份令牌' : 'Docker identity token')} type="password" autoComplete="new-password" value={input.secret} onChange={(event) => set('secret', event.target.value)} />
     </Field>

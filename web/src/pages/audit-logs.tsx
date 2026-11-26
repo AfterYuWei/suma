@@ -30,7 +30,7 @@ export function AuditLogsPage() {
   const pagination = useListPagination(rows, scope)
 
   return (
-    <ResourceFrame title={t('auditLogs')} detail={zh ? '全部节点和控制平面的统一审计记录' : 'Unified audit of all nodes and the control plane'} action={<Tabs value={scope} onValueChange={(value) => setScope(value as typeof scope)}><TabsList><TabsTrigger value="all">{zh ? '全部' : 'All'}</TabsTrigger><TabsTrigger value="current">{zh ? '当前节点' : 'Current node'}</TabsTrigger><TabsTrigger value="control_plane">{zh ? '控制平面' : 'Control plane'}</TabsTrigger></TabsList></Tabs>}>
+    <ResourceFrame title={t('auditLogs')} action={<Tabs value={scope} onValueChange={(value) => setScope(value as typeof scope)}><TabsList><TabsTrigger value="all">{zh ? '全部' : 'All'}</TabsTrigger><TabsTrigger value="current">{zh ? '当前节点' : 'Current node'}</TabsTrigger><TabsTrigger value="control_plane">{zh ? '控制平面' : 'Control plane'}</TabsTrigger></TabsList></Tabs>}>
       {query.isPending
         ? <LoadingState compact label={zh ? '正在加载审计日志' : 'Loading audit logs'} />
         : rows.length === 0

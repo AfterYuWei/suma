@@ -10,7 +10,15 @@ for(const language of ['zh-CN','en-US']) for(const theme of ['dark','light']) fo
   const sheet=page.getByRole('dialog',{name:zh?'新增镜像仓库凭据':'New registry credential',exact:true})
   const type=sheet.getByRole('combobox').first(), basic=zh?'用户名 + 密码／访问令牌':'Username + password / access token',token=zh?'Docker 身份令牌':'Docker identity token'
   await expect(type).toContainText(basic)
-  await expect(sheet.getByText(/CNB/)).toBeVisible()
+  const helpName=zh?'认证类型说明':'About Authentication type'
+  const help=page.getByRole('dialog',{name:helpName,exact:true})
+  await expect(help).toHaveCount(0)
+  await sheet.getByRole('button',{name:helpName,exact:true}).focus()
+  await page.keyboard.press('Space')
+  await expect(help).toContainText(/CNB/)
+  await page.keyboard.press('Escape')
+  await expect(help).toHaveCount(0)
+  await expect(sheet).toBeVisible()
   await expect(sheet.getByLabel(zh?'密码或访问令牌':'Password or access token',{exact:true})).toHaveAttribute('type','password')
   await type.click();const menu=page.getByRole('listbox');await expect(page.getByRole('option',{name:basic,exact:true})).toBeVisible()
   await expect.poll(async()=>{

@@ -8,7 +8,7 @@ import { NodeResourceOverview } from '../components/docker/node-resource-overvie
 import { LoadingState } from '../components/ui/loading-state'
 import { ErrorState } from '../components/ui/error-state'
 import { Button } from '../components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { StatusBadge } from '../components/ui/status-badge'
 import { TooltipHint } from '../components/ui/tooltip-hint'
 import { DeliveryRuntimeStatus, LatestPublication } from '../features/delivery/summary'
@@ -66,11 +66,8 @@ export function OverviewPage() {
   return (
         <div className="flex w-full flex-col gap-5">
           <section aria-labelledby="overview-nodes-heading" className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <h3 id="overview-nodes-heading" className="cn-font-heading text-base font-medium">{zh ? '节点资源' : 'Node resources'}</h3>
-              <p className="mt-0.5 text-sm text-muted-foreground">{zh ? '查看节点负载与运行容器' : 'Node load and running containers'}</p>
-            </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 id="overview-nodes-heading" className="cn-font-heading text-base font-medium">{zh ? '节点资源' : 'Node resources'}</h3>
             <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={() => void navigate({ to: '/nodes' })}><ArrowUpRight className="size-4" />{zh ? '管理节点' : 'Manage nodes'}</Button>
           </div>
           {allNodes.isError
@@ -86,7 +83,6 @@ export function OverviewPage() {
             <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><GitPullRequest className="size-4 text-muted-foreground" />{zh ? '持续交付' : 'Continuous delivery'}</CardTitle>
-            <CardDescription>{zh ? '跨节点项目的 Docker 运行与最近发布' : 'Docker runtime and latest publication across nodes'}</CardDescription>
             <CardAction className="flex flex-wrap items-center justify-end gap-2">
               {attentionCount > 0 && <StatusBadge tone="warning">{zh ? `${attentionCount} 项待处理` : `${attentionCount} need attention`}</StatusBadge>}
               {runningCount > 0 && <StatusBadge tone="neutral">{zh ? `${runningCount} 项执行中` : `${runningCount} in progress`}</StatusBadge>}

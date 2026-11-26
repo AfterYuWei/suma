@@ -3,6 +3,7 @@ import { PlugZap } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Spinner } from '../../components/ui/spinner'
 import { InlineStatus } from '../../components/ui/inline-status'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
@@ -43,7 +44,7 @@ export function GitConnectionTest({ repository, nodeIDs, projectName, creating, 
         <TooltipContent id={descriptionID} role="tooltip" className="whitespace-pre-wrap">{test.data.ref_checked
           ? `${input.repository.ref_type}:${input.repository.ref} · ${test.data.commit_sha ?? '—'}\n${zh ? '已验证仓库访问及引用；Compose 文件将在同步时检查。' : 'Repository access and ref verified; Compose files are checked during sync.'}`
           : (zh ? '仓库可访问。指定 Commit 将在同步时验证；本次测试未检查 Compose 文件。' : 'Repository is accessible. The specified commit will be verified during sync; Compose files were not checked.')}</TooltipContent>
-      </Tooltip> : <span className="text-xs text-muted-foreground">{zh ? '使用当前填写的配置，仅读取远端引用，不保存或发布。' : 'Uses the current draft to read remote refs. Does not save or deploy.'}</span>}
+      </Tooltip> : <InlineHelp label={zh ? '测试连接' : 'the connection test'}>{zh ? '使用当前填写的配置，只读取远端引用。' : 'Reads the remote ref using the current draft, without saving it.'}</InlineHelp>}
     </div>
     {current && test.isError && <Alert variant="destructive" className="min-w-0">
       <AlertTitle>{zh ? '连接失败' : 'Connection failed'}</AlertTitle>

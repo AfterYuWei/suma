@@ -28,9 +28,32 @@ test('legacy configuration reapplication explains historical image limitations',
   const record = page.locator('details').filter({has: page.locator('summary').filter({hasText: '#184'})}).first()
   await record.locator('summary').first().click()
   await expect(record.getByRole('button', {name: '恢复到此版本', exact: true})).toHaveCount(0)
+  const imageHelpButton = record.getByRole('button', {name: '历史镜像说明', exact: true})
+  await expect(imageHelpButton.locator('.lucide-circle-alert')).toBeVisible()
+  await imageHelpButton.hover()
+  const imageHelp = page.getByRole('dialog', {name: '历史镜像说明', exact: true})
+  await expect(imageHelp).toContainText('可能使用不同版本')
+  await page.keyboard.press('Escape')
+  await expect(imageHelp).toHaveCount(0)
   await record.getByRole('button', {name: '重新应用历史配置', exact: true}).click()
   await expect(page.getByRole('dialog')).toContainText('不能保证恢复原版本')
   expect(state.writes.find(write => write.path.endsWith('/release-plans'))?.body).toEqual({operation: 'reapply', source_record_id: 184})
+})
+
+test.describe('release help on touch screens', () => {
+  test.use({ hasTouch: true })
+
+  test('tap opens and dismisses the runtime explanation', async ({page}) => {
+    await setupReleaseFlow(page, {width: 390})
+    const trigger = page.getByRole('button', {name: '当前运行说明', exact: true})
+    const help = page.getByRole('dialog', {name: '当前运行说明', exact: true})
+    await expect(help).toHaveCount(0)
+    await expect(trigger.locator('.lucide-circle-question-mark')).toBeVisible()
+    await trigger.tap()
+    await expect(help).toContainText('运行状态来自各节点的 Docker')
+    await trigger.tap()
+    await expect(help).toHaveCount(0)
+  })
 })
 
 test('failed-node recovery stays scoped to the failed publication', async ({page}) => {

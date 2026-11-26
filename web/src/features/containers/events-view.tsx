@@ -2,6 +2,7 @@ import { eventLabels, mergeEvents } from './events'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { api, demoMode } from '../../lib/api'
 import { nodePath } from '../../lib/nodes'
 import { useI18n } from '../../lib/i18n'
@@ -33,9 +34,19 @@ function EventTimeline({ nodeID, containerId }: { nodeID: string; containerId: s
   }, () => { if (cursor.current) setResume(new Date(Date.parse(cursor.current) - 1000).toISOString()) })
   useEffect(() => { if (!demoMode || !query.isSuccess) return; const timer = setInterval(() => { const now = new Date(), e: ContainerEvent = { id: `demo-${now.getTime()}`, node_id: nodeID, container_id: containerId, time: now.toISOString(), time_nano: String(BigInt(now.getTime()) * 1000000n), action: 'health_status', health_status: 'healthy', exit_code: null }; if (follow) setRows(old => mergeEvents(old, [e])); else setPending(old => mergeEvents(old, [e])) }, 5000); return () => clearInterval(timer) }, [nodeID, containerId, query.isSuccess, follow])
   const labels = eventLabels(zh)
+  const displayLimitReached = query.data?.truncated || rows.length === 500
   const visible = rows.filter(e => Date.parse(e.time) >= clock - hours * 3600_000 && (!kind || (kind === 'health' ? e.action === 'health_status' : kind === 'abnormal' ? e.action === 'oom' || e.health_status === 'unhealthy' || e.exit_code != null && e.exit_code !== 0 : e.action !== 'oom' && e.action !== 'health_status')))
-  return <section className="space-y-3"><div className="flex flex-wrap items-center gap-2">{[1, 6, 24].map(h => <Button key={h} size="sm" variant={h === hours ? 'secondary' : 'ghost'} onClick={() => setHours(h)}>{h}h</Button>)}<select aria-label={zh ? '事件类型' : 'Event type'} value={kind} onChange={e => setKind(e.target.value)} className="h-8 rounded-sm border bg-background px-2 text-xs">{[['', zh ? '全部事件' : 'All events'], ['lifecycle', zh ? '生命周期' : 'Lifecycle'], ['health', zh ? '健康' : 'Health'], ['abnormal', zh ? '异常' : 'Abnormal']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><Button variant="ghost" size="sm" onClick={() => void query.refetch()}>{zh ? '刷新' : 'Refresh'}</Button><span className="text-xs text-muted-foreground">{demoMode ? zh ? '演示实时事件' : 'Demo live events' : ({ connecting: zh ? '连接中' : 'Connecting', live: zh ? '实时监听中' : 'Live', offline: zh ? '连接中断，正在重试' : 'Disconnected; retrying', paused: zh ? '后台暂停' : 'Paused in background' }[status])}</span></div>
-    <p className="text-xs text-muted-foreground">{zh ? '展示 Docker 当前保留的近期事件，所选时间范围可能不完整。' : 'Recent events retained by Docker; the selected time range may be incomplete.'}{(query.data?.truncated || rows.length === 500) && (zh ? ' 已达到显示条数上限。' : ' Display limit reached.')}</p>
+  return <section className="space-y-3">
+    <div className="flex flex-wrap items-center gap-2">
+      {[1, 6, 24].map(h => <Button key={h} size="sm" variant={h === hours ? 'secondary' : 'ghost'} onClick={() => setHours(h)}>{h}h</Button>)}
+      <InlineHelp variant={displayLimitReached ? 'notice' : 'help'} label={zh ? '事件范围' : 'event coverage'}>
+        {zh ? '仅显示 Docker 保留的近期事件，所选时间范围可能不完整。' : 'Shows recent events retained by Docker. The selected time range may be incomplete.'}
+        {displayLimitReached && (zh ? ' 已达到显示条数上限。' : ' Display limit reached.')}
+      </InlineHelp>
+      <select aria-label={zh ? '事件类型' : 'Event type'} value={kind} onChange={e => setKind(e.target.value)} className="h-8 rounded-sm border bg-background px-2 text-xs">{[['', zh ? '全部事件' : 'All events'], ['lifecycle', zh ? '生命周期' : 'Lifecycle'], ['health', zh ? '健康' : 'Health'], ['abnormal', zh ? '异常' : 'Abnormal']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>{zh ? '刷新' : 'Refresh'}</Button>
+      <span className="text-xs text-muted-foreground">{demoMode ? zh ? '演示实时事件' : 'Demo live events' : ({ connecting: zh ? '连接中' : 'Connecting', live: zh ? '实时监听中' : 'Live', offline: zh ? '连接中断，正在重试' : 'Disconnected; retrying', paused: zh ? '后台暂停' : 'Paused in background' }[status])}</span>
+    </div>
     {query.isPending && <p>{zh ? '正在读取事件…' : 'Loading events…'}</p>}{query.isError && <p className="text-destructive">{zh ? '事件读取失败，请重试。' : 'Unable to read events. Retry.'}</p>}
     {pending.length > 0 && <Button variant="outline" size="sm" onClick={() => { setRows(old => mergeEvents(old, pending)); setPending([]); setFollow(true); scroll.current?.scrollTo({ top: 0 }) }}>{zh ? `有 ${pending.length} 条新事件，回到最新` : `${pending.length} new events · latest`}</Button>}
     <div ref={scroll} className="max-h-[65vh] overflow-y-auto" onScroll={e => { const atTop = e.currentTarget.scrollTop < 20; setFollow(atTop); if (atTop && pending.length) { setRows(old => mergeEvents(old, pending)); setPending([]) } }}>

@@ -22,6 +22,7 @@ import { Spinner } from '../components/ui/spinner'
 import { StatusBadge } from '../components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { TooltipHint } from '../components/ui/tooltip-hint'
+import { InlineHelp } from '../components/ui/inline-help'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
@@ -140,7 +141,7 @@ export function ImagesPage() {
   </>
 
   return <ResourceFrame title={t('images')} detail={zh ? `${query.data?.length ?? 0} 个本地镜像` : `${query.data?.length ?? 0} local images`} lead={statusStrip} action={toolbar}>
-    {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载镜像' : 'Loading images'} /> : query.isError ? <ErrorState description={query.error.message} /> : (query.data ?? []).length === 0 ? <EmptyState icon={<Package size={20} />} title={zh ? '暂无本地镜像' : 'No local images'} detail={zh ? '输入镜像引用并拉取后会显示在这里。' : 'Pull an image reference to see it here.'} /> : rows.length === 0 ? <EmptyState icon={<Search size={20} />} title={zh ? '没有匹配的镜像' : 'No matching images'} detail={zh ? '调整筛选条件后再试。' : 'Adjust the filter and try again.'} /> :
+    {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载镜像' : 'Loading images'} /> : query.isError ? <ErrorState description={query.error.message} /> : (query.data ?? []).length === 0 ? <EmptyState icon={<Package size={20} />} title={zh ? '暂无本地镜像' : 'No local images'} /> : rows.length === 0 ? <EmptyState icon={<Search size={20} />} title={zh ? '没有匹配的镜像' : 'No matching images'} detail={zh ? '调整筛选条件后再试。' : 'Adjust the filter and try again.'} /> :
       <><ListShell>
         <Table>
           <TableHeader>
@@ -198,17 +199,21 @@ export function ImagesPage() {
         {pullTaskID ? <PullProgressView task={trackedPull} steps={pullSteps.data ?? []} loading={pullTasks.isPending} stepsLoading={pullSteps.isPending} queryError={pullTasks.error?.message || pullSteps.error?.message} cancelError={cancelPull.error?.message} canceling={cancelPull.isPending} zh={zh} reference={reference} close={() => setPullOpen(false)} cancel={() => cancelPull.mutate(pullTaskID)} /> : <>
           <DialogHeader>
             <DialogTitle>{zh ? '拉取镜像' : 'Pull image'}</DialogTitle>
-            <DialogDescription>{zh ? '公开镜像无需凭据；拉取私有镜像时，请选择认证中心中已授权给当前节点的镜像仓库凭据。' : 'Public images need no credential. For a private image, select a registry credential authorized for this node.'}</DialogDescription>
           </DialogHeader>
           <form onSubmit={(event) => { event.preventDefault(); if (reference.trim()) pull.mutate() }}>
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="pull-image-reference">{zh ? '镜像引用' : 'Image reference'}</Label>
+                <div className="flex items-center gap-1">
+                  <Label htmlFor="pull-image-reference">{zh ? '镜像引用' : 'Image reference'}</Label>
+                  <InlineHelp label={zh ? '镜像引用' : 'image reference'}>{zh ? '例如 nginx:latest 或 registry.example.com/team/app:1.0。' : 'For example, nginx:latest or registry.example.com/team/app:1.0.'}</InlineHelp>
+                </div>
                 <Input id="pull-image-reference" autoFocus required value={reference} onChange={(event) => setReference(event.target.value)} placeholder="nginx:latest" />
-                <p className="text-xs text-muted-foreground">{zh ? '格式示例：nginx:latest 或 registry.example.com/team/app:1.0' : 'Examples: nginx:latest or registry.example.com/team/app:1.0'}</p>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>{zh ? '镜像仓库凭据（可选）' : 'Registry credential (optional)'}</Label>
+                <div className="flex items-center gap-1">
+                  <Label>{zh ? '镜像仓库凭据（可选）' : 'Registry credential (optional)'}</Label>
+                  <InlineHelp label={zh ? '镜像仓库凭据' : 'registry credentials'}>{zh ? '拉取私有镜像时，选择已授权给当前节点的凭据。' : 'For a private image, select a credential authorized for this node.'}</InlineHelp>
+                </div>
                 <Select items={credentialOptions} value={credentialID} modal={false} onValueChange={(value) => setCredentialID(String(value ?? ''))}>
                   <SelectTrigger className="w-full" aria-label={zh ? '镜像仓库凭据' : 'Registry credential'}><SelectValue /></SelectTrigger>
                   <SelectContent align="start" alignItemWithTrigger={false}>
@@ -307,12 +312,12 @@ function formatBytes(bytes: number) {
   return `${bytes} B`
 }
 
-export function ResourceFrame({ title, detail, lead, action, children, compact = false }: { eyebrow?: string; title: string; detail: string; lead?: ReactNode; action?: ReactNode; children: ReactNode; compact?: boolean }) {
+export function ResourceFrame({ title, detail, lead, action, children, compact = false }: { eyebrow?: string; title: string; detail?: string; lead?: ReactNode; action?: ReactNode; children: ReactNode; compact?: boolean }) {
   return <div className={`flex w-full min-w-0 flex-col items-start ${compact ? 'gap-3' : 'gap-5'}`}>
     <header className={`flex w-full flex-wrap items-center ${compact ? 'gap-3' : 'gap-4'}`}>
       <div className={compact ? 'flex min-w-0 items-baseline gap-2' : 'min-w-0'}>
         <h2 className="cn-font-heading text-lg leading-none font-semibold tracking-tight">{title}</h2>
-        <p className={`${compact ? '' : 'mt-1.5'} text-sm text-muted-foreground`}>{detail}</p>
+        {detail && <p className={`${compact ? '' : 'mt-1.5'} text-sm text-muted-foreground`}>{detail}</p>}
       </div>
       {lead}
       {action && <div className="ml-auto">{action}</div>}
@@ -321,10 +326,10 @@ export function ResourceFrame({ title, detail, lead, action, children, compact =
   </div>
 }
 
-export function EmptyState({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
+export function EmptyState({ icon, title, detail }: { icon: ReactNode; title: string; detail?: string }) {
   return <div className="flex w-full flex-col items-center justify-center gap-1 rounded-lg bg-surface py-12 text-center">
     <div className="mb-1.5 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">{icon}</div>
     <p className="text-sm font-medium">{title}</p>
-    <p className="max-w-sm text-sm text-muted-foreground">{detail}</p>
+    {detail && <p className="max-w-sm text-sm text-muted-foreground">{detail}</p>}
   </div>
 }

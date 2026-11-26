@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { GitPullRequest, Plus } from 'lucide-react'
 import { Button } from '../components/ui/button'
+import { InlineHelp } from '../components/ui/inline-help'
 import { ErrorState } from '../components/ui/error-state'
 import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
@@ -29,9 +30,9 @@ export function ContinuousDeliveryPage() {
   const query = useQuery({ queryKey: ['delivery-projects'], queryFn: ({ signal }) => api<DeliveryProject[]>('/delivery-projects', { signal }), enabled: !records, refetchInterval: 5000 })
   const rows = query.data ?? []
   const pagination = useListPagination(rows)
-  return <ResourceFrame title={zh ? '持续交付' : 'Continuous Delivery'} detail={records ? (zh ? '批量交付与节点项目 CD 的统一记录' : 'Batch delivery and node project CD history') : zh ? `${rows.length} 个交付项目` : `${rows.length} delivery projects`} action={<div className="flex flex-wrap items-center gap-2"><Button onClick={() => void navigate({ to: '/continuous-delivery/new/project' })}><Plus data-icon="inline-start" />{zh ? '新建项目' : 'New project'}</Button></div>}>
+  return <ResourceFrame title={zh ? '持续交付' : 'Continuous Delivery'} detail={records ? undefined : zh ? `${rows.length} 个交付项目` : `${rows.length} delivery projects`} lead={records && <InlineHelp label={zh ? '交付记录' : 'delivery records'}>{zh ? '包含全局交付与节点项目的发布记录。' : 'Includes publications from global delivery and node projects.'}</InlineHelp>} action={<div className="flex flex-wrap items-center gap-2"><Button onClick={() => void navigate({ to: '/continuous-delivery/new/project' })}><Plus data-icon="inline-start" />{zh ? '新建项目' : 'New project'}</Button></div>}>
     <Tabs className="mb-4" value={records ? 'records' : 'projects'} onValueChange={value => void navigate({to:'/continuous-delivery',search:{view:value === 'records' ? 'records' : undefined},replace:true})}><TabsList><TabsTrigger value="projects">{zh ? '项目' : 'Projects'}</TabsTrigger><TabsTrigger value="records">{zh ? '记录' : 'Records'}</TabsTrigger></TabsList></Tabs>
-    {records ? <DeliveryHistory key={task ?? 'all'} zh={zh} taskID={task}/> : query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载持续交付项目' : 'Loading delivery projects'} /> : query.isError ? <ErrorState description={query.error.message} /> : rows.length === 0 ? <div className="flex w-full flex-col items-center gap-1.5 rounded-lg bg-surface py-12 text-center"><GitPullRequest className="size-6 text-muted-foreground" /><p className="text-sm font-medium">{zh ? '还没有持续交付项目' : 'No delivery projects yet'}</p><p className="max-w-md text-xs text-muted-foreground">{zh ? '直接在这里创建项目并连接 Git 仓库。' : 'Create a project here and connect its Git repository.'}</p></div> : (
+    {records ? <DeliveryHistory key={task ?? 'all'} zh={zh} taskID={task}/> : query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载持续交付项目' : 'Loading delivery projects'} /> : query.isError ? <ErrorState description={query.error.message} /> : rows.length === 0 ? <div className="flex w-full flex-col items-center gap-1.5 rounded-lg bg-surface py-12 text-center"><GitPullRequest className="size-6 text-muted-foreground" /><p className="text-sm font-medium">{zh ? '还没有持续交付项目' : 'No delivery projects yet'}</p></div> : (
       <><ListShell><Table>
         <TableHeader>
           <TableRow>

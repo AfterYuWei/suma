@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useBlocker } from '@tanstack/react-router'
 import { ArrowLeft, Check, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../components/ui/button'
+import { InlineHelp } from '../components/ui/inline-help'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Textarea } from '../components/ui/textarea'
@@ -123,10 +124,9 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
             <Toggle label={tr('创建后立即启动', 'Start after creation')} checked={draft.start} onChange={value => update('start', value)} />
           </Section>}
           {tab === 'network' && <>
-            <Section title={tr('网络与端口', 'Network and ports')}>
+            <Section title={tr('网络与端口', 'Network and ports')} hint={tr('端口默认绑定到 127.0.0.1。指定其他 IP 可允许外部访问。宿主机端口填 0 时自动分配。', 'Ports bind to 127.0.0.1 by default. Set a different IP to allow external access. Use host port 0 to assign an available port.')}>
               <Choice label={tr('网络', 'Network')} value={draft.network} options={networkNames.map(name => [name, name])} onChange={value => update('network', value)} />
               {networks.isError && <p className="text-xs text-muted-foreground">{tr('无法加载自定义网络，请重试页面。', 'Custom networks could not load; retry the page.')}</p>}
-              <p className="text-xs text-muted-foreground">{tr('默认仅绑定 127.0.0.1；需要局域网或公网访问时，可改为具体 IP 或 0.0.0.0。宿主机端口为 0 时自动分配。', 'Bindings default to 127.0.0.1. Use a specific IP or 0.0.0.0 for external access. Host port 0 assigns an available port.')}</p>
               {draft.ports.map((port, index) => <div key={index} className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/30 p-3">
                 <Field label={tr('宿主机 IP', 'Host IP')} className="w-36"><Input aria-label={`${tr('宿主机 IP', 'Host IP')} ${index + 1}`} value={port.host_ip} onChange={event => update('ports', draft.ports.map((old, i) => i === index ? { ...old, host_ip: event.target.value } : old))} /></Field>
                 {(['host_port', 'container_port'] as const).map(key => <Field key={key} className="w-28" label={key === 'host_port' ? tr('宿主机端口', 'Host port') : tr('容器端口', 'Container port')}><Input type="number" required min={key === 'host_port' ? 0 : 1} max={65535} aria-label={`${key === 'host_port' ? tr('宿主机端口', 'Host port') : tr('容器端口', 'Container port')} ${index + 1}`} value={port[key]} onChange={event => update('ports', draft.ports.map((old, i) => i === index ? { ...old, [key]: Number(event.target.value) } : old))} /></Field>)}
@@ -135,8 +135,7 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
               </div>)}
               <Button type="button" size="sm" variant="outline" disabled={['host', 'none'].includes(draft.network)} onClick={() => update('ports', [...draft.ports, { host_ip: '127.0.0.1', host_port: 0, container_port: 80, protocol: 'tcp' }])}><Plus />{tr('添加端口', 'Add port')}</Button>
             </Section>
-            <Section title={tr('存储挂载', 'Storage mounts')}>
-              <p className="text-xs text-muted-foreground">{tr('绑定挂载路径属于所选 Docker 节点，必须使用绝对路径；不存在的具名存储卷会由 Docker 创建。', 'Bind paths belong to the selected Docker node and must be absolute. Docker creates named volumes that do not exist.')}</p>
+            <Section title={tr('存储挂载', 'Storage mounts')} hint={tr('绑定挂载使用所选 Docker 节点上的绝对路径。缺少的具名卷由 Docker 创建。', 'Use absolute bind paths on the selected Docker node. Docker creates missing named volumes.')}>
               <datalist id="container-volume-options">{volumes.data?.map(volume => <option key={volume.name} value={volume.name} />)}</datalist>
               {draft.mounts.map((mount, index) => <div key={index} className="space-y-3 rounded-lg bg-muted/30 p-3">
                 <div className="flex flex-wrap items-end gap-2">
@@ -169,8 +168,12 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
                 <Field label={tr('CPU 上限（核）', 'CPU limit (cores)')}><Input type="number" min={0} max={1024} step="0.01" aria-label={tr('CPU 上限（核）', 'CPU limit (cores)')} placeholder={tr('不限制', 'Unlimited')} {...text('cpus')} /></Field>
               </div>
               <details className="rounded-lg bg-muted/30 p-3"><summary className="cursor-pointer text-sm">{tr('命令与高级配置', 'Command and advanced options')}</summary><div className="mt-4 space-y-4">
-                <p className="text-xs text-muted-foreground">{tr('每行一个参数；留空沿用镜像默认值。例如：第一行 sh，第二行 -c，第三行 sleep 3600。', 'One argument per line; leave blank for image defaults. For example: sh, -c, sleep 3600 on three lines.')}</p>
-                <div className="grid gap-4 sm:grid-cols-2">{(['command', 'entrypoint'] as const).map(key => <Field key={key} label={key === 'command' ? tr('命令参数', 'Command arguments') : tr('入口参数', 'Entrypoint arguments')}><Textarea aria-label={key === 'command' ? tr('命令参数', 'Command arguments') : tr('入口参数', 'Entrypoint arguments')} className="font-mono text-sm" value={draft[key]} onChange={event => update(key, event.target.value)} /></Field>)}</div>
+                <div className="grid gap-4 sm:grid-cols-2">{(['command', 'entrypoint'] as const).map(key => {
+                  const label = key === 'command' ? tr('命令参数', 'Command arguments') : tr('入口参数', 'Entrypoint arguments')
+                  return <Field key={key} label={label} hint={key === 'command' ? tr('两个字段均为每行一个参数，留空沿用镜像默认值。例如将 sh、-c 和 sleep 3600 各写一行。', 'Use one argument per line in either field. Leave blank for image defaults. For example, put sh, -c and sleep 3600 on separate lines.') : undefined}>
+                    <Textarea aria-label={label} className="font-mono text-sm" value={draft[key]} onChange={event => update(key, event.target.value)} />
+                  </Field>
+                })}</div>
                 <div className="flex flex-wrap gap-4"><Toggle label={tr('只读根文件系统', 'Read-only root filesystem')} checked={draft.read_only_rootfs} onChange={value => update('read_only_rootfs', value)} /><Toggle label="TTY" checked={draft.tty} onChange={value => update('tty', value)} /><Toggle label={tr('保持标准输入打开', 'Keep stdin open')} checked={draft.open_stdin} onChange={value => update('open_stdin', value)} /></div>
               </div></details>
             </Section>
@@ -183,8 +186,24 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
   </ResourceFrame>
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) { return <section className="space-y-4 rounded-lg bg-surface p-4"><h3 className="text-sm font-medium">{title}</h3>{children}</section> }
-function Field({ label, className = '', children }: { label: string; className?: string; children: ReactNode }) { return <div className={`min-w-0 space-y-1.5 ${className}`}><Label>{label}</Label>{children}</div> }
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return <section className="space-y-4 rounded-lg bg-surface p-4">
+    <div className="flex items-center gap-1">
+      <h3 className="text-sm font-medium">{title}</h3>
+      {hint && <InlineHelp label={title}>{hint}</InlineHelp>}
+    </div>
+    {children}
+  </section>
+}
+function Field({ label, hint, className = '', children }: { label: string; hint?: string; className?: string; children: ReactNode }) {
+  return <div className={`min-w-0 space-y-1.5 ${className}`}>
+    <div className="flex items-center gap-1">
+      <Label>{label}</Label>
+      {hint && <InlineHelp label={label}>{hint}</InlineHelp>}
+    </div>
+    {children}
+  </div>
+}
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) { return <label className="flex items-center gap-2 text-sm"><Checkbox checked={checked} onCheckedChange={value => onChange(value === true)} />{label}</label> }
 function Remove({ label, onClick }: { label: string; onClick: () => void }) { return <Button type="button" size="icon-sm" variant="ghost" aria-label={label} onClick={onClick}><Trash2 /></Button> }
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {

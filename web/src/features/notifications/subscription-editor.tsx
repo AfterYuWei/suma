@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Input } from '../../components/ui/input'
 import { LoadingState } from '../../components/ui/loading-state'
 import { api } from '../../lib/api'
@@ -37,8 +38,7 @@ export function SubscriptionEditor({ value, channels, channelID, provider, langu
  const preview = template ? template.replace(/{{(title|message|node|resource|time|url)}}/g,(_,field: string) => variables[field]) : defaultNotificationText(example,language,time)
  return <div className="min-w-0 space-y-5">
   <section aria-label={t('订阅规则', 'Subscribed rules')} className="space-y-2">
-   <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">{t('订阅规则', 'Subscribed rules')} <span className="font-normal text-muted-foreground">{value.rule_ids.length}</span></h3><Button variant="ghost" size="sm" onClick={onCreate}><Plus className="size-3.5" />{t('新建规则', 'New rule')}</Button></div>
-   <p className="text-xs text-muted-foreground">{t('任意一条规则命中即可通知；多条命中同一事件时，此目标只投递一次。不选规则则不自动发送。', 'Any selected rule can trigger a notification. Overlapping rules deliver each event once to this recipient. No selected rules means no automatic notifications.')}</p>
+   <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-1"><h3 className="text-sm font-medium">{t('订阅规则', 'Subscribed rules')} <span className="font-normal text-muted-foreground">{value.rule_ids.length}</span></h3><InlineHelp label={t('订阅规则', 'subscribed rules')}>{t('至少选择一条规则才会自动投递。同一事件命中多条规则也只投递一次。', 'Select at least one rule to deliver notifications automatically. Events matching multiple rules are delivered once.')}</InlineHelp></div><Button variant="ghost" size="sm" onClick={onCreate}><Plus className="size-3.5" />{t('新建规则', 'New rule')}</Button></div>
    <Input aria-label={t('搜索可订阅规则', 'Search available rules')} placeholder={t('搜索规则、事件或范围', 'Search rules, events or scope')} value={search} onChange={event => setSearch(event.target.value)} />
    <ErrorText error={rules.error || catalog.error} />
    {rules.isPending ? <LoadingState compact rows={3} label={t('正在加载规则', 'Loading rules')} /> : <div className="max-h-64 space-y-1 overflow-y-auto rounded-md bg-surface px-3">
@@ -48,8 +48,10 @@ export function SubscriptionEditor({ value, channels, channelID, provider, langu
    </div>}
   </section>
   <section aria-label={t('发送策略', 'Delivery policy')} className="section-surface space-y-3">
-   <h3 className="text-sm font-medium">{t('发送策略', 'Delivery policy')}</h3>
-   <p className="text-xs text-muted-foreground">{t('同一故障只提醒一次，恢复后再通知。再次异常会重新提醒。', 'Each fault is sent once, then again on recovery. A new occurrence triggers a new alert.')}</p>
+   <div className="flex items-center gap-1">
+    <h3 className="text-sm font-medium">{t('发送策略', 'Delivery policy')}</h3>
+    <InlineHelp label={t('发送策略', 'delivery policy')}>{t('同一故障只通知一次，恢复和再次发生时分别通知。', 'Each fault, recovery and recurrence sends one notification.')}</InlineHelp>
+   </div>
    <Choice label={t('发送频率', 'Frequency')} value={policy.mode} options={[[ 'immediate',t('即时', 'Immediate') ],['merge',t('五分钟合并', 'Merge over 5 minutes') ],['daily',t('每日摘要', 'Daily digest') ]]} onChange={next => update('mode',next as DeliveryPolicy['mode'])} />
    <Field label={t('订阅时区', 'Subscription timezone')} hint={t('同时用于静默、每日摘要和消息中的时间。', 'Used for quiet hours, daily digests and timestamps in messages.')}><Input value={policy.timezone} onChange={event => update('timezone',event.target.value)} /></Field>
    {policy.mode === 'daily' && <Field label={t('摘要小时（0–23）', 'Digest hour (0–23)')}><Input type="number" min={0} max={23} value={policy.digest_hour} onChange={event => update('digest_hour',Number(event.target.value))} /></Field>}
@@ -63,9 +65,8 @@ export function SubscriptionEditor({ value, channels, channelID, provider, langu
    </div></details>
   </section>
   <details><summary className="cursor-pointer py-1 text-sm select-none">{t('消息模板与预览', 'Message template and preview')}</summary><div className="space-y-3 pt-3">
-   <p className="text-xs text-muted-foreground">{t('按平台呈现状态、资源名称、节点和时间；容器异常附原因说明及排查建议。自定义模板保留原有正文。', 'Platform-specific messages show status, resource names, node and time. Container alerts include details and suggested checks. Custom templates preserve your message text.')}</p>
    <div className="flex flex-wrap gap-1 rounded-md bg-surface p-1" role="group" aria-label={t('预览场景', 'Preview scenario')}>{[['container.exited',t('退出', 'Exit')],['container.oom',t('内存不足', 'OOM')],['container.recovered',t('恢复', 'Recovery')],['cd.completed',t('结果', 'Result')],['auth.new_ip',t('安全', 'Security')]].map(([type,label])=><Button key={type} size="sm" variant={sampleType===type?'secondary':'ghost'} aria-pressed={sampleType===type} onClick={()=>setPreviewType(type)}>{label}</Button>)}</div>
-   <Field label={t('消息模板（可选）', 'Message template (optional)')}><textarea className="min-h-24 w-full rounded-md border bg-transparent p-2 font-mono text-xs" value={policy.template} maxLength={4000} onChange={event => update('template',event.target.value)} placeholder={t('留空使用平台默认样式', 'Leave blank for the platform default')} /></Field>
+   <Field label={t('消息模板（可选）', 'Message template (optional)')} hint={t('默认样式包含状态、资源、节点和时间。容器异常会附排查建议。自定义模板使用你填写的正文。', 'The default includes status, resource, node and time. Container alerts include suggested checks. Custom templates use your message text.')}><textarea className="min-h-24 w-full rounded-md border bg-transparent p-2 font-mono text-xs" value={policy.template} maxLength={4000} onChange={event => update('template',event.target.value)} placeholder={t('留空使用平台默认样式', 'Leave blank for the platform default')} /></Field>
    {!!policy.template && <Button size="sm" variant="ghost" onClick={()=>update('template','')}>{t('恢复默认', 'Restore default')}</Button>}
    <details className="text-xs text-muted-foreground"><summary className="w-fit cursor-pointer select-none">{t('可用字段', 'Available fields')}</summary><dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 pt-2">{[['title',t('事件标题', 'Event title')],['message',t('事件描述', 'Event description')],['node',t('节点名称，可能为空', 'Node name; may be empty')],['resource',t('资源 ID，可能为空', 'Resource ID; may be empty')],['time',t('事件时间，使用订阅时区', 'Event time in the subscription timezone')],['url',t('事件详情链接', 'Event detail link')]].map(([field,label]) => <div key={field} className="contents"><dt className="font-mono text-muted-foreground">{`{{${field}}}`}</dt><dd className="min-w-0 break-words">{label}</dd></div>)}</dl></details>
    {unsupported && <ErrorText error={t('模板包含不支持的占位符，仅支持上面六个字段。', 'The template contains unsupported placeholders. Only the six fields above are supported.')} />}

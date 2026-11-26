@@ -9,13 +9,14 @@ import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { useDateTime } from '../../lib/time-zone'
 import { ResourceFrame } from '../../pages/images'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { MonitoringSelect, MonitoringView } from './view'
 import { localInput, parseInput } from './range'
 import type { Instance, Instances } from './types'
 
 export function MonitoringHistoryPage() {
   const { language } = useI18n(), zh = language === 'zh-CN'
-  return <ResourceFrame title={zh ? '监控历史' : 'Monitoring history'} detail={zh ? '已记录的容器实例，包含已停止或删除的容器' : 'Recorded instances, including stopped or removed containers'}><MonitoringHistory /></ResourceFrame>
+  return <ResourceFrame title={zh ? '监控历史' : 'Monitoring history'} lead={<InlineHelp label={zh ? '监控历史' : 'monitoring history'}>{zh ? '保留期内可查看已停止或删除的容器。' : 'Stopped and removed containers remain visible during the retention period.'}</InlineHelp>}><MonitoringHistory /></ResourceFrame>
 }
 
 function MonitoringHistory() {

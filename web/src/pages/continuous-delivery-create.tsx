@@ -75,7 +75,7 @@ export function ContinuousDeliveryCreatePage() {
     <Button type="button" size="sm" variant="ghost" className="-ml-2 self-start text-muted-foreground" onClick={() => void navigate({ to: '/continuous-delivery' })}>
       <ChevronLeft />{zh ? '持续交付' : 'Continuous Delivery'}
     </Button>
-    <ResourceFrame title={zh ? '新建交付项目' : 'New delivery project'} detail={zh ? '在此填写完整的 Git 来源、目标节点和交付策略。' : 'Configure the Git source, target nodes and delivery policy together.'}>
+    <ResourceFrame title={zh ? '新建交付项目' : 'New delivery project'}>
       {nodes.isError ? <ErrorState description={nodes.error.message} /> : !configuration ? <LoadingState compact label={zh ? '正在加载目标节点' : 'Loading target nodes'} /> : <CDSettings
         projectName={createdName.current || name}
         configuration={configuration}

@@ -30,7 +30,7 @@ export function TasksPage() {
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes') })
   const currentNode = nodes.data?.find(node => node.id === nodeID)
   const linkedTaskID = useLocation({ select: location => location.hash })
-  return <ResourceFrame title={t('tasks')} detail={zh ? '查看执行进度、管理自动化与追溯历史' : 'Track progress, manage automation and inspect history'} action={
+  return <ResourceFrame title={t('tasks')} action={
     <div className="flex flex-wrap items-center gap-2">
       <Tabs value={tab} onValueChange={value => void navigate({ to: '/tasks', search: value === 'tasks' ? {} : { tab: value }, replace: true })}><TabsList>
         <TabsTrigger value="tasks">{zh ? '执行中' : 'Active'}</TabsTrigger>

@@ -1,7 +1,20 @@
 import { cloneElement, isValidElement, useId, type ReactNode } from 'react'
 import { Input } from '../../components/ui/input'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) { const id = useId(); const control = isValidElement<Record<string, unknown>>(children) && (children.type === Input || children.type === 'textarea'); return <div className="grid gap-1.5">{control ? <label htmlFor={id} className="text-sm font-medium">{label}</label> : <span className="text-sm font-medium">{label}</span>}{control ? cloneElement(children, { id, 'aria-describedby': hint ? `${id}-hint` : undefined }) : children}{hint && <span id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</span>}</div> }
+export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+ const id = useId()
+ const control = isValidElement<Record<string, unknown>>(children) && (children.type === Input || children.type === 'textarea')
+ const descriptionID = hint && control ? `${id}-hint` : undefined
+ return <div className="grid gap-1.5">
+  <div className="flex items-center gap-1">
+   {control ? <label htmlFor={id} className="text-sm font-medium">{label}</label> : <span className="text-sm font-medium">{label}</span>}
+   {hint && <InlineHelp label={label}>{hint}</InlineHelp>}
+  </div>
+  {control ? cloneElement(children, { id, 'aria-describedby': descriptionID }) : children}
+  {descriptionID && <span id={descriptionID} hidden>{hint}</span>}
+ </div>
+}
 export function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
  const items = options.map(([value, label]) => ({ value, label }))
  return <Field label={label}>

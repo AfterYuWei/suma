@@ -152,7 +152,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
     await page.getByLabel(zh ? '内存上限（MiB）' : 'Memory limit (MiB)').fill('128')
     await page.getByLabel(zh ? 'CPU 上限（核）' : 'CPU limit (cores)').fill('0.5')
     await page.getByText(zh ? '命令与高级配置' : 'Command and advanced options', { exact: true }).click()
-    await page.getByLabel(zh ? '命令参数' : 'Command arguments').fill('sleep\n3600')
+    await page.getByRole('textbox', { name: zh ? '命令参数' : 'Command arguments', exact: true }).fill('sleep\n3600')
     await page.screenshot({ path: `/tmp/suma-container-create-runtime-${language}-${theme}-${width}.png`, fullPage: true })
     await page.getByRole('button', { name: zh ? '创建并启动' : 'Create and start', exact: true }).click()
     await expect(page.getByRole('region', { name: zh ? '创建进度' : 'Creation progress' })).toBeVisible()

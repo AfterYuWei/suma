@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ApiError } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Switch } from '../../components/ui/switch'
@@ -50,7 +51,10 @@ export function CDScheduleEditor({ initial, open, onOpenChange, businessLink, no
     <PollIntervalInput value={interval} onChange={setInterval} zh={zh} />
     <label className="flex items-center justify-between gap-3 text-sm">{zh ? '允许自动触发' : 'Allow automatic triggers'}<Switch checked={enabled} onCheckedChange={setEnabled} /></label>
     <label className="flex items-center justify-between gap-3 text-sm">{zh ? '周期触发' : 'Timer triggers'}<Switch checked={timer} onCheckedChange={setTimer} /></label>
-    <p className="text-xs text-muted-foreground">{zh ? `Webhook：${saved?.webhook_enabled ? '已配置' : '未启用'}。暂停周期不会关闭 Webhook；暂停全部自动触发会同时阻止两者。` : `Webhook: ${saved?.webhook_enabled ? 'configured' : 'disabled'}. Pausing the timer keeps Webhook triggers; pausing all automation blocks both.`}</p>
+    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+      <span>{zh ? `Webhook · ${saved?.webhook_enabled ? '已配置' : '未启用'}` : `Webhook · ${saved?.webhook_enabled ? 'Configured' : 'Disabled'}`}</span>
+      <InlineHelp label={zh ? '触发方式' : 'trigger types'}>{zh ? '暂停周期时，Webhook 仍可触发。关闭全部自动触发会同时停用两者。' : 'Webhook triggers stay active when the timer is paused. Turning off all automation stops both.'}</InlineHelp>
+    </div>
     {businessLink && <Button variant="outline" nativeButton={false} render={<Link {...businessLink} onClick={() => onOpenChange(false)} />}>{zh ? '仓库与交付策略' : 'Repository and delivery policy'}</Button>}
     {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
     {conflict && <Button variant="outline" onClick={() => void reload()}>{zh ? '重新加载配置' : 'Reload configuration'}</Button>}

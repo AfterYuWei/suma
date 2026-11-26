@@ -48,9 +48,10 @@ async function setup(page: Page, language = 'en-US', theme = 'dark') {
 }
 const row = (page: Page, id: string) => page.locator(`[data-node-resource-id="${id}"]`)
 const detail = (page: Page, id = 'local') => row(page, id).locator('[data-node-detail-id]')
-const select = (page: Page, id: string) => row(page, id).locator('button[aria-expanded]').click()
+const summaryButton = (page: Page, id: string) => row(page, id).locator(`#node-resource-summary-${id}`)
+const select = (page: Page, id: string) => summaryButton(page, id).click()
 const expand = async (page: Page, id = 'local') => {
-  const button = row(page, id).locator('button[aria-expanded]')
+  const button = summaryButton(page, id)
   if (await button.getAttribute('aria-expanded') !== 'true') await button.click()
 }
 const load = (page: Page, metric = 'cpu', id = 'local') => row(page, id).locator(`[data-node-load="${metric}"]`)
@@ -180,7 +181,7 @@ for (const width of [320, 390, 1440]) for (const language of ['en-US', 'zh-CN'])
     const summary = await row(page, 'local').evaluate(element => {
       const cpu = element.querySelector('[data-node-summary-metric=cpu]')!.getBoundingClientRect()
       const memory = element.querySelector('[data-node-summary-metric=memory]')!.getBoundingClientRect()
-      const name = element.querySelector('button[aria-expanded] > span')!.getBoundingClientRect()
+      const name = element.querySelector('button[id^="node-resource-summary-"] > span')!.getBoundingClientRect()
       return { cpuTop: cpu.top, memoryTop: memory.top, nameTop: name.top, height: element.getBoundingClientRect().height }
     })
     expect(Math.abs(summary.cpuTop - summary.memoryTop)).toBeLessThanOrEqual(16)
@@ -348,10 +349,16 @@ test('failure, stale sampling and recovery form chart gaps while over-100 values
   }, chartModules.get(page))).toBeGreaterThanOrEqual(140)
   const delayed = gate(); state.gates.set('/nodes/local/overview/metrics?size=medium', delayed.promise)
   await page.clock.runFor(31_001)
-  await expect(row(page, 'local')).toContainText('Data is stale')
+  const metricsHelp = row(page, 'local').getByRole('button', { name: 'About node-local metrics' })
+  await expect(metricsHelp.locator('.lucide-circle-alert')).toBeVisible()
+  await expect(row(page, 'local')).not.toContainText('Data is stale')
+  await metricsHelp.hover()
+  await page.clock.runFor(200)
+  await expect(page.getByRole('dialog', { name: 'About node-local metrics' })).toContainText('Data is stale')
   await expect(load(page)).toHaveAttribute('data-value', '')
   delayed.release(); state.gates.clear()
   await expect(load(page)).toHaveAttribute('data-value', '140')
+  await expect(metricsHelp).toHaveCount(0)
   const option = await chartOption(cpu)
   expect(option.series[0].connectNulls).toBe(false)
   expect(option.series[0].data.some((p: unknown[]) => p[1] === null)).toBe(true)
@@ -490,7 +497,7 @@ test('many nodes use page scrolling and long names fit with several independent 
 test('keyboard expansion and auxiliary controls stay independent, collapsed details stop polling', async ({ page }) => {
   const state = await setup(page)
   await page.clock.install(); await page.goto('/')
-  const button = row(page, 'local').locator('button[aria-expanded]')
+  const button = summaryButton(page, 'local')
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await button.focus(); await page.keyboard.press('Enter')
   await expect(button).toHaveAttribute('aria-expanded', 'true')
@@ -527,7 +534,7 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
       const state = await setup(page, language, theme)
       await page.goto('/')
       await expect(load(page)).toHaveAttribute('data-value', '40')
-      const summary = row(page, 'local').locator('button[aria-expanded]')
+      const summary = summaryButton(page, 'local')
       const drag = row(page, 'local').getByRole('button', { name: /^(Reorder|调整)/ })
       const infoButton = row(page, 'local').getByRole('button', { name: /^(Node information|查看.*节点信息)/ })
       const dragBounds = (await drag.boundingBox())!, infoBounds = (await infoButton.boundingBox())!
@@ -581,8 +588,8 @@ for (const width of [320, 1440]) for (const language of ['en-US', 'zh-CN']) for 
     await page.evaluate(() => document.fonts.ready)
     const changes = await page.evaluate(async () => {
       const heading = document.getElementById('overview-nodes-heading')!
-      const stationary = [heading, heading.nextElementSibling!, heading.parentElement!.parentElement!.querySelector('button')!]
-      const summary = document.querySelector('[data-node-resource-id="local"] button[aria-expanded]')!
+      const stationary = [heading, heading.parentElement!.querySelector('button')!]
+      const summary = document.querySelector('#node-resource-summary-local')!
       const name = summary.querySelector('span > span > span')!
       const delivery = document.querySelector('[data-slot=card-title]')!
       const sizes = [name, delivery]

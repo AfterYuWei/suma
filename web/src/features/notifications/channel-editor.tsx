@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check as CheckIcon, ChevronDown, ChevronRight, Copy, Pencil, Send } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { InlineHelp } from '../../components/ui/inline-help'
 import { Input } from '../../components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
@@ -151,7 +152,7 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
     {!!connection.data?.message_count && <div role="status" className="space-y-1 text-xs text-muted-foreground"><p>{t(`已收到 ${connection.data.message_count} 次消息事件`, `${connection.data.message_count} message events received`)}{connection.data.last_message_at ? ` · ${formatDateTime(connection.data.last_message_at)}` : ''}</p>{connection.data.last_message_result === 'discovered' && <p>{t('会话已识别。', 'Conversation discovered.')}</p>}{connection.data.last_message_result === 'bot_identity_pending' && <p>{t('群消息已收到，正在获取机器人身份；稍后再次 @ 机器人。', 'Group message received; bot identity is pending. Mention the bot again shortly.')}</p>}{connection.data.last_message_result === 'ignored_group' && <p>{t('此群消息没有 @ 当前机器人，因此未识别。', 'This group message did not mention this bot.')}</p>}{['invalid_event', 'missing_identity', 'ignored_bot'].includes(connection.data.last_message_result || '') && <p>{t('收到的事件缺少有效用户或会话信息，未添加接收目标。', 'The event did not identify a valid user conversation.')}</p>}{connection.data.last_message_result === 'queue_full' && <p>{t('消息接收队列繁忙，请稍后重试。', 'The message queue is busy; try again shortly.')}</p>}<ErrorText error={connection.data.discovery_error ? t('消息事件已收到，但保存会话失败。请检查后端服务与数据库连接。', connection.data.discovery_error) : undefined} /></div>}
     <FeishuSetup appID={cfg.app_id} />
     <section aria-label={t('接收目标', 'Recipients')} className="min-w-0 space-y-2">
-     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><h3 className="text-sm font-medium">{t('接收目标', 'Recipients')}<span className="ml-2 text-xs font-normal text-muted-foreground">{t(`已选 ${targets.length} 个`, `${targets.length} selected`)}</span></h3><Button variant="ghost" size="sm" className="-mr-2" disabled={!canSave || !targets.length} onClick={() => setView('subscriptions')}>{t('订阅设置', 'Subscription settings')}<ChevronRight className="size-3.5" /></Button></div>
+     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1"><div className="flex items-center gap-1"><h3 className="text-sm font-medium">{t('接收目标', 'Recipients')}<span className="ml-2 text-xs font-normal text-muted-foreground">{t(`已选 ${targets.length} 个`, `${targets.length} selected`)}</span></h3><InlineHelp label={t('接收目标', 'recipients')}>{t('点击会话名称可修改备注。新选中的会话沿用「全部对话」的配置。', 'Click a conversation name to rename it. Newly selected conversations use the All conversations settings.')}</InlineHelp></div><Button variant="ghost" size="sm" className="-mr-2" disabled={!canSave || !targets.length} onClick={() => setView('subscriptions')}>{t('订阅设置', 'Subscription settings')}<ChevronRight className="size-3.5" /></Button></div>
      <div className="min-w-0 overflow-hidden rounded-md bg-surface">
       <div role="list" aria-label={t('接收会话', 'Recipient conversations')} className="min-w-0 space-y-1 px-3">
        {recipientRows.map(({ target, name, checked }) => <RecipientRow key={target.chat_id} target={target} name={name} checked={checked} subscriptionLabel={checked ? target.subscription_override ? t('独立配置', 'Custom configuration') : t('使用全部对话配置', 'Uses all conversations settings') : undefined} onToggle={() => toggleTarget(target)} onRename={checked ? value => update('targets', targets.map(item => item.chat_id === target.chat_id ? { ...item, name: value } : item)) : undefined} />)}
@@ -159,7 +160,6 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
       </div>
       {targets.length > 0 && <div className="min-w-0 bg-surface p-3">{testControls}</div>}
      </div>
-     <p className="text-xs leading-5 text-muted-foreground">{t('勾选接收会话，点击名称修改备注。对话默认使用“全部对话”配置，切换页签保留草稿。', 'Select recipients; click names to rename. Conversations use All conversations settings by default. Switching tabs retains the draft.')}</p>
      <ErrorText error={chats.error} />
     </section>
    </>}
