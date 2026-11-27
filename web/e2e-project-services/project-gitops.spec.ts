@@ -43,6 +43,34 @@ async function setup(page:Page,language='en-US',theme='dark',gitops=true){
  await expect(page.getByRole('tab',{name:/^(发布|Publish)$/})).toBeVisible()
  return {writes,zh:language==='zh-CN',setRevision:(revision:number)=>{config={...config,revision}}}
 }
+
+test('GitOps grants registry access before saving and preparing a release', async ({page}) => {
+ const {writes} = await setup(page)
+ const credential = {id: 1, name: 'Private Registry', server_address: 'registry.example.test', authorized_node_ids: null as string[] | null}
+ const grantsPath = '/credentials/registries/node-grants'
+ await page.route('**/api/v1/credentials/registries', route => route.fulfill({json: {code: 0, data: [credential]}}))
+ await page.route(`**/api/v1${grantsPath}`, async route => {
+  writes.push({path: grantsPath, body: route.request().postDataJSON()})
+  credential.authorized_node_ids = ['local']
+  await route.fulfill({json: {code: 0, data: {}}})
+ })
+ await page.getByRole('tab', {name: 'Publish', exact: true}).click()
+ await page.getByRole('button', {name: 'Release settings', exact: true}).click()
+ await page.getByRole('checkbox', {name: /^Private Registry/}).check()
+ const prepare = page.getByRole('button', {name: 'Save and prepare release', exact: true})
+ const dialog = page.getByRole('dialog', {name: 'Grant access to target nodes?'})
+ await prepare.click()
+ await expect(dialog.getByRole('listitem')).toHaveText('Private Registry (registry.example.test) → Local')
+ await dialog.getByRole('button', {name: 'Cancel'}).click()
+ await expect(dialog).toBeHidden()
+ expect(writes).toEqual([])
+ await prepare.click()
+ await dialog.getByRole('button', {name: 'Grant and save'}).click()
+ await expect.poll(() => writes.map(write => write.path)).toEqual([grantsPath, '/nodes/local/projects/compose/app/gitops', '/nodes/local/projects/compose/app/gitops/release-plans'])
+ expect(writes[0].body).toEqual({grants: [{credential_id: 1, node_ids: ['local']}]})
+ expect(writes[1].body).toMatchObject({registry_credential_ids: [1]})
+})
+
 for(const language of ['en-US','zh-CN'])for(const theme of ['dark','light'])for(const width of [390,1440]){
  test(`GitOps read-only layout ${language} ${theme} ${width}`,async({page})=>{
   await page.setViewportSize({width,height:1000});const {zh}=await setup(page,language,theme)

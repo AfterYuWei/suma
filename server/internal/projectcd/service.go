@@ -21,6 +21,7 @@ import (
 	"github.com/suma/suma/server/internal/deployment"
 	gitrepo "github.com/suma/suma/server/internal/git"
 	"github.com/suma/suma/server/internal/imageupdate"
+	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/secret"
 	"github.com/suma/suma/server/internal/task"
 	"github.com/suma/suma/server/internal/taskcenter"
@@ -29,7 +30,7 @@ import (
 
 var ErrConflict = errors.New("project CD configuration changed; check the project again")
 var ErrPaused = errors.New("project CD automatic synchronization is paused")
-var errDeploymentFailed = errors.New("single-node delivery failed; inspect task and Docker state before retrying (private diagnostic hidden)")
+var errDeploymentFailed = errors.New("single-node delivery failed")
 
 type Actor struct {
 	UserID       *uint
@@ -40,6 +41,7 @@ type Actor struct {
 }
 type Dependencies struct {
 	PrepareTarget func(context.Context, string) (compose.Target, error)
+	ListNetworks  func(context.Context, string) ([]network.Resource, error)
 	Inspect       func(context.Context, string, string) (compose.RuntimeProjectSnapshot, error)
 	Project       func(context.Context, string) (*compose.Service, error)
 	Target        func(context.Context, string) (compose.Target, error)
@@ -895,6 +897,9 @@ func (s *Service) apply(ctx context.Context, row database.ProjectCD, record *dat
 	if err := deployment.ValidateTarget(spec, rendered, target.RemoteSources); err != nil {
 		return errors.New("Git deployment policy rejected configuration")
 	}
+	if err := deployment.ValidateExternalNetworks(ctx, target, rendered, spec.Environment, s.deps.ListNetworks); err != nil {
+		return err
+	}
 	baseSpec := spec
 	spec = value.Frozen.Apply(spec)
 	config, err := deployment.RegistryConfiguration(ctx, s.registries, row.NodeID, value.RegistryCredentialIDs)
@@ -937,7 +942,11 @@ func (s *Service) apply(ctx context.Context, row database.ProjectCD, record *dat
 		return nil
 	})
 	if err != nil {
-		return errDeploymentFailed
+		var failure *compose.ReleaseCommandError
+		if errors.As(err, &failure) {
+			return fmt.Errorf("%w: %s", errDeploymentFailed, failure.Reason)
+		}
+		return fmt.Errorf("%w: inspect the task and current Docker state before retrying", errDeploymentFailed)
 	}
 	// Commit the successful evidence and active pointer together. A restart
 	// cannot leave an interrupted record presented as the last successful apply.

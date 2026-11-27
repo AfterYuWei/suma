@@ -170,6 +170,7 @@ These routes require a valid SUMA session:
 - `PUT|DELETE /credentials/git/:id`
 - `GET|POST /credentials/registries`
 - `PUT|DELETE /credentials/registries/:id`
+- `POST /credentials/registries/node-grants` adds registry credentials to the specified nodes as one batch. Send `{"grants":[{"credential_id":1,"node_ids":["edge"]}]}`. Existing grants and credential material are preserved.
 - `GET|POST /credentials/docker-tls`
 - `PUT|DELETE /credentials/docker-tls/:id`
 

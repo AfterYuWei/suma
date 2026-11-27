@@ -63,6 +63,8 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
     if (ui.phase === 'running') update(base, {phase: 'result'})
     if (refreshed.current === ui.taskID) return
     refreshed.current = ui.taskID
+    void client.invalidateQueries({queryKey: ['release-task-children', ui.taskID]})
+    void client.invalidateQueries({queryKey: ['release-task-logs', ui.taskID]})
     void client.invalidateQueries({predicate: query => typeof query.queryKey[0] === 'string' && /^(release-activity|delivery-|project-gitops|project-cd|projects$|project$|tasks$|task-schedules)/.test(query.queryKey[0])})
   }, [base, client, task.data?.status, ui.phase, ui.taskID, update])
   useEffect(() => {
@@ -86,13 +88,16 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
   const selectedNodes = plan.data?.nodes.filter(node => ui.selected.includes(node.node_id)) ?? []
   const noChanges = selectedNodes.length > 0 && selectedNodes.every(node => !node.changed) && plan.data?.operation === 'deploy'
   const expired = plan.data ? new Date(plan.data.expires_at).getTime() <= Math.max(clock, Date.now()) : false
-  const title = ui.phase === 'preparing' ? (zh ? '准备发布' : 'Preparing release') : ui.phase === 'review' ? (zh ? '审阅本次发布' : 'Review this release') : ui.phase === 'running' ? (zh ? '发布进行中' : 'Release in progress') : (zh ? '本次发布结果' : 'Release result')
+  const preparationFailed = ui.phase === 'preparing' && (prepare.isError || task.data?.status === 'failed')
+  const title = preparationFailed ? (zh ? '发布前检查失败' : 'Release checks failed') : ui.phase === 'preparing' ? (zh ? '准备发布' : 'Preparing release') : ui.phase === 'review' ? (zh ? '审阅本次发布' : 'Review this release') : ui.phase === 'running' ? (zh ? '发布进行中' : 'Release in progress') : (zh ? '本次发布结果' : 'Release result')
   const operation = plan.data?.operation ?? ui.request.operation
   const recovering = operation === 'restore' || operation === 'restore-failed' || operation === 'reapply'
   const versions = [{value: 'latest', label: zh ? '已配置引用的最新版本' : 'Latest configured version'}, ...releases.filter(release => release.status !== 'rejected').map(release => ({value: String(release.id), label: `${release.commit_sha.slice(0, 8)} · ${release.commit_message}`}))]
   if (plan.data?.release_id && !versions.some(version => version.value === String(plan.data?.release_id))) versions.push({value: String(plan.data.release_id), label: `${plan.data.commit_sha.slice(0, 8)} · ${plan.data.commit_message}`})
   const errors = [restore.error, prepare.error, task.error, plan.error, confirm.error, cancel.error].filter(Boolean)
-  const description = zh ? '确认前不改变容器。本次固定版本、配置、镜像和目标。' : 'Preparation leaves containers unchanged. Version, configuration, images and targets are frozen.'
+  const description = preparationFailed
+    ? (zh ? '处理下方问题后，可重新准备发布。' : 'Resolve the issue below, then prepare the release again.')
+    : (zh ? '确认前不改变容器。本次固定版本、配置、镜像和目标。' : 'Preparation leaves containers unchanged. Version, configuration, images and targets are frozen.')
   const close = () => update(base, {open: false})
   const content = <>
       {errors.map((error, index) => <InlineStatus key={index} tone="error">{error?.message}</InlineStatus>)}

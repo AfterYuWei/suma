@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,10 +17,23 @@ import (
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/deployment"
 	"github.com/suma/suma/server/internal/imageupdate"
+	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/task"
 )
 
 type fixtureImageResolver struct{}
+
+type externalNetworkTarget struct {
+	fakeTargetResolver
+	available atomic.Bool
+}
+
+func (r *externalNetworkTarget) ListComposeNetworks(context.Context, string) ([]network.Resource, error) {
+	if r.available.Load() {
+		return []network.Resource{{Name: "traefik"}}, nil
+	}
+	return nil, nil
+}
 
 func (fixtureImageResolver) Resolve(_ context.Context, value string, platform imageupdate.Platform, _ credential.RegistryMaterial) (imageupdate.Remote, error) {
 	sum := sha256.Sum256([]byte(value + platform.String()))
@@ -97,6 +112,39 @@ func TestPreparedReleaseFreezesImagesAndDeduplicatesConfirmation(t *testing.T) {
 	var count int64
 	if err := h.db.Model(&database.DeliveryRelease{}).Count(&count).Error; err != nil || count != 1 {
 		t.Fatal("image update fabricated a Git release", count, err)
+	}
+}
+
+func TestPreparedReleaseChecksExternalNetworkBeforePlanAndExecution(t *testing.T) {
+	h := newCDHarness(t, ModeManual)
+	ctx := context.Background()
+	h.runner.SetRendered(`{"services":{"web":{"image":"example/web:1","networks":{"proxy":null}}},"networks":{"proxy":{"name":"traefik","external":true}}}`)
+	resolver := &externalNetworkTarget{}
+	h.service.SetTargetResolver(resolver)
+	preparation, err := h.service.PrepareRelease(ctx, h.project.Name, deployment.PrepareReleaseInput{}, Actor{Name: "operator"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := waitTask(t, h.db, preparation.ID, task.StatusFailed)
+	if !strings.Contains(failed.Message, `"local"`) || !strings.Contains(failed.Message, `"traefik"`) {
+		t.Fatalf("missing target or external network in preparation failure: %q", failed.Message)
+	}
+	if _, err := h.service.PreparedRelease(ctx, h.project.Name, preparation.ID); err == nil {
+		t.Fatal("preparation returned a confirmable plan without the required network")
+	}
+	resolver.available.Store(true)
+	view := preparedPlan(t, h, deployment.PrepareReleaseInput{})
+	resolver.available.Store(false)
+	started, err := h.service.ConfirmRelease(ctx, h.project.Name, view.ID, deployment.ConfirmReleaseInput{}, Actor{Name: "operator"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed = waitTask(t, h.db, started.ID, task.StatusFailed)
+	if !strings.Contains(failed.Message, `"traefik"`) {
+		t.Fatalf("missing reason in publication failure: %q", failed.Message)
+	}
+	if calls := h.runner.Calls(); slices.Contains(calls, "pull") || slices.Contains(calls, "up") {
+		t.Fatalf("publication reached Docker changes after preflight failure: %v", calls)
 	}
 }
 

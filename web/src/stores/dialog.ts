@@ -3,6 +3,7 @@ import { create } from 'zustand'
 export interface DialogRequest {
   title: string
   description?: string
+  details?: string[]
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean

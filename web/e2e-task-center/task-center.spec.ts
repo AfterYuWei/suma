@@ -234,17 +234,45 @@ test('business CD editor keeps its draft and shared version when center changes 
   await expect(page.getByLabel('Polling interval (seconds)', { exact: true })).toHaveValue('35')
 })
 
-test('delivery result shows original candidate and operation identities', async ({ page }) => {
-  await setup(page)
+for (const width of [390, 768, 1440]) test(`delivery result opens in a centered task dialog at ${width}px`, async ({ page }, testInfo) => {
+  const zh = width === 390
+  const height = width === 1440 ? 800 : 560
+  await page.setViewportSize({ width, height })
+  await setup(page, zh ? 'zh-CN' : 'en-US', zh ? 'light' : 'dark')
+  await page.route('**/api/v1/tasks/parent', route => route.fulfill({ json: { code: 0, data: {
+    id: 'parent', name: 'Publish blog', scope: 'control_plane', type: 'cd.deploy', status: 'failed', progress: 40,
+    message: 'Deployment timed out while waiting for the web service to become healthy.',
+    params: { project: 'blog' }, result: { record_id: 37 }, created_at: created,
+  } } }))
+  await page.route('**/api/v1/tasks/parent/logs', route => route.fulfill({ json: { code: 0, data:
+    Array.from({ length: 30 }, (_, index) => ({ id: index + 1, level: 'info', message: `Deployment output ${index + 1}`, created_at: created })),
+  } }))
   await page.route('**/api/v1/delivery-records/by-task/parent', route => route.fulfill({ json: { code: 0, message: '', data: {
     records: { total: 1, page: 1, page_size: 20, items: [{ id: 'continuous_delivery:37', record_id: 37, source: 'continuous_delivery', project_id: 2, project_name: 'blog', node_ids: ['local'], node_exists: false, operation: 'deploy', status: 'succeeded', task_id: 'parent', source_record_id: 36, commit_sha: 'd'.repeat(40), config_hash: 'cfg-37', actor_name: 'admin', created_at: created }] },
     releases: [{ id: 41, project_id: 2, project_name: 'blog', status: 'succeeded', commit_sha: 'd'.repeat(40), commit_message: 'Original commit message', created_at: created }],
   } } }))
   await page.goto('/tasks#parent')
-  const result = page.getByTestId('task-delivery-evidence')
+  const dialog = page.getByRole('dialog', { name: /^Publish blog/ })
+  const title = dialog.getByRole('heading', { name: /^Publish blog/ })
+  const result = dialog.getByTestId('task-delivery-evidence')
   await expect(result.getByText('blog · Release #41 · succeeded', { exact: true })).toBeVisible()
-  await expect(result.getByText('Source record #36', { exact: true })).toBeVisible()
-  await expect(result.getByRole('button', { name: 'View linked business history (1)', exact: true })).toHaveAttribute('href', '/continuous-delivery?view=records&task=parent')
+  await expect(result.getByText(zh ? '来源记录 #36' : 'Source record #36', { exact: true })).toBeVisible()
+  await expect(result.getByRole('button', { name: zh ? '查看关联业务历史（1）' : 'View linked business history (1)', exact: true })).toHaveAttribute('href', '/continuous-delivery?view=records&task=parent')
+  await expect.poll(async () => {
+    const box = await dialog.boundingBox()
+    return !!box && box.x >= 15 && box.y >= 15 && Math.abs(box.x + box.width / 2 - width / 2) < 1 && Math.abs(box.y + box.height / 2 - height / 2) < 1
+  }).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath(`task-detail-${width}.png`), animations: 'disabled' })
+  const lastLog = dialog.getByText('Deployment output 30', { exact: true })
+  await lastLog.scrollIntoViewIfNeeded()
+  await expect(lastLog).toBeInViewport()
+  await expect(title).toBeInViewport()
+  const close = dialog.getByRole('button', { name: 'Close', exact: true })
+  await expect(close).toBeInViewport()
+  if (zh) await close.click()
+  else await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(/\/tasks$/)
 })
 
 test('cleanup result retains partial evidence for a deleted node without runtime reads', async ({ page }) => {

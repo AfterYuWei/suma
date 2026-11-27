@@ -18,6 +18,7 @@ import (
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/event"
 	gitrepo "github.com/suma/suma/server/internal/git"
+	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/secret"
 	"github.com/suma/suma/server/internal/task"
 	"gorm.io/gorm"
@@ -580,6 +581,9 @@ func (fakeTargetResolver) ResolveComposeTarget(_ context.Context, id string) (co
 
 func (r fakeTargetResolver) ResolveDeploymentTarget(ctx context.Context, id string) (compose.Target, error) {
 	return r.ResolveComposeTarget(ctx, id)
+}
+func (fakeTargetResolver) ListComposeNetworks(context.Context, string) ([]network.Resource, error) {
+	return nil, nil
 }
 func (f *fakeComposeRunner) Targeted(compose.Target) compose.Runner { return f }
 

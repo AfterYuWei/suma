@@ -31,7 +31,7 @@ export function AppDialog() {
   const submit = (event: FormEvent) => { event.preventDefault(); if (!request?.choices && valid) complete() }
 
   return <Dialog open={!!request} onOpenChange={(open) => { if (!open) finishDialog(null) }}>
-    <DialogContent className="max-w-sm" showCloseButton={false}>
+    <DialogContent showCloseButton={false}>
       <form onSubmit={submit}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -39,6 +39,11 @@ export function AppDialog() {
             {request?.title}
           </DialogTitle>
           {request?.description && <DialogDescription>{request.description}</DialogDescription>}
+          {request?.details && (
+            <ul className="max-h-[35dvh] space-y-1.5 overflow-y-auto overscroll-contain rounded-md bg-muted/45 p-2.5 text-sm [overflow-wrap:anywhere]">
+              {request.details.map((detail, index) => <li key={index}>{detail}</li>)}
+            </ul>
+          )}
         </DialogHeader>
         <div className="flex w-full flex-col items-start gap-3">
           {request?.danger && (

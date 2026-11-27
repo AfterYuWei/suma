@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { Button } from '../../components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { LoadingState } from '../../components/ui/loading-state'
 import { ErrorState } from '../../components/ui/error-state'
 import { Progress } from '../../components/ui/progress'
-import { Sheet, SheetContent, SheetTitle } from '../../components/ui/sheet'
 import { StatusBadge } from '../../components/ui/status-badge'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -22,10 +22,11 @@ const statusTone = (status: string) => status === 'success' ? 'success' : status
 // TaskRecordDetail is the record inspector: summary, recorded input
 // parameters, structured output, per-service steps and the full log.
 export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: string | undefined; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t, language } = useI18n()
+  const { language } = useI18n()
   const zh = language === 'zh-CN'
   const { formatDateTime, formatTime } = useDateTime()
   const [id, setID] = useState(initialID)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { setID(initialID) }, [initialID, open])
   const client = useQueryClient()
   const query = useTaskRecord(open ? id : undefined)
@@ -55,13 +56,18 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
   const businessLink = project ? kind?.businessLink?.(project, task?.node_id) : undefined
   const compacted = compactTaskLogs(logs.data ?? [])
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:w-[720px] data-[side=right]:sm:max-w-[calc(100vw-2rem)]">
-        {query.isError ? <ErrorState title={zh ? '无法加载任务记录' : 'Unable to load task record'} description={query.error.message} /> : query.isPending || !task ? <LoadingState label={zh ? '正在加载任务记录' : 'Loading task record'} /> : (
-          <div className="space-y-5 p-4">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent initialFocus={titleRef} className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[960px]">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="flex flex-wrap items-center gap-2 leading-snug outline-none">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{task?.name ?? (zh ? '任务详情' : 'Task details')}</span>
+            {task && <StatusBadge tone={statusTone(task.status)}>{task.status}</StatusBadge>}
+          </DialogTitle>
+        </DialogHeader>
+        <div key={id} className="min-h-0 min-w-0 space-y-5 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
+          {query.isError ? <ErrorState title={zh ? '无法加载任务记录' : 'Unable to load task record'} description={query.error.message} /> : query.isPending || !task ? <LoadingState embedded label={zh ? '正在加载任务记录' : 'Loading task record'} /> : <>
             <div className="space-y-2">
-              <SheetTitle className="flex flex-wrap items-center gap-2 break-words text-base font-medium">{task.name}<StatusBadge tone={statusTone(task.status)}>{task.status}</StatusBadge></SheetTitle>
-              <p className="break-all text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {task.scope === 'node' ? `${zh ? '节点' : 'Node'} · ${task.node_name || task.node_id}` : zh ? '控制平面' : 'Control plane'}
                 {' · '}{kind ? kind.label(zh) : task.type}{zh ? ' · 类型 ' : ' · type '}{task.type}
                 {' · '}{formatDateTime(task.created_at)}
@@ -69,7 +75,7 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
               </p>
               <Progress value={Number(task.progress)} />
               <p className="break-words text-xs text-muted-foreground">{zh ? '触发来源' : 'Trigger source'} · {triggerSourceLabel(task.triggered_by, zh)}{task.run_id ? ` · #${task.run_id}` : ''}{task.schedule_id ? ` · ${zh ? '规则' : 'Rule'} #${task.schedule_id} ${task.schedule_name ?? ''}` : ''}</p>
-              {task.message && <p className={cn('break-all text-xs', task.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{task.message}</p>}
+              {task.message && <p className={cn('text-xs [overflow-wrap:anywhere]', task.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{task.message}</p>}
               {task.result_error && <ErrorState title={zh ? '结果记录异常' : 'Result evidence unavailable'} description={task.result_error} />}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -112,23 +118,22 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
                 {compacted.map((log) => (
                   <div key={log.id} className="flex items-baseline gap-3">
                     <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{formatTime(log.created_at)}</span>
-                    <span className={cn('break-all font-mono text-xs', log.level === 'error' ? 'text-destructive' : 'text-foreground')}>{log.message}</span>
+                    <span className={cn('min-w-0 font-mono text-xs [overflow-wrap:anywhere]', log.level === 'error' ? 'text-destructive' : 'text-foreground')}>{log.message}</span>
                   </div>
                 ))}
               </div>
             </RecordSection>
-            <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button></div>
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
+          </>}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
 function RecordSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="section-surface space-y-2">
-      <p className="text-xs font-medium text-muted-foreground">{title}</p>
+    <section className="min-w-0 space-y-2">
+      <h3 className="text-sm font-medium">{title}</h3>
       {children}
     </section>
   )

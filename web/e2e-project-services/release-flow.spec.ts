@@ -41,6 +41,19 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
   })
 }
 
+test('missing external network is shown before confirming publication', async ({page}) => {
+  const state = await setup(page)
+  const message = 'node "HuaWeiCloud" is missing required external Docker networks: "traefik". Make the networks available on that node or update the network names in Compose'
+  await page.route('**/api/v1/tasks/prepare-1', route => route.fulfill({json: {code: 0, data: {id: 'prepare-1', status: 'failed', message}}}))
+  await page.getByRole('button', {name: '发布', exact: true}).click()
+  const dialog = page.getByRole('dialog', {name: '发布前检查失败'})
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('alert')).toHaveText(message)
+  await expect(dialog.getByRole('button', {name: '重新准备发布', exact: true})).toBeVisible()
+  await expect(dialog.getByRole('button', {name: /发布到/})).toHaveCount(0)
+  expect(state.confirmations).toBe(0)
+})
+
 test('failed publication retries only failed nodes and preserves source identity', async ({page}) => {
   const state = await setup(page, {fail: true})
   await page.getByRole('button', {name: '发布', exact: true}).click()

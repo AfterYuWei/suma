@@ -344,6 +344,9 @@ func (s *Service) releasePlanView(ctx context.Context, project database.Delivery
 		if !ok || next.RuntimeIdentity != target.RuntimeIdentity {
 			return view, deployment.ErrPlanChanged
 		}
+		if err := deployment.ValidateExternalNetworks(ctx, target, next.Rendered, environment, s.targets.ListComposeNetworks); err != nil {
+			return view, err
+		}
 		if err := deployment.VerifyFrozenImages(ctx, resolver, s.registries, registries, id, next); err != nil {
 			return view, err
 		}

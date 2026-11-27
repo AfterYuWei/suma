@@ -11,10 +11,15 @@ import (
 
 	"github.com/suma/suma/server/internal/compose"
 	"github.com/suma/suma/server/internal/database"
+	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/task"
 )
 
 type bindTargetResolver map[string]compose.Target
+
+func (bindTargetResolver) ListComposeNetworks(context.Context, string) ([]network.Resource, error) {
+	return nil, nil
+}
 
 func (r bindTargetResolver) ResolveComposeTarget(_ context.Context, id string) (compose.Target, error) {
 	target, ok := r[id]

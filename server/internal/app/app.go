@@ -185,6 +185,7 @@ func New(logger *slog.Logger) (*App, error) {
 		return nil, err
 	}
 	projectCD := projectcd.New(db, projectGitClient, gitCredentials, registryCredentials, runner, taskService, auditService, secretStore, projectcd.Dependencies{Inspect: nodes.InspectComposeNamespace, PrepareTarget: nodes.ResolveDeploymentTarget,
+		ListNetworks: nodes.ListComposeNetworks,
 		Project: func(ctx context.Context, id string) (*composeService.Service, error) {
 			target, view, err := nodes.ComposeTarget(ctx, id)
 			if err != nil {

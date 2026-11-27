@@ -23,6 +23,7 @@ import (
 	"github.com/suma/suma/server/internal/event"
 	gitrepo "github.com/suma/suma/server/internal/git"
 	"github.com/suma/suma/server/internal/imageupdate"
+	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/secret"
 	"github.com/suma/suma/server/internal/task"
 	"github.com/suma/suma/server/internal/taskcenter"
@@ -191,6 +192,7 @@ type Service struct {
 
 type TargetResolver interface {
 	ResolveComposeTarget(context.Context, string) (compose.Target, error)
+	ListComposeNetworks(context.Context, string) ([]network.Resource, error)
 }
 type TargetedRunner interface {
 	Targeted(compose.Target) compose.Runner

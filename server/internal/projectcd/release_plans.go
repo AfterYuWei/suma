@@ -212,6 +212,9 @@ func (s *Service) releasePlanView(ctx context.Context, row database.ProjectCD, r
 	if value.Frozen == nil || target.RuntimeIdentity != value.Frozen.RuntimeIdentity {
 		return view, deployment.ErrPlanChanged
 	}
+	if err := deployment.ValidateExternalNetworks(ctx, target, value.Frozen.Rendered, value.Environment, s.deps.ListNetworks); err != nil {
+		return view, err
+	}
 	resolver := s.imageResolver
 	if resolver == nil {
 		resolver = registry.Adapter{}

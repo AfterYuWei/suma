@@ -933,6 +933,23 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		recordAudit(c, deps.Audit, "registry.credential.create", "registry_credential", row.Name, "success")
 		c.JSON(http.StatusCreated, envelope{Code: 0, Message: "success", Data: row})
 	})
+	registryCredentials.POST("/node-grants", func(c *gin.Context) {
+		var input struct {
+			Grants []credentialService.RegistryNodeGrant `json:"grants"`
+		}
+		if c.ShouldBindJSON(&input) != nil {
+			failure(c, http.StatusBadRequest, 17807, "Invalid registry node grants")
+			return
+		}
+		if err := deps.RegistryCredentials.GrantNodes(c.Request.Context(), input.Grants); err != nil {
+			failure(c, http.StatusUnprocessableEntity, 17808, err.Error())
+			return
+		}
+		for _, grant := range input.Grants {
+			recordAudit(c, deps.Audit, "registry.credential.grant", "registry_credential", strconv.FormatUint(uint64(grant.CredentialID), 10), "success")
+		}
+		success(c, gin.H{})
+	})
 	registryCredentials.PUT("/:id", func(c *gin.Context) {
 		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 		if err != nil {

@@ -51,7 +51,7 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
   const action = useMutation({mutationFn: async (route: string) => { const result = await api<{id?: string}>(`${path}${route}`, {method: 'POST', ...(route === '/detach' ? {body: JSON.stringify({expected_revision: configuration.revision})} : {})}); if (route === '/check' && result.id) setCheckTaskID(result.id); if (route === '/detach') setShowSettings(false); await refresh(); return result }})
   const automation = useMutation({mutationFn: (enabled: boolean) => api<ProjectCDConfiguration>(`${path}/automation`, {method: 'PUT', body: JSON.stringify({enabled, expected_revision: configuration.revision})}), onSuccess: async value => { client.setQueryData(['project-gitops', nodeID, projectName], value); await refresh() }, onError: () => { void refresh() }})
   const save = useMutation({mutationFn: async () => {
-    const input = await prepareCDSettingsInput({...draft, environment: environment.variables}, composeFiles, zh)
+    const input = await prepareCDSettingsInput({...draft, environment: environment.variables}, composeFiles, zh, client)
     if (!input) return null
     const {automation_enabled, ...settings} = input
     return api<ProjectCDConfiguration>(path, {method: 'PUT', body: JSON.stringify({...settings, ...(!configuration.enabled ? {automation_enabled} : {}), expected_revision: environment.dirty ? Math.min(expectedRevision, environment.expectedRevision) : expectedRevision, reviewed_environment: reviewed})})
@@ -90,7 +90,7 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
         <InlineHelp label={settingsTitle}>{zh ? '仅部署预构建镜像。首次发布和更改 Git 来源后的发布均需人工确认。' : 'Deploys prebuilt images only. The first release and releases after changing the Git source require confirmation.'}</InlineHelp>
       </header>
       <form
-        onSubmit={event => { event.preventDefault(); save.mutate() }}
+        onSubmit={event => { event.preventDefault(); if (!busy && !needsEnvironmentReview) save.mutate() }}
         className="flex min-w-0 flex-col gap-5"
         aria-label={zh ? '交付项目配置' : 'Delivery project configuration'}
       >

@@ -111,6 +111,7 @@ func TestGitDeliveryAPIsRequireAuthentication(t *testing.T) {
 		{http.MethodPost, "/api/v1/credentials/git"},
 		{http.MethodGet, "/api/v1/credentials/registries"},
 		{http.MethodPost, "/api/v1/credentials/registries"},
+		{http.MethodPost, "/api/v1/credentials/registries/node-grants"},
 		{http.MethodPost, "/api/v1/compose/batch"},
 		{http.MethodGet, "/api/v1/delivery-projects"},
 		{http.MethodPost, "/api/v1/delivery-projects"},
@@ -182,8 +183,21 @@ func TestAuthenticationCenterCredentialHTTP(t *testing.T) {
 	if registryCreated.Code != http.StatusCreated || strings.Contains(registryCreated.Body.String(), "registry-secret") {
 		t.Fatalf("registry credential response: %d %s", registryCreated.Code, registryCreated.Body.String())
 	}
+	var created struct {
+		Data database.RegistryCredential `json:"data"`
+	}
+	if err := json.Unmarshal(registryCreated.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&database.Node{ID: "edge", Name: "Edge", ConnectionType: "unix", Endpoint: "unix:///edge", Enabled: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	granted := request(http.MethodPost, "/api/v1/credentials/registries/node-grants", fmt.Sprintf(`{"grants":[{"credential_id":%d,"node_ids":["edge"]}]}`, created.Data.ID))
+	if granted.Code != http.StatusOK {
+		t.Fatalf("registry grant response: %d %s", granted.Code, granted.Body.String())
+	}
 	listed := request(http.MethodGet, "/api/v1/credentials/registries", "")
-	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), "registry.example.test:5000") || strings.Contains(listed.Body.String(), "registry-secret") {
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), "registry.example.test:5000") || !strings.Contains(listed.Body.String(), `"authorized_node_ids":["edge"]`) || strings.Contains(listed.Body.String(), "registry-secret") {
 		t.Fatalf("registry list response: %d %s", listed.Code, listed.Body.String())
 	}
 	duplicate := request(http.MethodPost, "/api/v1/credentials/git", `{"name":"deploy","auth_type":"http_token","secret":"another"}`)

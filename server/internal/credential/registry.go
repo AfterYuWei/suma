@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/secret"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type RegistryMaterial struct{ ServerAddress, AuthType, Username, Secret string }
@@ -26,6 +28,11 @@ type RegistryInput struct {
 	Username          string   `json:"username"`
 	Secret            string   `json:"secret"`
 	AuthorizedNodeIDs []string `json:"authorized_node_ids,omitempty"`
+}
+
+type RegistryNodeGrant struct {
+	CredentialID uint     `json:"credential_id"`
+	NodeIDs      []string `json:"node_ids"`
 }
 
 type RegistryService struct {
@@ -163,6 +170,30 @@ func (s *RegistryService) AuthorizedForNode(ctx context.Context, id uint, nodeID
 	return nil
 }
 
+func (s *RegistryService) GrantNodes(ctx context.Context, grants []RegistryNodeGrant) error {
+	if len(grants) == 0 {
+		return errors.New("registry node grants are required")
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, grant := range grants {
+			if grant.CredentialID == 0 || len(grant.NodeIDs) == 0 || slices.ContainsFunc(grant.NodeIDs, func(id string) bool { return strings.TrimSpace(id) == "" }) {
+				return errors.New("registry credential ID and target nodes are required")
+			}
+			var row database.RegistryCredential
+			if err := tx.Select("id").First(&row, grant.CredentialID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errors.New("registry credential not found")
+				}
+				return err
+			}
+			if err := addRegistryGrants(ctx, tx, grant.CredentialID, grant.NodeIDs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *RegistryService) Material(ctx context.Context, id uint) (RegistryMaterial, error) {
 	var row database.RegistryCredential
 	if err := s.db.WithContext(ctx).First(&row, id).Error; err != nil {
@@ -179,6 +210,10 @@ func replaceRegistryGrants(ctx context.Context, db *gorm.DB, id uint, nodeIDs []
 	if err := db.WithContext(ctx).Where("credential_id = ?", id).Delete(&database.RegistryCredentialNode{}).Error; err != nil {
 		return err
 	}
+	return addRegistryGrants(ctx, db, id, nodeIDs)
+}
+
+func addRegistryGrants(ctx context.Context, db *gorm.DB, id uint, nodeIDs []string) error {
 	seen := map[string]bool{}
 	for _, nodeID := range nodeIDs {
 		nodeID = strings.TrimSpace(nodeID)
@@ -192,7 +227,7 @@ func replaceRegistryGrants(ctx context.Context, db *gorm.DB, id uint, nodeIDs []
 		if count == 0 {
 			return errors.New("authorized Docker node not found")
 		}
-		if err := db.WithContext(ctx).Create(&database.RegistryCredentialNode{CredentialID: id, NodeID: nodeID}).Error; err != nil {
+		if err := db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&database.RegistryCredentialNode{CredentialID: id, NodeID: nodeID}).Error; err != nil {
 			return err
 		}
 		seen[nodeID] = true

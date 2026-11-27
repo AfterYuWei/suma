@@ -17,7 +17,7 @@ import { Textarea } from '../../components/ui/textarea'
 import { useListPagination } from '../../components/ui/use-list-pagination'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/utils'
-import {prepareCDSettingsInput} from './settings-input'
+import { prepareCDSettingsInput, registryCredentialsQuery } from './settings-input'
 import { nodesForFilteredSelection, type DockerNode } from '../../lib/nodes'
 import { useUIStore } from '../../stores/ui'
 import { GitConnectionTest } from './connection-test'
@@ -141,13 +141,16 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
   }
 
   const save = useMutation({
-    mutationFn: (input: CDConfigureInput) => {
+    mutationFn: async () => {
+      const input = await prepareCDSettingsInput(draft, composeFiles, zh, client, !!creation)
+      if (!input) return null
       if (creation) return creation.submit(input)
       const {automation_enabled, ...settings} = input
       return api<CDConfiguration>(`/delivery-projects/${encodeURIComponent(projectName)}/configuration`, { method: 'PUT', body: JSON.stringify(configuration.configured ? settings : {...settings, automation_enabled}) })
     },
     onMutate: () => setNotice(''),
     onSuccess: (value) => {
+      if (!value) return
       resetDraft(value)
       setRevealedWebhookSecret(value.webhook_secret || '')
       setNotice(creation ? (zh ? '交付项目已创建，配置已保存。' : 'Delivery project created and configured.') : (zh ? '持续交付配置已保存。' : 'Continuous delivery configuration saved.'))
@@ -175,7 +178,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
     onDirtyChange?.(!creation?.created && (!!creation?.name || draftSignature !== configurationSignature.current || filesSignature !== initialFiles.current))
   }, [creation?.name, creation?.created, draftSignature, filesSignature, onDirtyChange])
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (save.isPending || creation?.created) return
     if (creation && !/^[a-z0-9][a-z0-9_-]{0,127}$/.test(creation.name.trim())) {
@@ -186,12 +189,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
       setNotice(zh ? '请至少选择一个目标节点。' : 'Select at least one target node.')
       return
     }
-    try {
-      const input = await prepareCDSettingsInput(draft, composeFiles, zh, !!creation)
-      if (input) save.mutate(input)
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error))
-    }
+    save.mutate()
   }
 
   const webhookURL = configuration.webhook_id
@@ -278,7 +276,6 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
   const automationID = useId()
   const automationHelp = zh ? '关闭后暂停轮询和 Webhook。仍可手动同步、发布和回滚，进行中的任务会继续。' : 'Turning this off pauses polling and webhooks. Manual sync, deploy and rollback remain available, and running tasks continue.'
   const nodes = useQuery({queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), enabled: !fixedNodeID})
-  const registries = useQuery({queryKey: ['registry-credentials'], queryFn: () => api<{id: number; name: string; server_address: string; authorized_node_ids: string[]}[]>('/credentials/registries')})
   const updateRepository = <K extends keyof CDConfigureInput['repository']>(key: K, value: CDConfigureInput['repository'][K]) => {
     setDraft(current => ({...current, repository: {...current.repository, [key]: value}}))
   }
@@ -331,8 +328,8 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
       <TargetSelector nodes={nodes.data || []} value={draft.node_ids} zh={zh} onChange={(node_ids) => setDraft((current) => ({ ...current, node_ids }))} />
     </SettingsSection>}
 
-    <SettingsSection title={zh ? '镜像仓库凭据' : 'Registry credentials'} description={zh ? '为发布显式选择凭据；只显示已授权给全部目标节点的凭据。' : 'Explicitly select credentials for deployment. Only credentials granted to every target are available.'}>
-      <RegistryCredentialSelector rows={(registries.data || []).filter((row) => draft.node_ids.every((id) => row.authorized_node_ids.includes(id)))} value={draft.registry_credential_ids} zh={zh} onChange={(registry_credential_ids) => setDraft((current) => ({ ...current, registry_credential_ids }))} />
+    <SettingsSection title={zh ? '镜像仓库凭据' : 'Registry credentials'} description={zh ? '选择发布需要的凭据。目标节点缺少授权时，保存前会请你确认。' : 'Select credentials needed for publishing. You can confirm missing node grants before saving.'}>
+      <RegistryCredentialSelector nodeIDs={draft.node_ids} value={draft.registry_credential_ids} zh={zh} onChange={(registry_credential_ids) => setDraft((current) => ({ ...current, registry_credential_ids }))} />
     </SettingsSection>
 
     <SettingsSection title={zh ? '交付策略' : 'Delivery policy'}>
@@ -503,19 +500,30 @@ export function TargetSelector({ nodes, value, zh, onChange }: { nodes: DockerNo
   </div>{pagination.total > pagination.pageSize && <ListPagination {...pagination} zh={zh} />}</>
 }
 
-function RegistryCredentialSelector({ rows, value, zh, onChange }: { rows: { id: number; name: string; server_address: string }[]; value: number[]; zh: boolean; onChange: (value: number[]) => void }) {
+function RegistryCredentialSelector({ nodeIDs, value, zh, onChange }: { nodeIDs: string[]; value: number[]; zh: boolean; onChange: (value: number[]) => void }) {
+  const registries = useQuery(registryCredentialsQuery)
+  const rows = registries.data || []
   const pagination = useListPagination(rows)
+  if (registries.isPending) return <p role="status" className="text-sm text-muted-foreground">{zh ? '正在加载凭据…' : 'Loading credentials…'}</p>
+  if (registries.isError && !registries.data) return <p role="alert" className="text-sm text-destructive">{registries.error.message}</p>
+  const unavailable = value.filter(id => !rows.some(row => row.id === id))
   return <div className="flex flex-col gap-2">
     {pagination.items.map((row) => (
       <label key={row.id} className="flex cursor-pointer items-start gap-2">
         <Checkbox checked={value.includes(row.id)} onCheckedChange={() => onChange(value.includes(row.id) ? value.filter((id) => id !== row.id) : [...value, row.id])} className="mt-0.5" />
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
           <span className="text-sm">{row.name}</span>
           <span className="text-xs text-muted-foreground">{row.server_address}</span>
+          {nodeIDs.some(id => !row.authorized_node_ids?.includes(id)) && <span className="text-xs text-muted-foreground">{zh ? '目标节点待授权' : 'Target node access needed'}</span>}
         </span>
       </label>
     ))}
-    {rows.length === 0 ? <p className="text-sm text-muted-foreground">{zh ? '没有可用于全部目标节点的镜像仓库凭据' : 'No registry credentials are available to every target node'}</p> : pagination.total > pagination.pageSize && <ListPagination {...pagination} zh={zh} />}
+    {unavailable.map(id => <label key={id} className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+      <Checkbox checked onCheckedChange={() => onChange(value.filter(selected => selected !== id))} />
+      <span>{zh ? `凭据 #${id} 不可用` : `Credential #${id} unavailable`}</span>
+    </label>)}
+    {rows.length === 0 && unavailable.length === 0 && <p className="text-sm text-muted-foreground">{zh ? '没有镜像仓库凭据' : 'No registry credentials'}</p>}
+    {pagination.total > pagination.pageSize && <ListPagination {...pagination} zh={zh} />}
   </div>
 }
 

@@ -539,6 +539,14 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (pathname === '/credentials/git' && method === 'GET') return clone(gitCredentials) as T
   if (pathname === '/credentials/registries' && method === 'GET') return clone(registryCredentials) as T
+  if (pathname === '/credentials/registries/node-grants' && method === 'POST') {
+    const grants = body.grants as {credential_id: number; node_ids: string[]}[]
+    for (const {credential_id, node_ids} of grants) {
+      const credential = registryCredentials.find(row => row.id === credential_id)
+      if (credential) credential.authorized_node_ids = [...new Set([...credential.authorized_node_ids, ...node_ids])]
+    }
+    return {} as T
+  }
   if (pathname === '/credentials/docker-tls' && method === 'GET') return clone(tlsCredentials) as T
   if (pathname.startsWith('/credentials/git')) return clone(gitCredentials[0]) as T
   if (pathname.startsWith('/credentials/registries')) return clone(registryCredentials[0]) as T

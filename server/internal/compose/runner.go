@@ -149,9 +149,20 @@ func (r *CLIRunner) runSpec(ctx context.Context, spec ExecutionSpec, output io.W
 	}
 	defer cleanup()
 	command.Env = interpolationProcessEnvironment(environment, spec.Environment)
+	var diagnostic releaseDiagnostic
+	captureDiagnostic := len(args) > 0 && (args[0] == "up" || args[0] == "pull")
+	if captureDiagnostic {
+		if output == nil {
+			output = io.Discard
+		}
+		output = io.MultiWriter(output, &diagnostic)
+	}
 	command.Stdout = output
 	command.Stderr = output
 	if err := command.Run(); err != nil {
+		if captureDiagnostic && ctx.Err() == nil {
+			return &ReleaseCommandError{command: strings.Join(args, " "), cause: err, Reason: diagnostic.reason()}
+		}
 		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
 	}
 	return nil

@@ -1,7 +1,22 @@
-import {choiceDialog} from '../../stores/dialog'
+import {queryOptions, type QueryClient} from '@tanstack/react-query'
+import {api} from '../../lib/api'
+import type {DockerNode} from '../../lib/nodes'
+import {choiceDialog, confirmDialog} from '../../stores/dialog'
 import type {CDConfigureInput} from './types'
 
-export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFiles: string[], zh: boolean, creating = false): Promise<CDConfigureInput | null> {
+interface RegistryCredential {
+  id: number
+  name: string
+  server_address: string
+  authorized_node_ids?: string[] | null
+}
+
+export const registryCredentialsQuery = queryOptions({
+  queryKey: ['registry-credentials'],
+  queryFn: ({signal}) => api<RegistryCredential[]>('/credentials/registries', {signal}),
+})
+
+export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFiles: string[], zh: boolean, client: QueryClient, creating = false): Promise<CDConfigureInput | null> {
   const files = composeFiles.map((file) => file.trim())
   if (!files.length || files.some((file) => !file)) {
     throw new Error(zh ? '请填写所有 Compose 文件路径。' : 'Complete every Compose file path.')
@@ -24,6 +39,32 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
     }
   } else if (authentication.source === 'project') {
     authentication = { source: 'project' }
+  }
+  if (draft.registry_credential_ids.length) {
+    const credentials = await client.fetchQuery({...registryCredentialsQuery, staleTime: 0})
+    const nodes = client.getQueryData<DockerNode[]>(['nodes'])
+    const grants = []
+    const details = []
+    for (const id of draft.registry_credential_ids) {
+      const credential = credentials.find(row => row.id === id)
+      if (!credential) throw new Error(zh ? `镜像仓库凭据 #${id} 不可用，请取消选择后重试。` : `Registry credential #${id} is unavailable. Deselect it and try again.`)
+      const nodeIDs = draft.node_ids.filter(nodeID => !credential.authorized_node_ids?.includes(nodeID))
+      if (nodeIDs.length) {
+        grants.push({credential_id: id, node_ids: nodeIDs})
+        details.push(`${credential.name} (${credential.server_address}) → ${nodeIDs.map(nodeID => nodes?.find(node => node.id === nodeID)?.name || nodeID).join(zh ? '、' : ', ')}`)
+      }
+    }
+    if (grants.length) {
+      const confirmed = await confirmDialog({
+        title: zh ? '为目标节点补充授权？' : 'Grant access to target nodes?',
+        description: zh ? '以下凭据缺少目标节点授权。确认后授权立即生效，这些节点上的其他项目也可使用凭据。' : 'The listed nodes need access to these credentials. Grants take effect immediately and also make the credentials available to other projects on those nodes.',
+        confirmLabel: zh ? '授权并保存' : 'Grant and save',
+        details,
+      })
+      if (!confirmed) return null
+      await api('/credentials/registries/node-grants', {method: 'POST', body: JSON.stringify({grants})})
+      void client.invalidateQueries({queryKey: registryCredentialsQuery.queryKey})
+    }
   }
   return { ...draft, environment: variables.map(variable => variable.has_value || variable.value !== undefined ? variable : { ...variable, value: '' }), repository: { ...draft.repository, authentication, compose_files: files } }
 }

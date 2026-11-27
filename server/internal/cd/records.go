@@ -789,6 +789,9 @@ func (s *Service) executeRecordNode(ctx context.Context, p database.DeliveryProj
 	if deployment.ConfigurationHash(rendered, spec.Environment) != input.ConfigHash {
 		return "", errors.New("snapshot content changed; prepare a new release")
 	}
+	if err := deployment.ValidateExternalNetworks(ctx, target, rendered, spec.Environment, s.targets.ListComposeNetworks); err != nil {
+		return "", err
+	}
 	baseSpec := spec
 	spec = input.Apply(spec)
 	spec.ForceRecreate = frozen.ForceRecreate || r.Operation != AttemptDeploy || (previous.ActiveReleaseID != nil && *previous.ActiveReleaseID == release.ID)
