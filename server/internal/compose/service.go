@@ -491,7 +491,6 @@ func (s *Service) action(ctx context.Context, name, action, expected string, sel
 		return database.Task{}, err
 	}
 	revision := configurationRevision(snapshot[0], snapshot[1])
-	redact := configurationRedactor(snapshot[0], snapshot[1])
 	confirmedSocket := len(allowDockerSocket) > 0 && allowDockerSocket[0]
 	if expected != "" && (action == "up" || action == "update") {
 		if err := ValidateComposeBindMounts(snapshot[0], !s.localSources, confirmedSocket); err != nil {
@@ -553,6 +552,14 @@ func (s *Service) action(ctx context.Context, name, action, expected string, sel
 				return nil, selectedErr
 			}
 		}
+		report(1, "Starting docker compose "+action)
+		redact, restricted := configurationRedactor(snapshot[0], snapshot[1], func() (string, error) {
+			renderSpec := spec
+			if selected == nil {
+				renderSpec = ExecutionSpec{ProjectName: project.Name, ProjectDir: project.Path}
+			}
+			return s.runner.Render(ctx, renderSpec, io.Discard)
+		})
 		var err error
 		runner := s.runner
 		if action == "pull" || action == "update" || action == "up" {
@@ -566,16 +573,14 @@ func (s *Service) action(ctx context.Context, name, action, expected string, sel
 				report(1, "Registry authentication loaded from node grants")
 			}
 		}
-		report(1, "Starting docker compose "+action)
 		run := func(start, end int, operation func(io.Writer) error) error {
 			if err := s.checkRevision(project.Path, revision); err != nil {
 				return err
 			}
-			writer := newReportWriter(func(progress int, message string) {
-				report(progress, redact(message))
-			}, func(progress int, message string) {
-				_ = s.tasks.UpdateProgress(ctx, taskID, progress, redact(message))
+			writer := newReportWriter(report, func(progress int, message string) {
+				_ = s.tasks.UpdateProgress(ctx, taskID, progress, message)
 			}, start, end)
+			writer.filter = redact
 			err := operation(writer)
 			writer.Flush()
 			return err
@@ -618,8 +623,20 @@ func (s *Service) action(ctx context.Context, name, action, expected string, sel
 		if err == nil && (action == "up" || action == "update") {
 			_ = s.markDeployed(project)
 		}
-		if err != nil && redact(err.Error()) != err.Error() {
-			return nil, errors.New(redact(err.Error()))
+		if err != nil {
+			if restricted {
+				if errors.Is(err, ErrRevisionConflict) {
+					return nil, err
+				}
+				var commandError *ReleaseCommandError
+				if errors.As(err, &commandError) {
+					return nil, errors.New(commandError.Reason)
+				}
+				return nil, errors.New("Compose action failed; detailed diagnostic omitted")
+			}
+			if message := redact(err.Error()); message != err.Error() {
+				return nil, errors.New(message)
+			}
 		}
 		return nil, err
 	})
@@ -842,6 +859,7 @@ func writeAtomic(path, content string) error {
 type reportWriter struct {
 	report      task.Reporter
 	update      task.Reporter
+	filter      func(string) string
 	buffer      strings.Builder
 	start       int
 	progress    int
@@ -912,6 +930,9 @@ func (w *reportWriter) liveLayerSnapshot() string {
 }
 
 func (w *reportWriter) reportLine(line string) {
+	if w.filter != nil && line != "" {
+		line = w.filter(line)
+	}
 	if line == "" {
 		return
 	}

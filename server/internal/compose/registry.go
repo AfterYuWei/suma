@@ -84,9 +84,6 @@ func registryRedactor(config string, previous func(string) string) func(string) 
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
 	return func(message string) string {
 		for _, value := range values {
-			if len(value) < 4 && strings.Contains(message, value) {
-				return "Compose diagnostic hidden because it contains a short registry secret"
-			}
 			message = strings.ReplaceAll(message, value, "[REDACTED]")
 		}
 		return previous(message)

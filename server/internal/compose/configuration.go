@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -183,34 +185,80 @@ func hasSensitiveEnvironment(environment string) bool {
 	return false
 }
 
-// CLI output is streamed into persistent Tasks. Redact candidate credentials
-// before either live progress or historical logs receive a line.
-func configurationRedactor(content, environment string) func(string) string {
+var directEnvironmentReference = regexp.MustCompile(`^\$(?:\{[A-Za-z_][A-Za-z0-9_]*(?:(:?[-?])([^${}\r\n]*))?\}|[A-Za-z_][A-Za-z0-9_]*)$`)
+
+// Resolve service environment references with the same Compose CLI as the action.
+// When some values are unknown, only show recognized Compose progress.
+func configurationRedactor(content, environment string, render func() (string, error)) (filter func(string) string, restricted bool) {
 	var document any
 	if yaml.Unmarshal([]byte(content), &document) != nil {
-		return func(string) string { return "Compose diagnostic hidden; check configuration syntax" }
+		return safeComposeProgress(nil), true
 	}
 	values := map[string]bool{}
-	complexInline := false
+	resolvedVariables := map[string]bool{}
+	unresolved := false
 	add := func(value string) {
-		for _, part := range strings.Split(value, "\n") {
+		for _, part := range strings.FieldsFunc(value, func(char rune) bool { return char == '\r' || char == '\n' }) {
 			part = strings.TrimSpace(part)
 			if part != "" {
 				values[part] = true
 			}
 		}
 	}
-	var visit func(any, bool)
-	visit = func(value any, sensitive bool) {
+	var resolved struct {
+		Services map[string]struct {
+			Environment map[string]*string `json:"environment"`
+		} `json:"services"`
+	}
+	rendered := false
+	addValue := func(value string, path []string) {
+		if !strings.Contains(value, "$") {
+			add(value)
+			return
+		}
+		if len(path) != 4 || path[0] != "services" || path[2] != "environment" {
+			unresolved = true
+			return
+		}
+		match := directEnvironmentReference.FindStringSubmatch(value)
+		if match == nil {
+			unresolved = true
+			return
+		}
+		if !rendered {
+			rendered = true
+			output, err := render()
+			if err != nil || json.Unmarshal([]byte(output), &resolved) != nil {
+				unresolved = true
+				return
+			}
+		}
+		actual := resolved.Services[path[1]].Environment[path[3]]
+		if actual == nil {
+			unresolved = true
+			return
+		}
+		add(*actual)
+		if match[1] == "-" || match[1] == ":-" {
+			add(match[2])
+		}
+		escaped, _ := json.Marshal(*actual)
+		add(string(escaped[1 : len(escaped)-1]))
+		// Only this same-name pass-through confirms the effective .env value.
+		key := path[3]
+		if value == "$"+key || value == "${"+key+"}" {
+			resolvedVariables[key] = true
+		}
+	}
+	var visit func(any, bool, []string)
+	visit = func(value any, sensitive bool, path []string) {
 		switch v := value.(type) {
 		case string:
 			if sensitive {
-				complexInline = complexInline || strings.Contains(v, "$")
-				add(v)
+				addValue(v, path)
 			}
 			if key, text, ok := strings.Cut(v, "="); ok && IsSensitiveEnvironmentKey(key) {
-				complexInline = complexInline || strings.Contains(text, "$")
-				add(text)
+				addValue(text, append(path, key))
 			}
 		case int, int64, uint64, float64, bool:
 			if sensitive {
@@ -218,29 +266,31 @@ func configurationRedactor(content, environment string) func(string) string {
 			}
 		case map[string]any:
 			for key, child := range v {
-				visit(child, sensitive || IsSensitiveEnvironmentKey(key))
+				visit(child, sensitive || IsSensitiveEnvironmentKey(key), append(path, key))
 			}
 		case []any:
 			for _, child := range v {
-				visit(child, sensitive)
+				visit(child, sensitive, path)
 			}
 		}
 	}
-	visit(document, false)
-	if complexInline {
-		return func(string) string {
-			return "Compose output hidden because complex sensitive environment configuration is present"
-		}
-	}
+	visit(document, false, nil)
 	for _, line := range strings.Split(environment, "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if !ok || !IsSensitiveEnvironmentKey(strings.TrimSpace(strings.TrimPrefix(key, "export "))) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		key = strings.TrimSpace(strings.TrimPrefix(key, "export "))
+		if !ok || !IsSensitiveEnvironmentKey(key) {
 			continue
 		}
 		value = strings.TrimSpace(value)
-		complex := strings.ContainsAny(value, "$\\")
+		var quote byte
+		complex := false
 		if len(value) > 0 && (value[0] == '\'' || value[0] == '"') {
-			end := strings.IndexByte(value[1:], value[0])
+			quote = value[0]
+			end := strings.IndexByte(value[1:], quote)
 			if end < 0 {
 				complex = true
 			} else {
@@ -249,10 +299,9 @@ func configurationRedactor(content, environment string) func(string) string {
 		} else if i := strings.Index(value, " #"); i >= 0 {
 			value = strings.TrimSpace(value[:i])
 		}
-		if complex {
-			return func(string) string {
-				return "Compose output hidden because complex sensitive environment configuration is present"
-			}
+		complex = complex || strings.Contains(value, "\\") || quote != '\'' && strings.Contains(value, "$")
+		if complex && !resolvedVariables[key] {
+			unresolved = true
 		}
 		add(value)
 	}
@@ -261,15 +310,19 @@ func configurationRedactor(content, environment string) func(string) string {
 		secrets = append(secrets, value)
 	}
 	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
+	var safeProgress func(string) string
+	if unresolved {
+		safeProgress = safeComposeProgress(document)
+	}
 	return func(message string) string {
+		if safeProgress != nil {
+			message = safeProgress(message)
+		}
 		for _, secret := range secrets {
-			if len([]rune(secret)) < 4 && strings.Contains(message, secret) {
-				return "Compose diagnostic hidden because it contains a short sensitive value"
-			}
 			message = strings.ReplaceAll(message, secret, "***")
 		}
 		return message
-	}
+	}, unresolved
 }
 
 type diagnosticWriter struct{ value string }

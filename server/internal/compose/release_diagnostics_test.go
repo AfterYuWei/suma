@@ -14,6 +14,10 @@ func TestReleaseFailureReportsSafeDiagnosticWithPrivateEnvironment(t *testing.T)
 	}{
 		{"registry", "Error response from daemon: pull access denied for private-registry", "registry rejected the image pull"},
 		{"missing-image", "Error response from daemon: No such image: private-registry/app", "Docker could not find the requested image"},
+		{"missing-manifest", "failed to resolve reference: manifest unknown", "Docker could not find the requested image"},
+		{"registry-dns", "dial tcp: lookup private-registry: no such host", "Docker could not resolve the registry hostname"},
+		{"registry-tls", "tls: failed to verify certificate: x509: certificate signed by unknown authority", "Docker could not verify the registry TLS certificate"},
+		{"registry-timeout", `Head "https://private-registry/v2/": context deadline exceeded`, "Docker timed out contacting the registry"},
 		{"network", "Error response from daemon: all predefined address pools have been fully subnetted", "Docker could not allocate a subnet for the project network"},
 		{"external-network", "network traefik declared as external, but could not be found", "an external Compose network is missing on the target node"},
 		{"port", "Error response from daemon: failed to bind host port: address already in use", "a host port is already in use"},

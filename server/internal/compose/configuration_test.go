@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -399,12 +400,146 @@ func TestConfigurationTaskOutputAndErrorsRedactCandidateSecrets(t *testing.T) {
 }
 
 func TestConfigurationRedactorHandlesNumericValuesAndInterpolatedCredentials(t *testing.T) {
-	redact := configurationRedactor("services: {app: {environment: {PASSWORD: 12345}}}\n", "")
+	unexpectedRender := func() (string, error) {
+		t.Fatal("only direct service environment references should be resolved")
+		return "", nil
+	}
+	redact, _ := configurationRedactor("services: {app: {environment: {PASSWORD: 12345}}}\n", "", unexpectedRender)
 	if containsSecret(redact("failed with 12345"), "12345") {
 		t.Fatal("numeric secret exposed")
 	}
-	redact = configurationRedactor("services: {app: {environment: {CREDENTIAL: '${BASE:-fallback-secret}'}}}\n", "BASE=indirect-secret\n")
-	if containsSecret(redact("failed with indirect-secret"), "indirect-secret") {
-		t.Fatal("interpolated credential exposed")
+	redact, restricted := configurationRedactor("services: {app: {environment: {CREDENTIAL: '${BASE:-fallback-secret}'}}}\n", "BASE=indirect-secret\n", func() (string, error) {
+		return `{"services":{"app":{"environment":{"CREDENTIAL":"indirect-secret"}}}}`, nil
+	})
+	if got := redact("failed with indirect-secret or fallback-secret"); restricted || got != "failed with *** or ***" {
+		t.Fatal("simple defaults should mask both possible values in place")
+	}
+}
+
+func TestConfigurationRedactorMasksResolvedEnvironmentReferences(t *testing.T) {
+	const content = `services:
+  zerobyte:
+    environment:
+      APP_SECRET: ${APP_SECRET}
+  worker:
+    environment:
+      - API_TOKEN=$CUSTOM_VALUE
+`
+	calls := 0
+	redact, restricted := configurationRedactor(content, "APP_SECRET='secret-$literal'\nCUSTOM_VALUE=alias-value\n", func() (string, error) {
+		calls++
+		return `{"services":{"zerobyte":{"environment":{"APP_SECRET":"secret-$literal"}},"worker":{"environment":{"API_TOKEN":"alias-value"}}}}`, nil
+	})
+	if calls != 1 || restricted {
+		t.Fatalf("expected a single Compose render, got %d", calls)
+	}
+	if got := redact("zerobyte Pulling"); got != "zerobyte Pulling" {
+		t.Fatalf("pull progress changed: %q", got)
+	}
+	if got := redact("registry error: secret-$literal and alias-value"); got != "registry error: *** and ***" {
+		t.Fatal("resolved credentials were not masked in place")
+	}
+	redact, restricted = configurationRedactor(content, "", func() (string, error) {
+		return `{"services":{"zerobyte":{"environment":{"APP_SECRET":"secret-$literal"}}}}`, nil
+	})
+	if got := redact("registry error: alias-value"); !restricted || got != "" {
+		t.Fatal("diagnostic for an unresolved reference exposed a credential")
+	}
+}
+
+func TestConfigurationRedactorKeepsSafeProgressWithUnresolvedValues(t *testing.T) {
+	const content = `services:
+  zerobyte:
+    image: ghcr.example/zerobyte:v0.46
+    container_name: zerobyte
+    environment:
+      APP_SECRET: ${PRIMARY:-${SECONDARY}}
+`
+	redact, restricted := configurationRedactor(content, "", func() (string, error) {
+		t.Fatal("nested expression should use restricted progress")
+		return "", nil
+	})
+	if !restricted {
+		t.Fatal("unknown credential should restrict unstructured output")
+	}
+	for _, entry := range []struct{ line, want string }{
+		{"Image ghcr.example/zerobyte:v0.46 Pulling", "Image ghcr.example/zerobyte:v0.46 Pulling"},
+		{"zerobyte Pulled", "zerobyte Pulled"},
+		{"Image unknown-secret Error access denied (another-secret)", "Image [redacted] Error"},
+		{"abcdef123456 Downloading 1MB/10MB", "Image layer status: Downloading"},
+		{"abcdef123456 Downloading 2MB/10MB", ""},
+		{"Container zerobyte Started", "Container zerobyte Started"},
+		{"Network unknown-secret Creating", "Network [redacted] Creating"},
+		{"arbitrary error output containing a secret", ""},
+	} {
+		if got := redact(entry.line); got != entry.want {
+			t.Errorf("progress filter got %q, want %q", got, entry.want)
+		}
+	}
+	redact, _ = configurationRedactor("services: {app: {environment: {PASSWORD: ab}}}\n", "", nil)
+	if got := redact("registry returned ab"); got != "registry returned ***" {
+		t.Fatal("a short credential should be masked in place")
+	}
+	redact, restricted = configurationRedactor("services: {app: {image: nginx}}\n", "APP_SECRET='secret-$literal' # ${COMMENT}\n", nil)
+	if got := redact("registry returned secret-$literal"); restricted || got != "registry returned ***" {
+		t.Fatal("quoted literal and comment should not restrict otherwise safe diagnostics")
+	}
+}
+
+func TestConfigurationUpdateShowsPullFailureWithEnvironmentReference(t *testing.T) {
+	const script = `#!/bin/sh
+case "$*" in
+  *'config --quiet') exit 0 ;;
+  *'config --format json')
+    printf '%s\n' '{"services":{"zerobyte":{"environment":{"APP_SECRET":"fixture-secret"}}}}' ;;
+  *'pull')
+    printf '%s\n' 'Image ghcr.example/zerobyte:v0.46 Pulling' 'Error response from daemon: pull access denied for ghcr.example/zerobyte:v0.46 (fixture-secret)' >&2
+    exit 1 ;;
+  *) exit 2 ;;
+esac
+`
+	command := filepath.Join(t.TempDir(), "compose-fixture")
+	if err := os.WriteFile(command, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	runner, err := NewRunner(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := configurationService(t, runner)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	p, err := s.Create(ctx, "zerobyte", "services:\n  zerobyte:\n    image: ghcr.example/zerobyte:v0.46\n    environment:\n      APP_SECRET: ${APP_SECRET}\n", "APP_SECRET=fixture-secret\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation, err := s.ActionWithRevision(ctx, p.Name, "update", p.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.tasks.Wait(ctx, operation.ID); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.tasks.Get(ctx, operation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != task.StatusFailed || !strings.Contains(result.Message, "registry rejected the image pull") {
+		t.Fatalf("unexpected final task status or failure reason: %s", result.Status)
+	}
+	logs, err := s.tasks.Logs(ctx, operation.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var progress, diagnostic bool
+	for _, log := range logs {
+		if strings.Contains(log.Message, "fixture-secret") {
+			t.Fatal("credential persisted in task logs")
+		}
+		progress = progress || log.Message == "Image ghcr.example/zerobyte:v0.46 Pulling"
+		diagnostic = diagnostic || strings.Contains(log.Message, "pull access denied for ghcr.example/zerobyte:v0.46 (***)")
+	}
+	if !progress || !diagnostic {
+		t.Fatal("expected image progress and a masked diagnostic in task logs")
 	}
 }

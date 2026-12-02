@@ -104,12 +104,7 @@ func (r *CLIRunner) run(ctx context.Context, project string, output io.Writer, a
 	}
 	defer cleanup()
 	command.Env = environment
-	command.Stdout = output
-	command.Stderr = output
-	if err := command.Run(); err != nil {
-		return fmt.Errorf("docker compose %s: %w", strings.Join(args, " "), err)
-	}
-	return nil
+	return runComposeCommand(ctx, command, output, args)
 }
 
 func (r *CLIRunner) managedArguments(project string) ([]string, error) {
@@ -149,6 +144,10 @@ func (r *CLIRunner) runSpec(ctx context.Context, spec ExecutionSpec, output io.W
 	}
 	defer cleanup()
 	command.Env = interpolationProcessEnvironment(environment, spec.Environment)
+	return runComposeCommand(ctx, command, output, args)
+}
+
+func runComposeCommand(ctx context.Context, command *exec.Cmd, output io.Writer, args []string) error {
 	var diagnostic releaseDiagnostic
 	captureDiagnostic := len(args) > 0 && (args[0] == "up" || args[0] == "pull")
 	if captureDiagnostic {

@@ -40,10 +40,18 @@ func (d releaseDiagnostic) reason() string {
 	switch {
 	case strings.Contains(line, "unknown flag: --wait"):
 		return "the configured Compose CLI does not support the deployment wait options"
-	case strings.Contains(line, "pull access denied"), strings.Contains(line, "unauthorized:"), strings.Contains(line, "no basic auth credentials"):
+	case strings.Contains(line, "pull access denied"), strings.Contains(line, "unauthorized:"), strings.Contains(line, "401 unauthorized"), strings.Contains(line, "403 forbidden"), strings.Contains(line, "no basic auth credentials"):
 		return "registry rejected the image pull"
-	case strings.Contains(line, "no such image"):
+	case strings.Contains(line, "no such image"), strings.Contains(line, "manifest unknown"), strings.Contains(line, "manifest for ") && strings.Contains(line, " not found"):
 		return "Docker could not find the requested image"
+	case strings.Contains(line, "cannot connect to the docker daemon"), strings.Contains(line, "error during connect"):
+		return "Compose could not connect to the target Docker Engine"
+	case strings.Contains(line, "dial tcp") && strings.Contains(line, "no such host"):
+		return "Docker could not resolve the registry hostname"
+	case strings.Contains(line, "x509:"):
+		return "Docker could not verify the registry TLS certificate"
+	case strings.Contains(line, "i/o timeout"), strings.Contains(line, "tls handshake timeout"), strings.Contains(line, "client.timeout exceeded"), strings.Contains(line, "context deadline exceeded") && strings.Contains(line, "://"):
+		return "Docker timed out contacting the registry"
 	case strings.Contains(line, "port is already allocated"), strings.Contains(line, "port") && strings.Contains(line, "address already in use"):
 		return "a host port is already in use"
 	case strings.Contains(line, "failed to bind host port"):
@@ -66,8 +74,6 @@ func (d releaseDiagnostic) reason() string {
 		return "a container exited before the release was ready"
 	case strings.Contains(line, "failed to create task for container"), strings.Contains(line, "failed to start container"):
 		return "Docker could not start a container on the target node"
-	case strings.Contains(line, "cannot connect to the docker daemon"), strings.Contains(line, "error during connect"):
-		return "Compose could not connect to the target Docker Engine"
 	case strings.Contains(line, "error response from daemon"):
 		return "the target Docker Engine rejected the request"
 	default:
