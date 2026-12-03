@@ -12,7 +12,7 @@ import {
 export type ConfigPath = (string | number)[]
 export const REMOVE = Symbol('remove')
 export const sensitiveKey = (key: string) =>
-  /password|passwd|secret|token|credential|private.?key|api.?key|access.?key|auth/i.test(
+  /password|passwd|secret|token|credential|private.?key|api.?key|access.?key|(?:settings|encryption)[_.-]?key|auth/i.test(
     key
   )
 

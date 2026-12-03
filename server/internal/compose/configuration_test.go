@@ -416,6 +416,15 @@ func TestConfigurationRedactorHandlesNumericValuesAndInterpolatedCredentials(t *
 	}
 }
 
+func TestConfigurationRedactorMasksSettingsAndEncryptionKeys(t *testing.T) {
+	content := "services: {duplicati: {environment: {SETTINGS_ENCRYPTION_KEY: compose-value}}}\n"
+	environment := "DUPLICATI_SETTINGS_KEY = \"dotenv-value\"\nTZ=Asia/Shanghai\n"
+	redact, restricted := configurationRedactor(content, environment, nil)
+	if got := redact("invalid compose-value or dotenv-value in Asia/Shanghai"); restricted || got != "invalid *** or *** in Asia/Shanghai" {
+		t.Fatal("diagnostic did not mask settings and encryption keys in place")
+	}
+}
+
 func TestConfigurationRedactorMasksResolvedEnvironmentReferences(t *testing.T) {
 	const content = `services:
   zerobyte:

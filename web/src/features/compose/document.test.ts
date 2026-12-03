@@ -422,6 +422,25 @@ describe('Compose source editing', () => {
     expect(maskCompose(input)).not.toContain('line-one')
     expect(maskCompose(input)).toContain('visible')
   })
+  it('masks settings and encryption keys in Compose and .env', () => {
+    const compose = [
+      'services:',
+      '  duplicati:',
+      '    environment:',
+      '      SETTINGS_ENCRYPTION_KEY: ${DUPLICATI_SETTINGS_KEY:-fallback-value}',
+      '      DUPLICATI__DISABLE_DB_ENCRYPTION: "false"',
+      '  backup:',
+      '    environment:',
+      '      - BACKUP_ENCRYPTION_KEY=inline-value',
+    ].join('\n')
+    const environment = 'DUPLICATI_SETTINGS_KEY = "dotenv-value"\nTZ=Asia/Shanghai\n'
+
+    const maskedCompose = maskCompose(compose)
+    expect(maskedCompose).not.toContain('fallback-value')
+    expect(maskedCompose).not.toContain('inline-value')
+    expect(maskedCompose).toContain('DUPLICATI__DISABLE_DB_ENCRYPTION: "false"')
+    expect(maskEnvironment(environment)).toBe('DUPLICATI_SETTINGS_KEY=••••••••\nTZ=Asia/Shanghai\n')
+  })
 })
 
 describe('Project .env editing', () => {

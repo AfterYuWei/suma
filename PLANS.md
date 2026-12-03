@@ -4,6 +4,8 @@ This file records the completed MVP implementation. Every checked phase was veri
 
 ## Current work
 
+- [x] 部署确认页补齐密钥遮挡（2026-12-03）。Compose 与 `.env` 的默认脱敏覆盖 `SETTINGS_KEY` 和 `ENCRYPTION_KEY` 类变量，Compose 诊断同步遮挡。37 项配置单测、4 项 Go 脱敏单测、定向 lint 和 Web 类型检查通过。本机 Edge Demo 用合成数据验证两页签默认遮挡、手动显示、再次隐藏和重开重置。
+
 - [ ] 发布外部网络校验与失败诊断（2026-11-27）。HuaWeiCloud 的 Docker Engine 日志证实 `euzhu_admin` 固定镜像已拉取成功，用实际发布快照模拟执行复现缺少外部网络 `traefik`。全局和节点项目 CD 在准备方案时检查目标节点的外部网络，执行前复查。发布结果显示节点与缺失网络，并在任务结束后刷新节点结果和日志。拉取和启动失败按已识别的 Compose 原因提供安全摘要。Go 专项 race、vet、Linux amd64 构建与真实 Docker 冒烟用例编译通过。Web lint、类型检查、生产构建及 37 项 Edge 定向回归通过。测试 PostgreSQL 无法创建隔离 schema，服务集成和改动后的真实运行验收待补。
 
 - [x] 任务详情改用居中弹窗（2026-11-27）。子任务、入参、结果、步骤和日志平铺展示，正文滚动时保留顶部标题和关闭按钮。修改文件 lint、Web 类型检查、23 项任务中心 Edge 回归通过，最终版在 390／768／1440px 复验居中、滚动、关闭和直达链接。

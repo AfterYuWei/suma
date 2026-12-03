@@ -1148,7 +1148,11 @@ func environmentValue(value any) string {
 
 func IsSensitiveEnvironmentKey(key string) bool {
 	upper := strings.ToUpper(strings.ReplaceAll(strings.ReplaceAll(key, "-", "_"), ".", "_"))
-	for _, marker := range []string{"PASSWORD", "PASSWD", "TOKEN", "SECRET", "CREDENTIAL", "API_KEY", "APIKEY", "PRIVATE_KEY", "PRIVATEKEY", "ACCESS_KEY", "ACCESSKEY", "AUTH"} {
+	for _, marker := range []string{
+		"PASSWORD", "PASSWD", "TOKEN", "SECRET", "CREDENTIAL", "AUTH",
+		"API_KEY", "APIKEY", "PRIVATE_KEY", "PRIVATEKEY", "ACCESS_KEY", "ACCESSKEY",
+		"SETTINGS_KEY", "SETTINGSKEY", "ENCRYPTION_KEY", "ENCRYPTIONKEY",
+	} {
 		if strings.Contains(upper, marker) {
 			return true
 		}
