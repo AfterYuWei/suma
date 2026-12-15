@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { Button } from '../../components/ui/button'
+import { FactGrid, FactNotice } from '../../components/ui/detail-facts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { LoadingState } from '../../components/ui/loading-state'
 import { ErrorState } from '../../components/ui/error-state'
@@ -66,18 +67,19 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
         </DialogHeader>
         <div key={id} className="min-h-0 min-w-0 space-y-5 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
           {query.isError ? <ErrorState title={zh ? '无法加载任务记录' : 'Unable to load task record'} description={query.error.message} /> : query.isPending || !task ? <LoadingState embedded label={zh ? '正在加载任务记录' : 'Loading task record'} /> : <>
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {task.scope === 'node' ? `${zh ? '节点' : 'Node'} · ${task.node_name || task.node_id}` : zh ? '控制平面' : 'Control plane'}
-                {' · '}{kind ? kind.label(zh) : task.type}{zh ? ' · 类型 ' : ' · type '}{task.type}
-                {' · '}{formatDateTime(task.created_at)}
-                {task.finished_at ? ` · ${zh ? '完成于' : 'finished'} ${formatDateTime(task.finished_at)}` : ''}
-              </p>
-              <Progress value={Number(task.progress)} />
-              <p className="break-words text-xs text-muted-foreground">{zh ? '触发来源' : 'Trigger source'} · {triggerSourceLabel(task.triggered_by, zh)}{task.run_id ? ` · #${task.run_id}` : ''}{task.schedule_id ? ` · ${zh ? '规则' : 'Rule'} #${task.schedule_id} ${task.schedule_name ?? ''}` : ''}</p>
-              {task.message && <p className={cn('text-xs [overflow-wrap:anywhere]', task.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{task.message}</p>}
-              {task.result_error && <ErrorState title={zh ? '结果记录异常' : 'Result evidence unavailable'} description={task.result_error} />}
+            <div className="space-y-3 rounded-lg bg-surface p-3">
+              <FactGrid columns={4} entries={[
+                { label: zh ? '作用域' : 'Scope', value: task.scope === 'node' ? `${zh ? '节点' : 'Node'} · ${task.node_name || task.node_id}` : (zh ? '控制平面' : 'Control plane') },
+                { label: zh ? '任务类型' : 'Task type', value: kind ? `${kind.label(zh)} · ${task.type}` : task.type },
+                { label: zh ? '触发来源' : 'Trigger source', value: `${triggerSourceLabel(task.triggered_by, zh)}${task.run_id ? ` · #${task.run_id}` : ''}${task.schedule_id ? ` · ${zh ? '规则' : 'Rule'} #${task.schedule_id}${task.schedule_name ? ` ${task.schedule_name}` : ''}` : ''}` },
+                { label: zh ? '执行时间' : 'Timing', value: task.finished_at ? `${formatDateTime(task.created_at)} → ${formatTime(task.finished_at)}` : formatDateTime(task.created_at) },
+              ]} />
+              {(['pending', 'running'].includes(task.status) || (Number(task.progress) > 0 && Number(task.progress) < 100)) && <Progress value={Number(task.progress)} />}
+              {task.message && (task.status === 'failed'
+                ? <FactNotice tone="critical">{task.message}</FactNotice>
+                : <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{task.message}</p>)}
             </div>
+            {task.result_error && <ErrorState title={zh ? '结果记录异常' : 'Result evidence unavailable'} description={task.result_error} />}
             <div className="flex flex-wrap gap-2">
               {businessLink && <Button size="sm" variant="outline" nativeButton={false} render={<Link {...businessLink} />}>{zh ? '查看业务来源' : 'View business source'}</Button>}
               {task.parent_task_id && <Button size="sm" variant="outline" onClick={() => setID(task.parent_task_id)}>{zh ? '查看父任务' : 'View parent task'}</Button>}

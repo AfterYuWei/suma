@@ -170,12 +170,13 @@ function LiveContainersPage() {
     {selectionBar}
     <ContainerFilters view={view} update={update} projects={projects} zh={zh} />
     {(view.search || view.states.length > 0 || view.health.length > 0 || view.source || view.project || view.diagnostic) && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => update({ ...defaultContainerView, sort: view.sort, descending: view.descending })}>{zh ? '清除筛选' : 'Clear filters'}<X data-icon="inline-end" aria-hidden="true" /></Button>}
-    <InputGroup className="w-[260px]">
+    <InputGroup className="w-52 sm:w-64">
       <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
       <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={zh ? '名称、镜像、网络、端口…' : 'Name, image, network, port…'} aria-label={zh ? '筛选容器' : 'Filter containers'} />
       {!!filter && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空筛选' : 'Clear filter'} onClick={() => setFilter('')}><X /></InputGroupButton></InputGroupAddon>}
     </InputGroup>
     {frozen && <span className="text-xs text-muted-foreground">{zh ? '排序待更新' : 'Sort pending'}</span>}
+    <Button disabled={!nodeID} nativeButton={false} render={<Link to="/containers/new" search={{ node: nodeID }} />}><Plus />{zh ? '新增容器' : 'New container'}</Button>
   </div>
 
   const statusStrip = <>
@@ -184,7 +185,6 @@ function LiveContainersPage() {
   </>
 
   return <ResourceFrame compact title={t('containers')} detail={zh ? `${rows.length === query.data?.length ? '' : `${rows.length} / `}${query.data?.length ?? 0} 个容器` : `${rows.length === query.data?.length ? '' : `${rows.length} / `}${query.data?.length ?? 0} containers`} lead={statusStrip} action={toolbar}>
-      <div className="mb-3 flex justify-end"><Button disabled={!nodeID} nativeButton={false} render={<Link to="/containers/new" search={{ node: nodeID }} />}><Plus />{zh ? '新增容器' : 'New container'}</Button></div>
       {query.isPending && <LoadingState compact rows={7} label={zh ? '正在加载容器' : 'Loading containers'} />}
       {query.isError && <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} />}
       {!!operationError && (
@@ -198,7 +198,7 @@ function LiveContainersPage() {
       )}
       {!query.isPending && !query.isError && (rows.length === 0 ? <EmptyState icon={<Search className="size-5" />} title={zh ? '没有匹配的容器' : 'No matching containers'} detail={zh ? '调整筛选条件或在本节点创建新的容器后再试。' : 'Adjust the filter or create a container on this node.'} /> :
         <><ListShell className="@container">
-          <Table onMouseEnter={() => setInteracting(true)} onMouseLeave={() => setInteracting(false)} onFocus={() => setInteracting(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false) }} className="min-w-[1500px] table-fixed [&_td]:py-[7px] [&_td]:text-center [&_th]:h-8 [&_th]:text-center">
+          <Table onMouseEnter={() => setInteracting(true)} onMouseLeave={() => setInteracting(false)} onFocus={() => setInteracting(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false) }} className="min-w-[1320px] table-fixed [&_td]:py-[7px] [&_td]:text-center [&_th]:h-8 [&_th]:text-center">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10 px-0">
@@ -206,15 +206,15 @@ function LiveContainersPage() {
                     <Checkbox checked={allSelected} indeterminate={someSelected} onCheckedChange={(checked) => toggleAll(checked)} aria-label={allSelected ? (zh ? '取消选择本页' : 'Deselect this page') : (zh ? '选择本页' : 'Select this page')} />
                   </div>
                 </TableHead>
-                <TableHead className="w-[164px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '容器' : 'Container'} fields={['name']} /></TableHead>
-                <TableHead className="w-[160px] text-center">{zh ? '状态' : 'Status'}</TableHead>
-                <TableHead className="w-[144px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '资源' : 'Resources'} fields={['cpu', 'memory', 'memory_ratio']} /></TableHead>
-                <TableHead className="w-[128px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '流量' : 'Traffic'} fields={['receive', 'transmit']} /></TableHead>
-                <TableHead className="w-[160px]">{zh ? '网络' : 'Network'}</TableHead>
-                <TableHead className="w-[156px]">{zh ? '端口' : 'Ports'}</TableHead>
-                <TableHead className="w-[224px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '镜像' : 'Image'} fields={['image']} /></TableHead>
-                <TableHead className="w-[128px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '时间' : 'Time'} fields={['created', 'uptime']} /></TableHead>
-                <TableHead>{zh ? '操作' : 'Actions'}</TableHead>
+                <TableHead className="w-[168px] !text-left"><SortMenu view={view} update={update} zh={zh} label={zh ? '容器' : 'Container'} fields={['name']} /></TableHead>
+                <TableHead className="w-[144px] text-center">{zh ? '状态' : 'Status'}</TableHead>
+                <TableHead className="w-[136px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '资源' : 'Resources'} fields={['cpu', 'memory', 'memory_ratio']} /></TableHead>
+                <TableHead className="w-[120px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '流量' : 'Traffic'} fields={['receive', 'transmit']} /></TableHead>
+                <TableHead className="w-[144px]">{zh ? '网络' : 'Network'}</TableHead>
+                <TableHead className="w-[144px]">{zh ? '端口' : 'Ports'}</TableHead>
+                <TableHead className="w-[208px] !text-left"><SortMenu view={view} update={update} zh={zh} label={zh ? '镜像' : 'Image'} fields={['image']} /></TableHead>
+                <TableHead className="w-[116px]"><SortMenu view={view} update={update} zh={zh} label={zh ? '时间' : 'Time'} fields={['created', 'uptime']} /></TableHead>
+                <TableHead className="sticky right-0 z-10 w-[196px] bg-surface">{zh ? '操作' : 'Actions'}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -236,15 +236,15 @@ function LiveContainersPage() {
                 const rate = metrics.unavailable ? { status: 'unavailable' as const } : sample?.rate
                 const networkLabel = rate?.status === 'ready' ? undefined : rate?.status === 'unavailable' ? (zh ? '不可用' : 'Unavailable') : (zh ? '采样中' : 'Sampling')
                 return (
-                <Fragment key={row.id}><TableRow data-state={selected.has(row.id) ? 'selected' : undefined}>
+                <Fragment key={row.id}><TableRow className="group" data-state={selected.has(row.id) ? 'selected' : undefined}>
                   <TableCell className="px-0">
                     <div className="flex items-center justify-center">
                       <Checkbox checked={selected.has(row.id)} onCheckedChange={(checked) => toggleOne(row.id, Boolean(checked))} aria-label={`${zh ? '选择' : 'Select'} ${row.name}`} />
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5">
-                      <TooltipHint content={row.name}><Link to="/containers/$containerId" params={{ containerId: row.id }} search={{ node: nodeID }} className="truncate text-left font-medium hover:underline">{row.name}</Link></TooltipHint>
+                  <TableCell className="!text-left">
+                    <div className="grid h-10 min-w-0 grid-rows-2 justify-items-start leading-5">
+                      <TooltipHint content={row.name}><Link to="/containers/$containerId" params={{ containerId: row.id }} search={{ node: nodeID }} className="max-w-full truncate text-left font-medium hover:underline">{row.name}</Link></TooltipHint>
                       <TooltipHint content={row.id}><span className="font-mono text-xs leading-5 text-muted-foreground">{row.id.slice(0, 12)}</span></TooltipHint>
                     </div>
                   </TableCell>
@@ -262,24 +262,24 @@ function LiveContainersPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <button type="button" aria-expanded={expanded===row.id} onClick={()=>toggleTrend(row.id)} className="w-full" aria-label={`${zh ? '资源趋势' : 'Resource trends'} ${row.name}`}><div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5 tabular-nums"><span className="text-sm leading-5">CPU {cpuAvailable ? `${sample.cpu_percent.toFixed(1)}%` : '—'}</span><span className="relative text-xs leading-5 text-muted-foreground">{memoryAvailable ? memory(sample.memory_bytes) : '—'} / {limit == null ? '—' : limit === 0 ? '∞' : memory(limit)}<MemoryBar used={memoryAvailable ? sample.memory_bytes : undefined} limit={limit} zh={zh} /></span></div></button>
+                    <button type="button" aria-expanded={expanded===row.id} onClick={()=>toggleTrend(row.id)} className="w-full" aria-label={`${zh ? '资源趋势' : 'Resource trends'} ${row.name}`}><div className="grid h-10 min-w-0 grid-rows-2 justify-items-center font-mono leading-5 tabular-nums"><span className="text-xs leading-5">CPU {cpuAvailable ? `${sample.cpu_percent.toFixed(1)}%` : '—'}</span><span className="relative text-xs leading-5 text-muted-foreground">{memoryAvailable ? memory(sample.memory_bytes) : '—'} / {limit == null ? '—' : limit === 0 ? '∞' : memory(limit)}<MemoryBar used={memoryAvailable ? sample.memory_bytes : undefined} limit={limit} zh={zh} /></span></div></button>
                   </TableCell>
-                  <TableCell className="tabular-nums"><div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5"><span className="text-sm leading-5">↓ {row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.receive) : networkLabel}</span><span className="text-sm leading-5 text-muted-foreground">↑ {row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.transmit) : networkLabel}</span></div></TableCell>
+                  <TableCell className="font-mono tabular-nums"><div className="grid h-10 min-w-0 grid-rows-2 justify-items-center text-xs leading-5"><span className="leading-5">↓ {row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.receive) : networkLabel}</span><span className="leading-5 text-muted-foreground">↑ {row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.transmit) : networkLabel}</span></div></TableCell>
                   <TableCell><ContainerNetworks networks={row.networks} zh={zh} /></TableCell>
-                  <TableCell><ContainerPorts ports={row.ports} zh={zh} /></TableCell>
-                  <TableCell>
-                    <div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5">
-                      <TooltipHint content={row.image}><span className="truncate text-left">{row.image}</span></TooltipHint>
-                      {project ? <TooltipHint content={`Compose · ${project}${service ? ` / ${service}` : ''}`}><span className="truncate text-left text-xs leading-5 text-muted-foreground"><Link to="/projects/$backend/$projectName" params={{ backend: 'compose', projectName: project }} search={{ node: nodeID }} className="hover:underline">{project}</Link>{service && <> / {service}</>}</span></TooltipHint> : <span className="text-xs leading-5 text-muted-foreground">{zh ? '独立容器' : 'Standalone'}</span>}
+                  <TableCell className="font-mono"><ContainerPorts ports={row.ports} zh={zh} /></TableCell>
+                  <TableCell className="!text-left">
+                    <div className="grid h-10 min-w-0 grid-rows-2 justify-items-start leading-5">
+                      <TooltipHint content={row.image}><span className="max-w-full truncate text-left font-mono text-xs leading-5">{row.image}</span></TooltipHint>
+                      {project ? <TooltipHint content={`Compose · ${project}${service ? ` / ${service}` : ''}`}><span className="max-w-full truncate text-left text-xs leading-5 text-muted-foreground"><Link to="/projects/$backend/$projectName" params={{ backend: 'compose', projectName: project }} search={{ node: nodeID }} className="hover:underline">{project}</Link>{service && <> / {service}</>}</span></TooltipHint> : <span className="text-xs leading-5 text-muted-foreground">{zh ? '独立容器' : 'Standalone'}</span>}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="grid h-10 min-w-0 grid-rows-2 justify-items-center leading-5 tabular-nums">
-                      <TooltipHint content={createdAt !== '—' ? `${zh ? '创建时间' : 'Created at'}: ${formatDateTime(row.created)}` : undefined}><span className="truncate text-sm leading-5">{createdAt}</span></TooltipHint>
+                    <div className="grid h-10 min-w-0 grid-rows-2 justify-items-center font-mono leading-5 tabular-nums">
+                      <TooltipHint content={createdAt !== '—' ? `${zh ? '创建时间' : 'Created at'}: ${formatDateTime(row.created)}` : undefined}><span className="truncate text-xs leading-5">{createdAt}</span></TooltipHint>
                       <TooltipHint content={startedAt !== '—' ? `${zh ? '启动时间' : 'Started at'}: ${startedAt}` : undefined} className="h-5"><span className="block h-5 min-w-0 truncate text-xs leading-5 text-muted-foreground">{uptimeAvailable ? uptime(sample.uptime_seconds) : '—'}</span></TooltipHint>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="sticky right-0 z-10 bg-card transition-colors group-hover:bg-muted/50 group-data-[state=selected]:bg-muted">
                     <ContainerActions trend={()=>toggleTrend(row.id)} expanded={expanded===row.id} row={row} zh={zh} pending={action.isPending && action.variables?.id === row.id} open={(tab) => void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID }, hash: tab })} run={(name) => action.mutate({ id: row.id, name })} rename={() => void renameContainer(row)} kill={() => void killContainer(row)} remove={() => void removeContainer(row)} />
                   </TableCell>
                 </TableRow>

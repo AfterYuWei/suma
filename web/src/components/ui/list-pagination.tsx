@@ -3,7 +3,7 @@ import { type ListPageSize, listPageSizeOptions } from '../../stores/ui'
 import { Button } from './button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select'
 
-export function ListPagination({ total, page, pageCount, pageSize, setPage, setPageSize, zh }: {
+export function ListPagination({ total, page, pageCount, pageSize, setPage, setPageSize, zh, hideIfSinglePage = false }: {
   total: number
   page: number
   pageCount: number
@@ -11,12 +11,15 @@ export function ListPagination({ total, page, pageCount, pageSize, setPage, setP
   setPage: (page: number) => void
   setPageSize: (pageSize: ListPageSize) => void
   zh: boolean
+  hideIfSinglePage?: boolean
 }) {
+  if (total <= 0 || (hideIfSinglePage && total <= pageSize && page === 0)) return null
+  const sizeItems = listPageSizeOptions.map((size) => ({ value: size, label: String(size) }))
   return <nav aria-label={zh ? '列表分页' : 'List pagination'} className="flex w-full flex-wrap items-center justify-between gap-3 pt-3 text-sm text-muted-foreground">
     <span className="whitespace-nowrap tabular-nums">{zh ? `共 ${total} 条` : `${total} items`}</span>
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
       <span className="whitespace-nowrap">{zh ? '每页' : 'Per page'}</span>
-      <Select<ListPageSize> value={pageSize} onValueChange={(value) => { if (value !== null) setPageSize(value) }}>
+      <Select<ListPageSize> items={sizeItems} value={pageSize} onValueChange={(value) => { if (value !== null) setPageSize(value) }}>
         <SelectTrigger size="sm" className="w-20" aria-label={zh ? '每页数量' : 'Items per page'}><SelectValue /></SelectTrigger>
         <SelectContent align="end">
           {listPageSizeOptions.map((size) => <SelectItem key={size} value={size}>{size}</SelectItem>)}

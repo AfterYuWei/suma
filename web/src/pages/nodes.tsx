@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
+import { FactNotice, FactRowList } from '../components/ui/detail-facts'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
@@ -358,12 +359,12 @@ export function NodesPage() {
             : <>
               <div className="space-y-3 rounded-md bg-surface p-3 text-sm">
                 <StatusBadge tone={detailStatus.tone}>{detailStatus.label}</StatusBadge>
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs [&_dd]:break-all [&_dt]:text-muted-foreground">
-                  <dt>{zh ? '连接方式' : 'Connection type'}</dt><dd>{connectionLabels[detailNode.connection_type]}</dd>
-                  <dt>{zh ? '节点 ID' : 'Node ID'}</dt><dd>{detailNode.id}</dd>
-                  <dt>{zh ? '最后检查' : 'Last checked'}</dt><dd>{detailNode.last_checked_at ? formatDateTime(detailNode.last_checked_at) : '—'}</dd>
-                </dl>
-                {(detailNode.last_error || detailNode.agent_enrollment?.last_error) && <p className="break-words text-xs text-destructive">{detailNode.last_error || detailNode.agent_enrollment?.last_error}</p>}
+                <FactRowList entries={[
+                  { label: zh ? '连接方式' : 'Connection type', value: connectionLabels[detailNode.connection_type] },
+                  { label: zh ? '节点 ID' : 'Node ID', value: detailNode.id, mono: true },
+                  { label: zh ? '最后检查' : 'Last checked', value: detailNode.last_checked_at ? formatDateTime(detailNode.last_checked_at) : '—' },
+                ]} />
+                {(detailNode.last_error || detailNode.agent_enrollment?.last_error) && <FactNotice tone="critical">{detailNode.last_error || detailNode.agent_enrollment?.last_error}</FactNotice>}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" disabled={!detailNode.enabled || test.isPending} onClick={() => test.mutate(detailNode.id)}>{test.isPending && test.variables === detailNode.id && <Spinner />}{zh ? '测试连接' : 'Test connection'}</Button>

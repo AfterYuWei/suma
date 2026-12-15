@@ -86,17 +86,19 @@ function MonitoringContent({ primary, compact = false, compareIDs }: { primary: 
         <Button size="icon-sm" variant="ghost" aria-label={zh ? '刷新监控' : 'Refresh monitoring'} onClick={() => void query.refetch()}>{query.isFetching ? <Spinner /> : <RefreshCw />}</Button>
       </div>
     </div>
-    {!compact && <div className="section-surface grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <fieldset className="min-w-0 space-y-3">
-        <legend className="mb-2 text-xs font-medium">{zh ? '时间范围' : 'Time range'}<span className="ml-3 font-normal text-muted-foreground">{timeZone}</span></legend>
-        <div className="flex gap-1" role="group" aria-label={zh ? '快捷时间范围' : 'Quick time range'}>{[1, 6, 24, 72].map(h => <Button key={h} size="sm" aria-pressed={!fixed && h === hours} variant={!fixed && h === hours ? 'default' : 'ghost'} onClick={() => changeRange(h)}>{h === 72 ? '3d' : h + 'h'}</Button>)}</div>
-        <div className="grid max-w-2xl items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <label className="grid min-w-0 gap-1 text-xs">{zh ? '开始' : 'From'}<Input className="min-w-0 w-full" aria-label={zh ? '监控开始时间' : 'Monitoring start time'} type="datetime-local" value={sinceDraft} onChange={e => setSinceDraft(e.target.value)} /></label>
-          <label className="grid min-w-0 gap-1 text-xs">{zh ? '结束' : 'Until'}<Input className="min-w-0 w-full" aria-label={zh ? '监控结束时间' : 'Monitoring end time'} type="datetime-local" value={untilDraft} onChange={e => setUntilDraft(e.target.value)} /></label>
-          <Button size="sm" variant="outline" onClick={apply}>{zh ? '应用时间' : 'Apply range'}</Button>
+    {!compact && <div className="section-surface grid gap-4 p-3.5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <fieldset className="min-w-0 space-y-2.5">
+        <legend className="mb-1 text-xs font-medium">{zh ? '时间范围' : 'Time range'}<span className="ml-2 font-normal text-muted-foreground">{timeZone}</span></legend>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex gap-1" role="group" aria-label={zh ? '快捷时间范围' : 'Quick time range'}>{[1, 6, 24, 72].map(h => <Button key={h} size="sm" aria-pressed={!fixed && h === hours} variant={!fixed && h === hours ? 'default' : 'ghost'} onClick={() => changeRange(h)}>{h === 72 ? '3d' : h + 'h'}</Button>)}</div>
+          <div className="grid min-w-0 flex-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <label className="grid min-w-0 gap-1 text-xs">{zh ? '开始' : 'From'}<Input className="min-w-0 w-full" aria-label={zh ? '监控开始时间' : 'Monitoring start time'} type="datetime-local" value={sinceDraft} onChange={e => setSinceDraft(e.target.value)} /></label>
+            <label className="grid min-w-0 gap-1 text-xs">{zh ? '结束' : 'Until'}<Input className="min-w-0 w-full" aria-label={zh ? '监控结束时间' : 'Monitoring end time'} type="datetime-local" value={untilDraft} onChange={e => setUntilDraft(e.target.value)} /></label>
+            <Button size="sm" variant="outline" onClick={apply}>{zh ? '应用时间' : 'Apply range'}</Button>
+          </div>
         </div>
       </fieldset>
-      <fieldset className="min-w-0 space-y-3">
+      <fieldset className="min-w-0 space-y-2.5">
         <legend className="mb-2 text-xs font-medium">{zh ? '对比方式' : 'Comparison'}</legend>
         <div className="flex flex-wrap items-end gap-3">
           <div className="grid min-w-0 gap-1 text-xs"><span className="text-muted-foreground">{zh ? '模式' : 'Mode'}</span><MonitoringSelect label={zh ? '对比模式' : 'Comparison mode'} value={mode} onChange={v => { setMode(v as typeof mode); setEventGroups({}) }} options={[[ 'single', zh ? '单容器' : 'Single container'], ['containers', zh ? '跨容器对比' : 'Compare containers'], ['period', zh ? '同期对比' : 'Compare periods']]} /></div>

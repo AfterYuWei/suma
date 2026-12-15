@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Box, ChevronRight, CircleAlert, Network as NetworkIcon, Plus, Trash2, X } from 'lucide-react'
+import { Box, ChevronRight, CircleAlert, Network as NetworkIcon, Plus, Search, Trash2, X } from 'lucide-react'
 import { Fragment, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Alert, AlertAction, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Checkbox } from '../components/ui/checkbox'
 import { ErrorState } from '../components/ui/error-state'
 import { Input } from '../components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../components/ui/input-group'
 import { Label } from '../components/ui/label'
 import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
@@ -30,12 +31,16 @@ interface NetworkValues { name: string; driver: string; subnet: string; gateway:
 
 const emptyNetwork: NetworkValues = { name: '', driver: 'bridge', subnet: '', gateway: '', ipv6: false }
 
+const systemNetworkNames = new Set(['bridge', 'host', 'none'])
+const isRemovableNetwork = (row: Network) => !systemNetworkNames.has(row.name) && row.containers === 0
+
 export function NetworksPage() {
   const nodeID = useUIStore((state) => state.currentNodeID)
   const client = useQueryClient()
   const { t, language } = useI18n()
   const zh = language === 'zh-CN'
   const [creating, setCreating] = useState(false)
+  const [filter, setFilter] = useState('')
   const [values, setValues] = useState<NetworkValues>(emptyNetwork)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -55,13 +60,19 @@ export function NetworksPage() {
     onError: (error) => setOperationError(error.message),
   })
   const removeNetwork = async (row: Network) => { if (await confirmDialog({ title: t('deleteNetwork'), description: t('deleteNetworkDescription', { name: row.name }), confirmLabel: t('remove'), danger: true })) remove.mutate(row.id) }
-  const rows = query.data ?? []
-  const pagination = useListPagination(rows)
-  const selectedRows = rows.filter((row) => selected.has(row.id))
-  const allSelected = pagination.items.length > 0 && pagination.items.every((row) => selected.has(row.id))
-  const someSelected = !allSelected && pagination.items.some((row) => selected.has(row.id))
-  const toggleAll = (checked: boolean | 'indeterminate') => setSelected((current) => { const next = new Set(current); for (const row of pagination.items) { if (checked === true) next.add(row.id); else next.delete(row.id) }; return next })
-  const toggleOne = (id: string, checked: boolean) => setSelected((current) => { const next = new Set(current); if (checked) next.add(id); else next.delete(id); return next })
+  const allRows = query.data ?? []
+  const term = filter.trim().toLowerCase()
+  const rows = term
+    ? allRows.filter((row) => `${row.name} ${row.id} ${row.driver} ${row.scope} ${(row.ipam ?? []).map((item) => `${item.subnet} ${item.gateway}`).join(' ')}`.toLowerCase().includes(term))
+    : allRows
+  const pagination = useListPagination(rows, filter)
+  const removableRows = allRows.filter(isRemovableNetwork)
+  const selectedRows = removableRows.filter((row) => selected.has(row.id))
+  const pageRemovableRows = pagination.items.filter(isRemovableNetwork)
+  const allSelected = pageRemovableRows.length > 0 && pageRemovableRows.every((row) => selected.has(row.id))
+  const someSelected = !allSelected && pageRemovableRows.some((row) => selected.has(row.id))
+  const toggleAll = (checked: boolean | 'indeterminate') => setSelected((current) => { const next = new Set(current); for (const row of pageRemovableRows) { if (checked === true) next.add(row.id); else next.delete(row.id) }; return next })
+  const toggleOne = (row: Network, checked: boolean) => { if (!isRemovableNetwork(row)) return; setSelected((current) => { const next = new Set(current); if (checked) next.add(row.id); else next.delete(row.id); return next }) }
   const toggleExpanded = (id: string) => setExpanded((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const removeSelected = async () => {
     if (!selectedRows.length) return
@@ -74,7 +85,12 @@ export function NetworksPage() {
   const field = (key: keyof Omit<NetworkValues, 'ipv6'>) => ({ value: values[key], onChange: (event: ChangeEvent<HTMLInputElement>) => setValues({ ...values, [key]: event.target.value }) })
 
   const action = <div className="flex flex-wrap items-center gap-2">
-    {!!selected.size && <><Badge variant="outline">{selected.size} {zh ? '已选' : 'selected'}</Badge><Button size="sm" variant="destructive" disabled={batchRemove.isPending} onClick={() => void removeSelected()}>{batchRemove.isPending ? <Spinner /> : <Trash2 />}{zh ? '删除' : 'Remove'}</Button></>}
+    {!!selectedRows.length && <><Badge variant="outline">{selectedRows.length} {zh ? '已选' : 'selected'}</Badge><Button size="sm" variant="destructive" disabled={batchRemove.isPending} onClick={() => void removeSelected()}>{batchRemove.isPending ? <Spinner /> : <Trash2 />}{zh ? '删除' : 'Remove'}</Button></>}
+    <InputGroup className="w-52 sm:w-64">
+      <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
+      <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={zh ? '名称、子网或驱动…' : 'Name, subnet, or driver…'} aria-label={zh ? '筛选网络' : 'Filter networks'} />
+      {!!filter && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空筛选' : 'Clear filter'} onClick={() => setFilter('')}><X /></InputGroupButton></InputGroupAddon>}
+    </InputGroup>
     <Button onClick={toggleCreate}><Plus size={16} />{t('create')}</Button>
   </div>
 
@@ -109,14 +125,17 @@ export function NetworksPage() {
           </form>
         </CardContent>
       </Card>}
-      {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载网络' : 'Loading networks'} /> : query.isError ? <ErrorState description={query.error.message} /> : (query.data ?? []).length === 0 ? <div className="flex w-full flex-col items-center gap-1 rounded-xl bg-surface px-4 py-10 text-center">
+      {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载网络' : 'Loading networks'} /> : query.isError ? <ErrorState description={query.error.message} /> : allRows.length === 0 ? <div className="flex w-full flex-col items-center gap-1 rounded-xl bg-surface px-4 py-10 text-center">
         <NetworkIcon className="size-5 text-muted-foreground" />
         <p className="text-sm font-medium">{zh ? '暂无网络' : 'No networks'}</p>
+      </div> : rows.length === 0 ? <div className="flex w-full flex-col items-center gap-1 rounded-xl bg-surface px-4 py-10 text-center">
+        <Search className="size-5 text-muted-foreground" />
+        <p className="text-sm font-medium">{zh ? '没有匹配的网络' : 'No matching networks'}</p>
       </div> : <><ListShell>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-10 pl-3"><Checkbox checked={allSelected} indeterminate={someSelected} onCheckedChange={toggleAll} aria-label={allSelected ? (zh ? '取消选择本页' : 'Deselect this page') : (zh ? '选择本页' : 'Select this page')} /></TableHead>
+              <TableHead className="w-10 pl-3"><Checkbox checked={allSelected} indeterminate={someSelected} disabled={pageRemovableRows.length === 0} onCheckedChange={toggleAll} aria-label={allSelected ? (zh ? '取消选择本页' : 'Deselect this page') : (zh ? '选择本页可删除的网络' : 'Select removable networks on this page')} /></TableHead>
               <TableHead className="w-9"><span className="sr-only">{zh ? '展开' : 'Expand'}</span></TableHead>
               <TableHead>{zh ? '网络' : 'Network'}</TableHead>
               <TableHead>{zh ? '驱动 / 范围' : 'Driver / scope'}</TableHead>
@@ -126,7 +145,7 @@ export function NetworksPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {pagination.items.map((row) => <NetworkRow key={row.id} row={row} nodeID={nodeID} open={expanded.has(row.id)} selected={selected.has(row.id)} zh={zh} deleteLabel={t('deleteNetwork')} removePending={remove.isPending} toggle={() => toggleExpanded(row.id)} select={(checked) => toggleOne(row.id, checked)} remove={() => void removeNetwork(row)} />)}
+            {pagination.items.map((row) => <NetworkRow key={row.id} row={row} nodeID={nodeID} open={expanded.has(row.id)} removable={isRemovableNetwork(row)} selected={isRemovableNetwork(row) && selected.has(row.id)} zh={zh} deleteLabel={t('deleteNetwork')} removePending={remove.isPending} toggle={() => toggleExpanded(row.id)} select={(checked) => toggleOne(row, checked)} remove={() => void removeNetwork(row)} />)}
           </TableBody>
         </Table>
       </ListShell><ListPagination {...pagination} zh={zh} /></>}
@@ -136,25 +155,30 @@ export function NetworksPage() {
   </ResourceFrame>
 }
 
-function NetworkRow({ row, nodeID, open, selected, zh, deleteLabel, removePending, toggle, select, remove }: { row: Network; nodeID: string; open: boolean; selected: boolean; zh: boolean; deleteLabel: string; removePending: boolean; toggle: () => void; select: (checked: boolean) => void; remove: () => void }) {
+function NetworkRow({ row, nodeID, open, removable, selected, zh, deleteLabel, removePending, toggle, select, remove }: { row: Network; nodeID: string; open: boolean; removable: boolean; selected: boolean; zh: boolean; deleteLabel: string; removePending: boolean; toggle: () => void; select: (checked: boolean) => void; remove: () => void }) {
   const detail = useQuery({ queryKey: ['network', nodeID, row.id], queryFn: () => api<Network>(nodePath(nodeID, `/networks/${encodeURIComponent(row.id)}`)), enabled: open })
   const containers = detail.data?.attached_containers ?? row.attached_containers ?? []
   const pagination = useListPagination(containers)
+  const disabledReason = systemNetworkNames.has(row.name)
+    ? (zh ? '系统内置网络无法删除' : 'System networks cannot be removed')
+    : row.containers > 0
+      ? (zh ? '仍有容器连接此网络' : 'Containers are still attached to this network')
+      : deleteLabel
   return <Fragment>
     <TableRow data-state={selected ? 'selected' : undefined} aria-expanded={open}>
-      <TableCell className="pl-3"><Checkbox checked={selected} onCheckedChange={(checked) => select(Boolean(checked))} aria-label={`${zh ? '选择' : 'Select'} ${row.name}`} /></TableCell>
+      <TableCell className="pl-3"><Checkbox disabled={!removable} checked={selected} onCheckedChange={(checked) => select(Boolean(checked))} aria-label={removable ? `${zh ? '选择' : 'Select'} ${row.name}` : `${row.name} · ${disabledReason}`} /></TableCell>
       <TableCell><Button variant="ghost" size="icon-xs" onClick={toggle} aria-label={open ? (zh ? `收起 ${row.name}` : `Collapse ${row.name}`) : (zh ? `展开 ${row.name}` : `Expand ${row.name}`)}><ChevronRight className={open ? 'rotate-90 transition-transform' : 'transition-transform'} /></Button></TableCell>
-      <TableCell><button type="button" className="text-left" onClick={toggle}><span className="font-medium">{row.name}</span><span className="block text-xs text-muted-foreground">{row.id.slice(0, 12)}</span></button></TableCell>
+      <TableCell><button type="button" className="text-left" onClick={toggle}><span className="font-medium">{row.name}</span><span className="block font-mono text-xs text-muted-foreground">{row.id.slice(0, 12)}</span></button></TableCell>
       <TableCell><div className="flex items-center gap-2"><Badge variant="outline">{row.driver}</Badge><span className="text-sm text-muted-foreground">{row.scope}</span></div></TableCell>
-      <TableCell className="text-muted-foreground">{row.ipam?.[0]?.subnet || '—'} · {row.ipam?.[0]?.gateway || '—'}</TableCell>
+      <TableCell className="font-mono text-xs text-muted-foreground">{row.ipam?.[0]?.subnet || '—'} · {row.ipam?.[0]?.gateway || '—'}</TableCell>
       <TableCell><div className="flex items-center gap-2">{row.containers}{row.ipv6 && <Badge variant="secondary">IPv6</Badge>}{row.internal && <Badge variant="outline">{zh ? '内部' : 'Internal'}</Badge>}</div></TableCell>
-      <TableCell><TooltipHint content={deleteLabel}><Button variant="ghost" size="icon-sm" className="text-red-600 hover:text-red-600 dark:text-red-400 dark:hover:text-red-400" disabled={removePending} onClick={remove} aria-label={deleteLabel}><Trash2 /></Button></TooltipHint></TableCell>
+      <TableCell><TooltipHint content={disabledReason}><Button variant="ghost" size="icon-sm" className="text-red-600 hover:text-red-600 dark:text-red-400 dark:hover:text-red-400" disabled={removePending || !removable} onClick={remove} aria-label={deleteLabel}><Trash2 /></Button></TooltipHint></TableCell>
     </TableRow>
     {open && <TableRow><TableCell colSpan={7} className="bg-muted/30 p-4">
       {detail.isPending ? <LoadingState compact embedded rows={2} label={zh ? '正在加载网络内的容器' : 'Loading attached containers'} /> : detail.isError ? <ErrorState description={detail.error.message} /> : containers.length === 0 ? <div className="flex items-center gap-2 text-sm text-muted-foreground"><Box className="size-4" />{zh ? '此网络内暂无容器' : 'No containers attached to this network'}</div> : <><div className="max-h-72 space-y-1 overflow-y-auto overscroll-contain rounded-md bg-background">
         <div className="grid grid-cols-[minmax(180px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)] gap-4 bg-surface px-3 py-2 text-xs font-medium text-muted-foreground"><span>{zh ? '容器' : 'Container'}</span><span>IPv4</span><span>IPv6</span></div>
         {pagination.items.map((container) => <div key={container.id} className="grid grid-cols-[minmax(180px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)] gap-4 rounded-md px-3 py-2.5 text-sm hover:bg-muted/40"><span className="min-w-0"><span className="block truncate font-medium">{container.name || container.id.slice(0, 12)}</span><span className="block font-mono text-xs text-muted-foreground">{container.id.slice(0, 12)}</span></span><span className="self-center font-mono text-xs">{container.ipv4_address || '—'}</span><span className="self-center font-mono text-xs">{container.ipv6_address || '—'}</span></div>)}
-      </div><ListPagination {...pagination} zh={zh} /></>}
+      </div><ListPagination {...pagination} zh={zh} hideIfSinglePage /></>}
     </TableCell></TableRow>}
   </Fragment>
 }

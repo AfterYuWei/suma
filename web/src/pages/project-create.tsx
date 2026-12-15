@@ -16,6 +16,7 @@ import {
   ValueInput
 } from '../components/docker/project-configuration'
 import { Button } from '../components/ui/button'
+import { InlineHelp } from '../components/ui/inline-help'
 import { InlineStatus } from '../components/ui/inline-status'
 import { Spinner } from '../components/ui/spinner'
 import {
@@ -292,6 +293,7 @@ export function ProjectCreatePage() {
       <ResourceFrame
         title={zh ? '新建项目' : 'New Project'}
         detail={`${zh ? '目标节点' : 'Target node'} · ${nodeID}`}
+        lead={<InlineHelp label={zh ? '项目来源说明' : 'project source'}>{zh ? '在此直接编写或可视化配置当前节点的 Compose 项目；如需由 Git 仓库驱动发布，可在创建后启用项目「发布」页签，或前往「持续交付」编排多节点发布。' : 'Author a Compose project on this node visually or in YAML. For Git-driven releases, enable the Publish tab after creation or use Continuous Delivery for multi-node targets.'}</InlineHelp>}
         action={toolbar}
       >
         <div className="w-full min-w-0 space-y-4">

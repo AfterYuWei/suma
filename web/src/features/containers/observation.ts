@@ -1,4 +1,4 @@
-import type { ContainerRuntime, ContainerSummary, MetricPoint } from './types'
+import type { ContainerDiagnostics, ContainerRuntime, ContainerSummary, MetricPoint } from './types'
 import type { NetworkRate } from './network-rate'
 import type { ContainerView } from '../../stores/container-view'
 import { fullPortLabel } from './ports'
@@ -11,6 +11,26 @@ export function effectiveHealth(row: Pick<ContainerSummary, 'state'>, meta?: Con
 export function isAbnormal(row: Pick<ContainerSummary, 'state'>, meta?: ContainerRuntime) {
   return row.state === 'dead' || row.state === 'restarting' || (row.state === 'running' && meta?.health_status === 'unhealthy') || meta?.oom_killed === true || (meta?.exit_code != null && meta.exit_code !== 0) || !!meta?.state_error
 }
+/** critical: OOM, runtime error or non-zero exit. notice: restart history or a clean previous exit. */
+export function runtimeAnomaly(r?: ContainerRuntime | null): 'critical' | 'notice' | null {
+  if (!r) return null
+  if (r.oom_killed === true || !!r.state_error || (r.exit_code != null && r.exit_code !== 0)) return 'critical'
+  if ((r.restart_count ?? 0) > 0 || (!!r.finished_at && r.exit_code === 0)) return 'notice'
+  return null
+}
+const probeDuration = (value: number | null, zh: boolean) => value == null ? '—' : value === 0 ? (zh ? '默认' : 'default') : `${value / 1000}s`
+/** Static probe policy as one compact line: interval, timeout and retries always; start settings only when set. */
+export function healthPolicySummary(h: Pick<ContainerDiagnostics['health'], 'interval_ms' | 'timeout_ms' | 'retries' | 'start_period_ms' | 'start_interval_ms'>, zh: boolean): string[] {
+  const items = [
+    `${zh ? '间隔' : 'Interval'} ${probeDuration(h.interval_ms, zh)}`,
+    `${zh ? '超时' : 'Timeout'} ${probeDuration(h.timeout_ms, zh)}`,
+    `${zh ? '重试' : 'Retries'} ${h.retries == null ? '—' : h.retries === 0 ? (zh ? '默认' : 'default') : h.retries}`,
+  ]
+  if (h.start_period_ms) items.push(`${zh ? '启动宽限期' : 'Start period'} ${probeDuration(h.start_period_ms, zh)}`)
+  if (h.start_interval_ms) items.push(`${zh ? '启动检查间隔' : 'Start interval'} ${probeDuration(h.start_interval_ms, zh)}`)
+  return items
+}
+export const hasIPv6 = (n: { ipv6_address?: string | null; ipv6_gateway?: string | null }) => !!(n.ipv6_address || n.ipv6_gateway)
 export function appendHistory(history: MetricPoint[], point: MetricPoint): MetricPoint[] {
   if (!Number.isFinite(point.time)) return history
   const last = history.at(-1)

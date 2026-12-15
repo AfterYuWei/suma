@@ -139,7 +139,7 @@ function GitEditor({ zh, nodes, editing, input, setInput, close, submit, error, 
   return <EditorShell title={editing ? (zh ? '编辑 Git 凭据' : 'Edit Git credential') : (zh ? '新增 Git 凭据' : 'New Git credential')} close={close} submit={submit} error={error} pending={pending}>
     <Field label={zh ? '名称' : 'Name'}><Input required value={input.name} onChange={(event) => set('name', event.target.value)} /></Field>
     <Field label={zh ? '认证类型' : 'Authentication type'}>
-      <Select value={input.auth_type} onValueChange={(value) => set('auth_type', value as GitAuthType)}>
+      <Select items={gitTypeItems} value={input.auth_type} onValueChange={(value) => set('auth_type', value as GitAuthType)}>
         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent>{gitTypeItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
       </Select>
@@ -211,7 +211,7 @@ function NodeGrantSelector({ zh, nodes, value, onChange }: { zh: boolean; nodes:
     <CardContent className="flex flex-col gap-2.5">
       {outsideSelected.length > 0 && <div className="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5"><p className="text-xs text-amber-700 dark:text-amber-300">{zh ? '筛选外的已有授权；取消勾选前会继续保留。' : 'Existing grants outside the filter; retained until explicitly unchecked.'}</p>{outsideSelected.map(option)}</div>}
       {filtered.length === 0 ? <p className="text-sm text-muted-foreground">{zh ? '当前 Group 筛选下暂无节点' : 'No nodes match the current group filter'}</p> : pagination.items.map(option)}
-      {filtered.length > 0 && <ListPagination {...pagination} zh={zh} />}
+      {filtered.length > 0 && <ListPagination {...pagination} zh={zh} hideIfSinglePage />}
     </CardContent>
   </Card>
 }

@@ -146,7 +146,7 @@ function MemoryTopFive({ node, loading, unavailable, zh, onViewAll, opening }: {
       : rows.length === 0 ? <p className="py-3 text-xs text-muted-foreground">{node.containers_running === 0 ? zh ? '暂无运行中容器' : 'No running containers' : zh ? '暂无可用容器指标' : 'No available container metrics'}</p>
       : <div className="space-y-1">{rows.map(container => <div key={container.id} data-top-container={container.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-md py-2 hover:bg-foreground/3">
         <div className="min-w-0"><TooltipHint content={container.name || container.id}><span className="block min-w-0 truncate text-xs font-medium">{container.name || container.id.slice(0, 12)}</span></TooltipHint>
-          <div role="img" aria-label={`${container.name} · ${overviewBytes(container.memory_bytes)}`} className="mt-2 h-1 max-w-64 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-chart-2/60" style={{ width: `${maximum > 0 ? container.memory_bytes / maximum * 100 : 0}%` }} /></div>
+          <div role="img" aria-label={`${container.name} · ${overviewBytes(container.memory_bytes)}`} className="mt-2 h-1 w-full max-w-md overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-chart-2/60" style={{ width: `${maximum > 0 ? container.memory_bytes / maximum * 100 : 0}%` }} /></div>
         </div>
         <div className="text-right"><div className="text-xs font-medium tabular-nums">{overviewBytes(container.memory_bytes)}</div><div className="mt-0.5 text-xs text-muted-foreground tabular-nums">CPU {Number.isFinite(container.cpu_percent) ? `${container.cpu_percent.toFixed(1)}%` : '—'}</div></div>
       </div>)}</div>}

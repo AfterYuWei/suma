@@ -4,8 +4,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Bundled fonts: unmodified HarmonyOS Sans SC files render Chinese, while the
-   Latin-only JetBrains Mono files render English, numbers, and code. */
+/* Bundled fonts: HarmonyOS Sans SC renders UI text (Chinese and proportional
+   Latin with tabular numerals), while JetBrains Mono renders IDs, paths,
+   metrics, logs, and code via font-mono. */
 @font-face {
   font-family: "HarmonyOS Sans SC";
   font-style: normal;
@@ -142,8 +143,8 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "JetBrains Mono", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
-  --font-mono: "JetBrains Mono", "HarmonyOS Sans SC", ui-monospace, monospace;
+  --font-sans: "HarmonyOS Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "HarmonyOS Sans SC", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -250,14 +251,15 @@
     min-width: 320px;
     min-height: 100vh;
     overflow-x: hidden;
-    font-family: "JetBrains Mono", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "rlig" 1, "calt" 1, "tnum" 1;
   }
 
   code,
   pre,
   kbd {
-    font-family: "JetBrains Mono", "HarmonyOS Sans SC", ui-monospace, monospace;
+    font-family: var(--font-mono);
   }
 }
 

@@ -117,19 +117,17 @@ export function ComposePage() {
     <Button size="sm" variant={view.abnormal ? 'secondary' : 'ghost'} aria-pressed={view.abnormal} onClick={() => update({ abnormal: !view.abnormal })}>{zh ? '异常' : 'Abnormal'} · {entries.filter(entry => entry.summary.abnormal > 0).length}</Button>
     <DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="sm">{zh ? '排序' : 'Sort'}<ChevronDown /></Button>} /><DropdownMenuContent>{([['abnormal', zh ? '异常优先' : 'Abnormal first'], ['name', zh ? '名称' : 'Name'], ['cpu', 'CPU'], ['memory', zh ? '内存' : 'Memory']] as const).map(([value, label]) => <DropdownMenuItem key={value} onClick={() => update({ sort: value, descending: value === view.sort ? !view.descending : value === 'cpu' || value === 'memory' })}>{label}{view.sort === value ? view.descending ? ' ↓' : ' ↑' : ''}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
     {(view.search || view.status || view.source || view.abnormal) && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => update({ ...defaultProjectView, sort: view.sort, descending: view.descending })}>{zh ? '清除筛选' : 'Clear filters'}<X data-icon="inline-end" aria-hidden="true" /></Button>}
-    <InputGroup className="ml-auto w-[260px]">
+    <InputGroup className="ml-auto w-52 sm:w-64">
       <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
       <InputGroupInput value={view.search} onChange={event => update({ search: event.target.value })} aria-label={zh ? '搜索项目、服务或镜像' : 'Search projects, services or images'} placeholder={zh ? '项目、服务、镜像…' : 'Name, service, image…'} />
       {!!view.search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空筛选' : 'Clear filter'} onClick={() => update({ search: '' })}><X /></InputGroupButton></InputGroupAddon>}
     </InputGroup>
+    <Button onClick={() => void navigate({ to: '/projects/new', search: { node: nodeID } })}><Plus />{t('newProject')}</Button>
   </div>
   const grid = 'grid grid-cols-[3.5rem_minmax(0,1fr)_minmax(5.5rem,auto)] items-center gap-x-3 gap-y-2 lg:grid-cols-[3.5rem_minmax(0,2fr)_minmax(8rem,1fr)_minmax(7rem,0.9fr)_7rem]'
   return <ResourceFrame compact title={zh ? '项目' : 'Projects'} detail={zh ? `${visible.length} / ${rows.length} 个项目` : `${visible.length} / ${rows.length} projects`} action={toolbar}>
     <div className="flex w-full min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
-        {feedbackView && <InlineStatus className="mr-auto flex-1" tone={feedbackView.error ? 'error' : feedbackView.pending ? 'pending' : 'success'}>{feedbackView.message}{feedback?.kind === 'task' && <> <Link className="underline underline-offset-2" to="/tasks">{zh ? '查看任务' : 'View task'}</Link></>}</InlineStatus>}
-        <Button onClick={() => void navigate({ to: '/projects/new', search: { node: nodeID } })}><Plus />{t('newProject')}</Button>
-      </div>
+      {feedbackView && <InlineStatus className="w-full" tone={feedbackView.error ? 'error' : feedbackView.pending ? 'pending' : 'success'}>{feedbackView.message}{feedback?.kind === 'task' && <> <Link className="underline underline-offset-2" to="/tasks">{zh ? '查看任务' : 'View task'}</Link></>}</InlineStatus>}
       {!!selectedRows.length && <div className="flex flex-wrap items-center gap-2"><span className="text-sm">{selectedRows.length} {zh ? '已选' : 'selected'}</span>{[['up', Play], ['stop', Square], ['restart', RefreshCw], ['down', PowerOff]].map(([name, Icon]) => <Button key={String(name)} variant={name === 'down' ? 'destructive' : 'outline'} size="sm" disabled={batch.isPending} onClick={() => void runBatch(String(name))}><Icon />{actionLabel(String(name), zh)}</Button>)}</div>}
       {batch.isError && <ErrorState description={batch.error.message} />}
       {(containers.isError || !fresh) && <p role="alert" className="text-xs text-muted-foreground">{zh ? '容器运行信息暂不可用。' : 'Container runtime information unavailable.'}<Button variant="ghost" size="sm" onClick={() => void containers.refetch()}>{zh ? '重试' : 'Retry'}</Button></p>}

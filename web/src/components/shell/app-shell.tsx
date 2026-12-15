@@ -58,7 +58,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = location.pathname
   const nodeDestination = pathname === '/nodes' ? '/nodes'
     : /^\/containers(?:\/|$)/.test(pathname) ? '/containers'
-    : /^\/projects(?:\/|$)/.test(pathname) ? '/projects' : undefined
+    : /^\/projects(?:\/|$)/.test(pathname) ? '/projects'
+    : pathname === '/images' ? '/images'
+    : pathname === '/networks' ? '/networks'
+    : pathname === '/volumes' ? '/volumes' : undefined
+  const isGlobalRoute = /^\/(?:continuous-delivery|authentication|account|notifications|monitoring-history)(?:\/|$)/.test(pathname)
+    || (pathname === '/settings' && !location.hash.startsWith('cleanup'))
   const routedNodeID = nodeDestination ? routeNodeSearch(location.search).node : undefined
   useEffect(() => { setMobileNavOpen(false) }, [pathname])
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), refetchInterval: 30_000 })
@@ -167,9 +172,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           {sections.map((section, index) => (
             <div key={section.key}>
               {index > 0 && <Separator className="my-2 opacity-60" />}
-              {section.label ? (
-                <p className={cn('px-2 py-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase', collapsed && 'text-center text-[10px] normal-case')}>
-                  {collapsed ? section.label.slice(0, 1).toUpperCase() : section.label}
+              {section.label && !collapsed ? (
+                <p className="px-2 py-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  {section.label}
                 </p>
               ) : (
                 <div className="h-1" />
@@ -220,7 +225,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <PanelLeftOpen />
           </Button>
 
-          <div className="flex min-w-0 items-center gap-2">
+          <div className={cn('flex min-w-0 items-center gap-2 transition-opacity', isGlobalRoute && 'opacity-80 hover:opacity-100')}>
             <Select<NodeGroupFilter> value={currentGroupFilter} onValueChange={(value) => value && setCurrentGroupFilter(value)}>
               <SelectTrigger aria-label={zh ? '节点 Group 筛选' : 'Node group filter'} className="w-9 px-2 [&>svg:last-child]:hidden sm:w-40 sm:pl-2.5 sm:[&>svg:last-child]:block">
                 <FolderTree className="text-muted-foreground" />
@@ -228,28 +233,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span className="truncate">{currentGroupFilter === 'all' ? (zh ? '全部 Group' : 'All groups') : selectedGroup?.name ?? (zh ? '加载中' : 'Loading')}</span>
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent className="min-w-36">
+              <SelectContent className="w-auto min-w-44">
                 <SelectItem value="all">{zh ? '全部 Group' : 'All groups'}</SelectItem>
                 {(groups.data ?? []).length > 0 && <SelectSeparator />}
                 {(groups.data ?? []).map((group) => <SelectItem key={group.id} value={`group:${group.id}`}>{`${group.name} · ${group.node_count}`}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={effectiveNodeID} onValueChange={value => { if (value) selectNode(String(value)) }}>
-              <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="w-32 sm:w-52">
+              <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="w-40 sm:w-56">
                 <SelectValue>
                   {currentNode && (
                     <span className="flex min-w-0 items-center gap-2">
                       <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', latencyTone(currentNode).dot)} />
                       <span className="truncate">{currentNode.name}</span>
                       {currentOutsideFilter && <span className="hidden shrink-0 text-[10px] text-amber-600 sm:inline dark:text-amber-400">{zh ? '筛选外' : 'outside'}</span>}
-                      <span className={cn('ml-auto shrink-0 text-xs leading-none tabular-nums', latencyTone(currentNode).text)}>
+                      <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', latencyTone(currentNode).text)}>
                         {currentNode.status === 'online' && currentNode.last_latency_ms != null ? `${currentNode.last_latency_ms}ms` : zh ? '离线' : 'offline'}
                       </span>
                     </span>
                   )}
                 </SelectValue>
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="w-auto min-w-64 sm:min-w-72">
                 {currentOutsideFilter && currentNode && <SelectGroup>
                   <SelectLabel>{zh ? '当前上下文 · 筛选外' : 'Current context · outside filter'}</SelectLabel>
                   <SelectItem value={currentNode.id} disabled={!currentNode.enabled}>{currentNode.name}</SelectItem>
@@ -263,8 +268,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <SelectItem key={node.id} value={node.id} disabled={!node.enabled}>
                       <span className="flex w-full items-center gap-2">
                         <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', tone.dot)} />
-                        <span className="truncate">{`${node.name} · ${node.connection_type.toUpperCase()}`}</span>
-                        <span className={cn('ml-auto shrink-0 text-xs leading-none tabular-nums', tone.text)}>
+                        <span className="min-w-0 whitespace-normal wrap-anywhere">{`${node.name} · ${node.connection_type.toUpperCase()}`}</span>
+                        <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', tone.text)}>
                           {node.status === 'online' && node.last_latency_ms != null ? `${node.last_latency_ms}ms` : zh ? '离线' : 'offline'}
                         </span>
                       </span>
@@ -275,6 +280,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {filteredNodes.length === 0 && <div className="px-2 py-3 text-center text-xs text-muted-foreground">{zh ? '此筛选下没有节点' : 'No nodes in this filter'}</div>}
               </SelectContent>
             </Select>
+            {isGlobalRoute && <Badge variant="outline" className="hidden shrink-0 font-normal text-muted-foreground md:inline-flex">{zh ? '全局视图' : 'Global view'}</Badge>}
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
@@ -315,7 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="w-60 p-0" showCloseButton={false}>
+        <SheetContent side="left" className="w-60 p-0">
           <SheetTitle className="sr-only">{zh ? '主导航' : 'Primary navigation'}</SheetTitle>
           {navigation(true)}
         </SheetContent>

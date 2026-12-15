@@ -1,4 +1,5 @@
 import { useDateTime } from '../lib/time-zone'
+import { useLocation } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, Download, Package, Search, Tag as TagIcon, Trash2, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -6,6 +7,8 @@ import { Alert, AlertAction, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
+import { FactGrid, FactRowList } from '../components/ui/detail-facts'
+import { CopyValue } from '../components/docker/container-observation'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../components/ui/input-group'
@@ -42,7 +45,11 @@ export function ImagesPage() {
   const [pullOpen, setPullOpen] = useState(false)
   const [pullTaskID, setPullTaskID] = useState('')
   const [reference, setReference] = useState('')
+  const linkedImageHash = useLocation({ select: (location) => location.hash })
   const [detailImageID, setDetailImageID] = useState('')
+  useEffect(() => {
+    if (linkedImageHash) setDetailImageID(decodeURIComponent(linkedImageHash))
+  }, [linkedImageHash])
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [operationError, setOperationError] = useState('')
@@ -132,7 +139,7 @@ export function ImagesPage() {
       <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={zh ? '名称、标签或摘要…' : 'Name, tag, or digest…'} aria-label={zh ? '筛选镜像' : 'Filter images'} />
       {!!filter && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空筛选' : 'Clear filter'} onClick={() => setFilter('')}><X /></InputGroupButton></InputGroupAddon>}
     </InputGroup>
-    <Button onClick={openPull}><Download />Pull</Button>
+    <Button onClick={openPull}><Download />{zh ? '拉取镜像' : 'Pull'}</Button>
   </div>
 
   const statusStrip = <>
@@ -225,7 +232,7 @@ export function ImagesPage() {
             </div>
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setPullOpen(false)}>{zh ? '关闭' : 'Close'}</Button>
-              <Button type="submit" disabled={!reference.trim() || pull.isPending}>{pull.isPending ? <Spinner /> : <Download />}Pull</Button>
+              <Button type="submit" disabled={!reference.trim() || pull.isPending}>{pull.isPending ? <Spinner /> : <Download />}{zh ? '拉取镜像' : 'Pull'}</Button>
             </DialogFooter>
           </form>
         </>}
@@ -235,16 +242,24 @@ export function ImagesPage() {
     <Sheet open={!!detailImageID} onOpenChange={(open) => { if (!open) setDetailImageID('') }}>
       <SheetContent side="right" className="w-[448px] max-w-full gap-0 sm:max-w-[448px]">
         <SheetHeader><SheetTitle className="truncate pr-6">{detail.data?.tags?.[0] || detailImageID.slice(0, 19)}</SheetTitle></SheetHeader>
-        <div className="flex-1 overflow-y-auto p-4">
-
-          {detail.isPending ? <LoadingState compact embedded rows={5} label={zh ? '正在加载镜像详情' : 'Loading image details'} /> : <div className="space-y-1">
-            {([[ 'ID', detail.data?.id ?? '—' ], [zh ? '大小' : 'Size', detail.data ? size(detail.data.size) : '—'], [zh ? '平台' : 'Platform', `${detail.data?.os || '—'} / ${detail.data?.architecture || '—'}`], [zh ? '创建时间' : 'Created', detail.data?.created ? formatDateTime(detail.data.created) : '—'], [zh ? '层数' : 'Layers', String(detail.data?.layers?.length ?? 0)]] as [string, string][]).map(([key, value]) => (
-              <div key={key} className="flex items-start justify-between gap-6 py-2.5 first:pt-0 last:pb-0">
-                <span className="shrink-0 text-xs text-muted-foreground">{key}</span>
-                <span className="min-w-0 break-all text-right font-mono text-xs">{value}</span>
-              </div>
-            ))}
-          </div>}
+        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          {detail.isPending ? <LoadingState compact embedded rows={5} label={zh ? '正在加载镜像详情' : 'Loading image details'} /> : detail.isError ? <ErrorState description={detail.error.message} /> : detail.data && <>
+            <section className="rounded-lg bg-surface p-3">
+              <FactGrid columns={3} entries={[
+                { label: zh ? '大小' : 'Size', value: size(detail.data.size) },
+                { label: zh ? '平台' : 'Platform', value: `${detail.data.os || '—'} / ${detail.data.architecture || '—'}` },
+                { label: zh ? '引用 / 层数' : 'Usage / layers', value: `${detail.data.containers < 0 ? '—' : detail.data.containers} / ${detail.data.layers?.length ?? 0}` },
+              ]} />
+            </section>
+            <section className="rounded-lg bg-surface p-3">
+              <FactRowList entries={[
+                { label: 'ID', value: <CopyValue value={detail.data.id} /> },
+                { label: zh ? '标签' : 'Tags', value: detail.data.tags?.length ? <span className="flex flex-wrap gap-1">{detail.data.tags.map(tag => <Badge key={tag} variant="secondary" className="max-w-full font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">{tag}</Badge>)}</span> : '—' },
+                ...(detail.data.digests?.length ? [{ label: 'Digest', value: <span className="flex flex-col gap-1">{detail.data.digests.map(digest => <CopyValue key={digest} value={digest} />)}</span> }] : []),
+                { label: zh ? '创建时间' : 'Created', value: detail.data.created ? formatDateTime(detail.data.created) : '—' },
+              ]} />
+            </section>
+          </>}
         </div>
       </SheetContent>
     </Sheet>
@@ -288,7 +303,7 @@ function PullProgressView({ task, steps, loading, stepsLoading, queryError, canc
             {step.total > 0 && <span className="shrink-0 tabular-nums">{formatBytes(step.current)} / {formatBytes(step.total)}</span>}
           </div>
         </div>)}
-      </div><ListPagination {...pagination} zh={zh} /></>}
+      </div><ListPagination {...pagination} zh={zh} hideIfSinglePage /></>}
       {queryError && <ErrorState description={queryError} />}
       {cancelError && <ErrorState description={cancelError} />}
       <p className="text-xs text-muted-foreground">{running ? (zh ? '直接关闭此窗口不会停止拉取，任务会继续在后台运行。' : 'Closing this window does not stop the pull; the task continues in the background.') : (zh ? '可在任务中心查看本次拉取记录。' : 'You can review this pull in the Task Center.')}</p>

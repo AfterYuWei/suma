@@ -16,6 +16,7 @@ import { Spinner } from '../components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { TooltipHint } from '../components/ui/tooltip-hint'
 import { api } from '../lib/api'
+import { displayDockerId } from '../lib/docker-id'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { promptDialog } from '../stores/dialog'
@@ -63,13 +64,22 @@ export function VolumesPage() {
   const toggleOne = (volumeName: string, checked: boolean) => setSelected((current) => { const next = new Set(current); if (checked) next.add(volumeName); else next.delete(volumeName); return next })
   const removeSelected = async () => {
     if (!selectedRows.length) return
-    const confirmation = selectedRows.map((row) => row.name).join(', ')
+    if (selectedRows.length === 1) {
+      await removeVolume(selectedRows[0])
+      setSelected(new Set())
+      return
+    }
+    const previewNames = selectedRows.slice(0, 5).map((row) => row.name).join(zh ? '、' : ', ')
+    const more = selectedRows.length > 5 ? (zh ? ` 等共 ${selectedRows.length} 个存储卷` : ` and ${selectedRows.length - 5} more`) : ''
+    const confirmation = 'DELETE'
     const value = await promptDialog({
       title: zh ? `删除选中的 ${selectedRows.length} 个存储卷？` : `Remove ${selectedRows.length} selected volumes?`,
-      description: zh ? '此操作会永久删除卷内数据且无法恢复。请按显示顺序输入所有卷名。' : 'This permanently deletes all data in these volumes and cannot be undone. Enter every volume name in the displayed order.',
+      description: zh
+        ? `即将永久删除 ${previewNames}${more} 内的全部数据，删除后无法恢复。请输入 ${confirmation} 确认批量删除。`
+        : `This permanently deletes all data in ${previewNames}${more} and cannot be undone. Type ${confirmation} to confirm.`,
       confirmLabel: zh ? '批量删除' : 'Remove selected',
       danger: true,
-      input: { label: zh ? `输入：${confirmation}` : `Enter: ${confirmation}`, requiredValue: confirmation },
+      input: { label: zh ? `输入 ${confirmation} 以确认` : `Type ${confirmation} to confirm`, requiredValue: confirmation },
     })
     if (value === confirmation) batchRemove.mutate(selectedRows.map((row) => row.name))
   }
@@ -104,10 +114,10 @@ export function VolumesPage() {
             {pagination.items.map((row) => (
               <TableRow key={row.name} data-state={row.used_by.length === 0 && selected.has(row.name) ? 'selected' : undefined}>
                 <TableCell className="pl-3"><Checkbox disabled={row.used_by.length > 0} checked={row.used_by.length === 0 && selected.has(row.name)} onCheckedChange={(checked) => toggleOne(row.name, Boolean(checked))} aria-label={row.used_by.length ? (zh ? `${row.name} 正在使用，无法选择` : `${row.name} is in use and cannot be selected`) : `${zh ? '选择' : 'Select'} ${row.name}`} /></TableCell>
-                <TableCell><div><span className="font-medium">{row.name}</span><TooltipHint content={row.mountpoint}><span className="block max-w-72 truncate text-xs text-muted-foreground">{row.mountpoint}</span></TooltipHint></div></TableCell>
+                <TableCell><div><span className="font-medium">{row.name}</span><TooltipHint content={row.mountpoint}><span className="block max-w-72 truncate font-mono text-xs text-muted-foreground">{row.mountpoint}</span></TooltipHint></div></TableCell>
                 <TableCell><Badge variant="outline">{row.driver}</Badge></TableCell>
-                <TableCell>{formatSize(row.size)}</TableCell>
-                <TableCell>{row.used_by.length ? <div className="flex max-w-64 flex-wrap gap-1">{row.used_by.map((used) => <Badge key={used} variant="secondary">{used}</Badge>)}</div> : <span className="text-sm text-muted-foreground">{zh ? '未使用' : 'Unused'}</span>}</TableCell>
+                <TableCell className="font-mono text-xs tabular-nums">{formatSize(row.size)}</TableCell>
+                <TableCell>{row.used_by.length ? <div className="flex max-w-64 flex-wrap gap-1">{row.used_by.map((used) => <TooltipHint key={used} content={used}><Badge variant="secondary" className="max-w-44 truncate font-mono text-xs">{displayDockerId(used)}</Badge></TooltipHint>)}</div> : <span className="text-sm text-muted-foreground">{zh ? '未使用' : 'Unused'}</span>}</TableCell>
                 <TableCell className="text-muted-foreground">{row.created_at ? formatDateTime(row.created_at) : '—'}</TableCell>
                 <TableCell><TooltipHint content={row.used_by.length ? (zh ? '存储卷正在使用中' : 'Volume is in use') : t('deleteVolume')}><Button variant="ghost" size="icon-sm" className="text-red-600 hover:text-red-600 dark:text-red-400 dark:hover:text-red-400" disabled={row.used_by.length > 0} onClick={() => void removeVolume(row)} aria-label={t('deleteVolume')}><Trash2 /></Button></TooltipHint></TableCell>
               </TableRow>

@@ -207,7 +207,7 @@ for (const width of [390, 1440]) for (const language of ['en-US', 'zh-CN']) for 
     await page.screenshot({ path: `/tmp/suma-notifications-${language}-${theme}-${width}.png`, fullPage: true })
    }
    else if (path === '/containers') await expect(page.getByRole('heading', { name: zh ? '容器' : 'Containers', exact: true })).toBeVisible()
-   else if (path === '/images') await expect(page.getByRole('button', { name: 'Pull', exact: true })).toBeVisible()
+   else if (path === '/images') await expect(page.getByRole('button', { name: zh ? '拉取镜像' : 'Pull', exact: true })).toBeVisible()
    else if (path === '/projects/compose/gateway-prod') await expect(page.getByRole('heading', { name: 'gateway-prod', exact: true })).toBeVisible()
    await expect(page.getByRole('link', { name: /AI|待审核|Pending approvals/ })).toHaveCount(0)
    await expect(page.getByRole('button', { name: /交给 AI|Analyze with AI/ })).toHaveCount(0)

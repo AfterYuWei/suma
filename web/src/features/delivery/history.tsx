@@ -2,6 +2,8 @@ import {useQuery} from '@tanstack/react-query'
 import {Link, useNavigate} from '@tanstack/react-router'
 import {useState} from 'react'
 import {Button} from '../../components/ui/button'
+import {FactGrid, FactNotice} from '../../components/ui/detail-facts'
+import {CopyValue} from '../../components/docker/container-observation'
 import {Input} from '../../components/ui/input'
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '../../components/ui/select'
 import {ListPagination} from '../../components/ui/list-pagination'
@@ -64,13 +66,17 @@ export function DeliveryHistory({zh, taskID}: {zh: boolean; taskID?: string}) {
           <time className="ml-auto text-xs text-muted-foreground">{formatDateTime(record.created_at)}</time>
         </div></summary>
         <div className="mt-3 flex min-w-0 flex-col gap-3 text-xs">
-          {record.failure_reason && <p className="break-words text-destructive">{record.failure_reason}</p>}
-          <dl className="grid min-w-0 gap-2 rounded-lg bg-muted/40 p-3 sm:grid-cols-2 [&_dd]:break-all [&_dt]:text-muted-foreground">
-            <div><dt>Commit</dt><dd>{record.commit_sha || '—'}</dd></div><div><dt>{zh ? '配置 Hash' : 'Configuration hash'}</dt><dd>{record.config_hash || '—'}</dd></div>
-            <div><dt>{zh ? '节点' : 'Nodes'}</dt><dd>{record.node_ids.join(', ') || '—'}</dd></div><div><dt>{zh ? '执行人' : 'Actor'}</dt><dd>{record.actor_name || '—'}</dd></div>
-            {record.release_id && <div><dt>Release</dt><dd>#{record.release_id}</dd></div>}
-            {record.source_record_id && <div><dt>{zh ? '来源记录' : 'Source record'}</dt><dd>#{record.source_record_id}</dd></div>}
-          </dl>
+          {record.failure_reason && <FactNotice tone="critical">{record.failure_reason}</FactNotice>}
+          <div className="rounded-lg bg-background/40 p-3">
+            <FactGrid columns={3} entries={[
+              {label: zh ? '节点' : 'Nodes', value: record.node_ids.join(', ')},
+              {label: zh ? '执行人' : 'Actor', value: record.actor_name},
+              {label: 'Commit', value: record.commit_sha ? <CopyValue value={record.commit_sha} label={shortCommit(record.commit_sha)}/> : '—'},
+              ...(record.config_hash ? [{label: zh ? '配置 Hash' : 'Configuration hash', value: <CopyValue value={record.config_hash} label={record.config_hash.length > 16 ? record.config_hash.slice(0, 12) : record.config_hash}/>}] : []),
+              ...(record.release_id ? [{label: 'Release', value: `#${record.release_id}`, mono: true}] : []),
+              ...(record.source_record_id ? [{label: zh ? '来源记录' : 'Source record', value: `#${record.source_record_id}`, mono: true}] : []),
+            ]}/>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             {record.task_id && <Link to="/tasks" hash={record.task_id} className="underline underline-offset-2">{zh ? '任务日志' : 'Task logs'}</Link>}
             {!!record.project_name && <Button variant="outline" size="sm" disabled={record.source === 'project_cd' && !record.node_exists} onClick={() => void openProject(record)}>{record.source === 'project_cd' ? (zh ? '查看项目 CD' : 'Open project CD') : (zh ? '查看交付项目' : 'Open delivery project')}</Button>}

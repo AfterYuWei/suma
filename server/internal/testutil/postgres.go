@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -47,7 +49,17 @@ func DSN(t *testing.T) string {
 		if errors.As(err, &databaseError) {
 			t.Fatalf("create isolated PostgreSQL test schema failed (SQLSTATE %s); check test database credentials and CREATE permission", databaseError.Code)
 		}
-		t.Fatal("create isolated PostgreSQL test schema failed")
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			t.Fatal("create isolated PostgreSQL test schema failed (connection refused); check that PostgreSQL is running and SUMA_TEST_DATABASE_DSN host/port are reachable")
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("create isolated PostgreSQL test schema failed (deadline exceeded); check PostgreSQL reachability")
+		}
+		var netError net.Error
+		if errors.As(err, &netError) {
+			t.Fatal("create isolated PostgreSQL test schema failed (network error); check SUMA_TEST_DATABASE_DSN address and TLS settings")
+		}
+		t.Fatal("create isolated PostgreSQL test schema failed; check SUMA_TEST_DATABASE_DSN syntax, TLS and credentials")
 	}
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

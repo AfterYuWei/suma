@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendHistory, effectiveHealth, isAbnormal, selectContainers } from './observation'
+import { appendHistory, effectiveHealth, hasIPv6, healthPolicySummary, isAbnormal, runtimeAnomaly, selectContainers } from './observation'
 import { mergeEvents } from './events'
 import { defaultContainerView } from '../../stores/container-view'
 import type { ContainerEvent, ContainerRuntime, ContainerSummary } from './types'
@@ -32,6 +32,29 @@ describe('container observation semantics', () => {
     expect(appendHistory([first], { ...first, time: 20000 })[1].cpu).toBeNull()
     expect(appendHistory([first], { ...first, time: 6000, startedAt: 'two' })).toHaveLength(1)
     expect(appendHistory([first], { ...first, time: 400000 })).toHaveLength(1)
+  })
+  it('classifies runtime anomalies without treating a healthy run or missing data as notable', () => {
+    expect(runtimeAnomaly(undefined)).toBeNull()
+    expect(runtimeAnomaly(runtime('a', { started_at: 'x', finished_at: null, exit_code: null, oom_killed: false, state_error: '' }))).toBeNull()
+    expect(runtimeAnomaly(runtime('a', { restart_count: null, exit_code: null }))).toBeNull()
+    expect(runtimeAnomaly(runtime('a', { restart_count: 2 }))).toBe('notice')
+    expect(runtimeAnomaly(runtime('a', { finished_at: '2026-10-12T00:00:00Z', exit_code: 0 }))).toBe('notice')
+    expect(runtimeAnomaly(runtime('a', { exit_code: 137 }))).toBe('critical')
+    expect(runtimeAnomaly(runtime('a', { oom_killed: true, exit_code: 0 }))).toBe('critical')
+    expect(runtimeAnomaly(runtime('a', { state_error: 'mount failed' }))).toBe('critical')
+  })
+  it('summarizes probe policy and appends start settings only when configured', () => {
+    const base = { interval_ms: 30000, timeout_ms: 3000, retries: 3, start_period_ms: 0, start_interval_ms: 0 }
+    expect(healthPolicySummary(base, false)).toEqual(['Interval 30s', 'Timeout 3s', 'Retries 3'])
+    expect(healthPolicySummary({ ...base, retries: 0, interval_ms: 0 }, true)).toEqual(['间隔 默认', '超时 3s', '重试 默认'])
+    expect(healthPolicySummary({ ...base, start_period_ms: 10000, start_interval_ms: 5000 }, false)).toEqual(['Interval 30s', 'Timeout 3s', 'Retries 3', 'Start period 10s', 'Start interval 5s'])
+    expect(healthPolicySummary({ ...base, interval_ms: null, retries: null }, false)).toEqual(['Interval —', 'Timeout 3s', 'Retries —'])
+  })
+  it('shows IPv6 rows only when an address or gateway exists', () => {
+    expect(hasIPv6({})).toBe(false)
+    expect(hasIPv6({ ipv6_address: '' , ipv6_gateway: '' })).toBe(false)
+    expect(hasIPv6({ ipv6_gateway: 'fd00::1' })).toBe(true)
+    expect(hasIPv6({ ipv6_address: 'fd00::2' })).toBe(true)
   })
   it('deduplicates replay and preserves event nanosecond ordering beyond number precision', () => {
     const e = (id: string, time: string): ContainerEvent => ({ id, time_nano: time, time: '2026-10-12T00:00:00Z', node_id: 'local', container_id: 'a', action: 'start', exit_code: null })

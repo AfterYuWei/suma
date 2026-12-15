@@ -21,6 +21,31 @@ const statusTone = (status: string) => status === 'success' ? 'success' : status
 
 const statusOptions = ['finished', 'success', 'failed', 'canceled'] as const
 
+function taskStatusLabel(status: string, zh: boolean) {
+  if (!zh) return status
+  return ({
+    finished: '全部结果',
+    success: '已完成',
+    failed: '失败',
+    canceled: '已取消',
+    running: '进行中',
+    pending: '等待中',
+  } as Record<string, string>)[status] ?? status
+}
+
+function taskTypeLabel(type: string, zh: boolean) {
+  const kind = taskKindFor(type)
+  if (kind) return kind.label(zh)
+  if (!zh) return type
+  if (type.startsWith('compose.')) return '项目编排'
+  if (type === 'image.pull' || type === 'image_pull') return '镜像拉取'
+  if (type === 'system.prune' || type === 'system_prune') return '系统清理'
+  if (type === 'delivery' || type.startsWith('cd.')) return '持续交付'
+  if (type.startsWith('container.')) return '容器操作'
+  if (type.startsWith('monitoring.')) return '监控维护'
+  return type
+}
+
 // RecordsTab is the durable execution history: every task run with its
 // recorded input, output, steps and logs one click away.
 export function RecordsTab({ scope, nodeID, active = false }: { scope: CenterScope; nodeID?: string; active?: boolean }) {
@@ -44,7 +69,7 @@ export function RecordsTab({ scope, nodeID, active = false }: { scope: CenterSco
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         {!active && <div className="flex flex-wrap gap-1.5">
-          {statusOptions.map(value => <Button key={value} size="sm" variant={status === value ? 'secondary' : 'ghost'} onClick={() => { setStatus(value); setPage(0) }}>{value === 'finished' ? (zh ? '全部结果' : 'All results') : value}</Button>)}
+          {statusOptions.map(value => <Button key={value} size="sm" variant={status === value ? 'secondary' : 'ghost'} onClick={() => { setStatus(value); setPage(0) }}>{value === 'finished' ? (zh ? '全部结果' : 'All results') : taskStatusLabel(value, zh)}</Button>)}
         </div>}
         <input value={search} maxLength={256} aria-label={zh ? '搜索任务' : 'Search tasks'} onChange={event => { setSearch(event.target.value); setPage(0) }} placeholder={zh ? '搜索任务、摘要或节点' : 'Search task, summary or node'} className="h-8 w-56 max-w-full rounded-md border bg-transparent px-2.5 text-xs" />
         <SourceFilter value={source} onChange={value => { setSource(value); setPage(0) }} zh={zh} includeUnrecorded />
@@ -85,13 +110,13 @@ export function RecordsTab({ scope, nodeID, active = false }: { scope: CenterSco
                         <div className="truncate text-xs text-muted-foreground">{row.message || row.type}</div>
                         <div className="truncate text-xs text-muted-foreground">{triggerSourceLabel(row.triggered_by, zh)}{row.schedule_id ? ` · #${row.schedule_id} ${row.schedule_name ?? ''}` : ''}</div>
                       </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">{kind ? kind.label(zh) : row.type}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">{taskTypeLabel(row.type, zh)}</TableCell>
                       <TableCell className="text-sm">
                         <div>{row.scope === 'control_plane' ? (zh ? '控制平面' : 'Control plane') : (zh ? '节点' : 'Node')}</div>
                         {row.node_id && <div className="truncate text-xs text-muted-foreground">{row.node_name || row.node_id}</div>}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge tone={statusTone(row.status)}>{row.status}</StatusBadge>
+                        <StatusBadge tone={statusTone(row.status)}>{taskStatusLabel(row.status, zh)}</StatusBadge>
                         {['running', 'pending'].includes(row.status) && <Progress value={Number(row.progress)} className="mt-1" />}
                       </TableCell>
                       <TableCell className="text-muted-foreground tabular-nums">
@@ -105,7 +130,6 @@ export function RecordsTab({ scope, nodeID, active = false }: { scope: CenterSco
             </Table>
           </ListShell>
           <ListPagination total={total} page={page} pageCount={pageCount} pageSize={pageSize} setPage={setPage} setPageSize={(size) => { setPageSize(size); setPage(0) }} zh={zh} />
-          <p className="text-xs text-muted-foreground">{zh ? `最近 ${query.data?.total ?? 0} 条记录匹配当前筛选。` : `${query.data?.total ?? 0} records match the current filters.`}</p>
         </>
       )}
       <TaskRecordDetail id={detail ?? undefined} open={!!detail} onOpenChange={(open) => { if (!open) setDetail(null) }} />

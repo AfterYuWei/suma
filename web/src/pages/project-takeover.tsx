@@ -220,6 +220,7 @@ export function ProjectTakeoverPage() {
   const [choices, setChoices] = useState<Record<string, Destination>>({})
   const [compose, setCompose] = useState('')
   const [environment, setEnvironment] = useState('')
+  const [renderedBaseline, setRenderedBaseline] = useState({ compose: '', environment: '' })
   const [file, setFile] = useState<'compose' | 'environment'>('compose')
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
   const [validated, setValidated] = useState('')
@@ -227,12 +228,24 @@ export function ProjectTakeoverPage() {
   const [shadowSession, setShadowSession] = useState<ShadowPreviewSession | null>(null)
   const shadowSessionRef = useRef<ShadowPreviewSession | null>(null)
   const bypassNavigationPrompt = useRef(false)
+  const preview = useQuery({ queryKey: ['project-takeover', nodeID, projectName], queryFn: () => api<ProjectTakeoverDraft>(nodePath(nodeID, `/projects/compose/${encoded}/takeover/preview`), { method: 'POST' }), select: normalizeTakeoverDraft, enabled: backend === 'compose', retry: false })
+  const defaultChoices = useMemo(
+    () => Object.fromEntries((preview.data?.variables ?? []).map((variable) => [variable.id, variable.source === 'image_default' ? 'exclude' : variable.destination])),
+    [preview.data],
+  )
+  const choicesModified = useMemo(
+    () => Object.keys(choices).some((id) => choices[id] !== defaultChoices[id]),
+    [choices, defaultChoices],
+  )
+  const editorModified = mode === 'manual'
+    ? compose !== '' || environment !== ''
+    : compose !== renderedBaseline.compose || environment !== renderedBaseline.environment
+  const takeoverDirty = step !== 'analysis' && (choicesModified || editorModified || confirmation !== '' || shadowSession !== null)
   useBlocker({
-    disabled: step === 'analysis',
-    enableBeforeUnload: step !== 'analysis',
+    disabled: !takeoverDirty,
+    enableBeforeUnload: takeoverDirty,
     shouldBlockFn: async () => bypassNavigationPrompt.current ? false : !await confirmDialog({ title: zh ? '放弃接管草稿？' : 'Discard takeover draft?', description: zh ? '未保存的变量选择和配置编辑将丢失。' : 'Unsaved variable choices and configuration edits will be lost.', confirmLabel: zh ? '放弃' : 'Discard', danger: true }),
   })
-  const preview = useQuery({ queryKey: ['project-takeover', nodeID, projectName], queryFn: () => api<ProjectTakeoverDraft>(nodePath(nodeID, `/projects/compose/${encoded}/takeover/preview`), { method: 'POST' }), select: normalizeTakeoverDraft, enabled: backend === 'compose', retry: false })
   const contentSignature = useMemo(() => `${compose}\u0000${environment}`, [compose, environment])
   const tasks = useQuery({ queryKey: ['tasks', 'current', nodeID], queryFn: () => api<TaskRow[]>(nodePath(nodeID, '/tasks')), enabled: shadowSession !== null, refetchInterval: 1_000 })
   const shadowTask = tasks.data?.find((task) => task.id === shadowSession?.task.id)
@@ -250,7 +263,7 @@ export function ProjectTakeoverPage() {
 
   const render = useMutation({
     mutationFn: () => api<ProjectTakeoverDraft>(nodePath(nodeID, `/projects/compose/${encoded}/takeover/render`), { method: 'POST', body: JSON.stringify({ fingerprint: preview.data?.fingerprint, choices: Object.entries(choices).map(([id, destination]) => ({ id, destination })) }) }),
-    onSuccess: (draft) => { setCompose(draft.compose); setEnvironment(draft.environment); setValidated(''); setStep('editor') },
+    onSuccess: (draft) => { setCompose(draft.compose); setEnvironment(draft.environment); setRenderedBaseline({ compose: draft.compose, environment: draft.environment }); setValidated(''); setStep('editor') },
   })
   const validate = useMutation({
     mutationFn: (allowDockerSocket: boolean) => api(nodePath(nodeID, `/projects/compose/${encoded}/takeover/validate`), { method: 'POST', headers: dockerSocketHeaders(allowDockerSocket), body: JSON.stringify({ compose, environment }) }),
@@ -281,7 +294,7 @@ export function ProjectTakeoverPage() {
     onSuccess: async () => { if (shadowSession) await cleanupShadow.mutateAsync(shadowSession); await client.invalidateQueries({ queryKey: ['projects', nodeID] }); bypassNavigationPrompt.current = true; void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node: nodeID } }) },
   })
   const leave = async () => {
-    if (step !== 'analysis' && !await confirmDialog({ title: zh ? '放弃接管草稿？' : 'Discard takeover draft?', description: zh ? '未保存的变量选择和配置编辑将丢失。' : 'Unsaved variable choices and configuration edits will be lost.', confirmLabel: zh ? '放弃' : 'Discard', danger: true })) return
+    if (takeoverDirty && !await confirmDialog({ title: zh ? '放弃接管草稿？' : 'Discard takeover draft?', description: zh ? '未保存的变量选择和配置编辑将丢失。' : 'Unsaved variable choices and configuration edits will be lost.', confirmLabel: zh ? '放弃' : 'Discard', danger: true })) return
     if (shadowSession) await cleanupShadow.mutateAsync(shadowSession)
     bypassNavigationPrompt.current = true
     void navigate({ to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node: nodeID } })
@@ -335,11 +348,11 @@ export function ProjectTakeoverPage() {
   const stepIndex = flow.indexOf(step)
   const selected = file === 'compose' ? { label: 'compose.yml', value: compose, language: 'yaml' } : { label: '.env', value: environment, language: 'plaintext' }
   const stepLabels: Record<TakeoverStep, string> = zh
-    ? { analysis: 'Project 分析', environment: '环境变量', editor: manual ? '直接填写配置' : canShadowPreview ? '配置编辑 · 可预演' : '配置编辑', confirm: '接管确认' }
+    ? { analysis: '项目分析', environment: '环境变量', editor: manual ? '直接填写配置' : canShadowPreview ? '配置编辑 · 可预演' : '配置编辑', confirm: '接管确认' }
     : { analysis: 'Project analysis', environment: 'Environment', editor: manual ? 'Write configuration' : canShadowPreview ? 'Configuration · preview' : 'Configuration', confirm: 'Confirmation' }
 
   return <div className="flex w-full flex-col gap-4">
-    <Button variant="ghost" size="sm" className="self-start text-muted-foreground" onClick={() => void leave()}><ChevronLeft />{zh ? '返回 Project' : 'Back to Project'}</Button>
+    <Button variant="ghost" size="sm" className="self-start text-muted-foreground" onClick={() => void leave()}><ChevronLeft />{zh ? '返回项目' : 'Back to Project'}</Button>
     <ResourceFrame title={zh ? `接管 ${projectName}` : `Take over ${projectName}`} detail={zh ? '将整个 Compose Project 纳入 SUMA 管理' : 'The complete Compose Project will become one SUMA Project'} action={<Badge variant="outline">Compose</Badge>}>
       <div className="flex w-full flex-col gap-5">
         <ol className={`grid gap-2 ${flow.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>{flow.map((name, index) => <li key={name} className={`flex items-center gap-2 rounded-md px-2 py-2 text-sm ${index === stepIndex ? 'bg-surface font-medium' : index < stepIndex ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}><span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-xs">{index < stepIndex ? <Check className="size-3" /> : index + 1}</span><span className="hidden sm:inline">{stepLabels[name]}</span></li>)}</ol>
@@ -425,21 +438,23 @@ function ShadowPreviewPanel({ zh, assessment, assessError, operationError, asses
 }
 
 function AnalysisStep({ draft, zh, cleaning, cleanupError, onCleanup }: { draft: ProjectTakeoverDraft; zh: boolean; cleaning: boolean; cleanupError?: string; onCleanup: () => void }) {
+  const serviceCount = draft.observation.services.length
   const instanceCount = draft.observation.services.reduce((total, service) => total + service.instances.length, 0)
+  const effectiveConfidence = serviceCount === 0 ? 'low' : draft.confidence
   const pagination = useListPagination(draft.observation.services)
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap gap-2">
       <StatusBadge tone={draft.source === 'mapped' ? 'success' : 'warning'}>{draft.source === 'mapped' ? (zh ? '安全源配置' : 'Mapped source') : (zh ? '运行态重建' : 'Runtime reconstruction')}</StatusBadge>
-      <StatusBadge tone={draft.confidence === 'high' ? 'success' : draft.confidence === 'medium' ? 'warning' : 'critical'}>{zh ? '置信度' : 'Confidence'} · {confidenceLabel(draft.confidence, zh)}</StatusBadge>
-      <Badge variant="outline">{zh ? `${draft.observation.services.length} 个 Service` : `${draft.observation.services.length} Services`}</Badge>
+      <StatusBadge tone={effectiveConfidence === 'high' ? 'success' : effectiveConfidence === 'medium' ? 'warning' : 'critical'}>{zh ? '置信度' : 'Confidence'} · {confidenceLabel(effectiveConfidence, zh)}</StatusBadge>
+      <Badge variant="outline">{zh ? `${serviceCount} 个服务` : `${serviceCount} Services`}</Badge>
       <Badge variant="outline">{zh ? `${instanceCount} 个容器实例` : `${instanceCount} Instances`}</Badge>
     </div>
     {draft.blockers.map((message) => <Alert key={message} variant="destructive"><ShieldAlert /><AlertTitle>{zh ? '阻断项' : 'Blocker'}</AlertTitle><AlertDescription>{takeoverMessage(message, zh)}</AlertDescription></Alert>)}
     {draft.blockers.length > 0 && <p className="text-sm text-muted-foreground">{zh ? '阻断项只影响自动生成的草稿；你仍然可以在下方选择直接填写符合策略的 Compose 配置完成接管。' : 'Blockers only affect the generated draft. You can still take over by writing a policy-compliant Compose configuration directly below.'}</p>}
     {draft.blockers.length > 0 && draft.capabilities.includes('cleanup') && <CleanupProjectCard zh={zh} cleaning={cleaning} error={cleanupError} onCleanup={onCleanup} />}
     {draft.warnings.map((message) => <Alert key={message}><AlertTriangle /><AlertDescription>{takeoverMessage(message, zh)}</AlertDescription></Alert>)}
-    <Card><CardContent><Table>
-      <TableHeader><TableRow><TableHead>Service</TableHead><TableHead>{zh ? '副本' : 'Replicas'}</TableHead><TableHead>{zh ? '配置变体' : 'Variants'}</TableHead><TableHead>{zh ? '运行态偏移' : 'Drift'}</TableHead><TableHead>{zh ? '容器实例' : 'Container instances'}</TableHead></TableRow></TableHeader>
+    {serviceCount === 0 ? <div className="rounded-lg bg-surface py-10 text-center text-sm text-muted-foreground">{zh ? '当前未观测到任何可分析的服务实例，可使用下方「直接填写 Compose 接管」。' : 'No observable service instances were found. You can write a Compose configuration directly below.'}</div> : <Card><CardContent><Table>
+      <TableHeader><TableRow><TableHead>{zh ? '服务' : 'Service'}</TableHead><TableHead>{zh ? '副本' : 'Replicas'}</TableHead><TableHead>{zh ? '配置变体' : 'Variants'}</TableHead><TableHead>{zh ? '运行态偏移' : 'Drift'}</TableHead><TableHead>{zh ? '容器实例' : 'Container instances'}</TableHead></TableRow></TableHeader>
       <TableBody>{pagination.items.map((service) => <TableRow key={service.name}>
         <TableCell className="font-medium">{service.name}</TableCell>
         <TableCell>{service.desired_replicas}</TableCell>
@@ -447,7 +462,7 @@ function AnalysisStep({ draft, zh, cleaning, cleanupError, onCleanup }: { draft:
         <TableCell><StatusBadge tone={service.drift_status === 'in_sync' ? 'success' : 'warning'}>{localizedLabel(driftStatusLabels, service.drift_status, zh)}</StatusBadge></TableCell>
         <TableCell className="text-muted-foreground">{service.instances.length ? service.instances.map((instance) => instance.container_name).join(', ') : (zh ? '无运行实例' : 'No running instances')}</TableCell>
       </TableRow>)}</TableBody>
-    </Table><ListPagination {...pagination} zh={zh} /></CardContent></Card>
+    </Table><ListPagination {...pagination} zh={zh} hideIfSinglePage /></CardContent></Card>}
     {(draft.observation.one_off_containers.length > 0 || draft.observation.orphan_containers.length > 0) && <Alert><AlertTriangle /><AlertTitle>{zh ? '不会写入 Service 的运行实例' : 'Runtime instances excluded from Services'}</AlertTitle><AlertDescription>{zh ? `一次性容器（one-off）${draft.observation.one_off_containers.length} 个，孤立容器 ${draft.observation.orphan_containers.length} 个；接管不会删除这些容器。` : `${draft.observation.one_off_containers.length} one-off and ${draft.observation.orphan_containers.length} orphan instances; takeover will not delete them.`}</AlertDescription></Alert>}
   </div>
 }
@@ -526,16 +541,21 @@ function EnvironmentStep({ variables, choices, revealed, zh, onChoice, onReveal 
 
 function EnvironmentVariableTable({ variables, choices, revealed, zh, onChoice, onReveal, autoExcluded = false }: { variables: EnvironmentCandidate[]; choices: Record<string, Destination>; revealed: Set<string>; zh: boolean; onChoice: (id: string, value: Destination) => void; onReveal: (id: string) => void; autoExcluded?: boolean }) {
   const pagination = useListPagination(variables)
+  const destinationItems = [
+    { value: 'compose', label: 'compose.yml' },
+    { value: 'env', label: '.env' },
+    { value: 'exclude', label: zh ? '不写入' : 'Exclude' },
+  ]
   return <><Table>
-    <TableHeader><TableRow><TableHead>Service</TableHead><TableHead>{zh ? '变量名' : 'Key'}</TableHead><TableHead>{zh ? '值' : 'Value'}</TableHead><TableHead>{zh ? '识别来源' : 'Source'}</TableHead><TableHead className="w-44">{zh ? '写入位置' : 'Destination'}</TableHead></TableRow></TableHeader>
+    <TableHeader><TableRow><TableHead>{zh ? '服务' : 'Service'}</TableHead><TableHead>{zh ? '变量名' : 'Key'}</TableHead><TableHead>{zh ? '值' : 'Value'}</TableHead><TableHead>{zh ? '识别来源' : 'Source'}</TableHead><TableHead className="w-44">{zh ? '写入位置' : 'Destination'}</TableHead></TableRow></TableHeader>
     <TableBody>{pagination.items.map((variable) => <TableRow key={variable.id}>
       <TableCell>{variable.service}</TableCell>
       <TableCell className="font-mono text-xs">{variable.key}</TableCell>
       <TableCell><EnvironmentValue variable={variable} revealed={revealed.has(variable.id)} zh={zh} onReveal={() => onReveal(variable.id)} /></TableCell>
       <TableCell><Badge variant={variable.source === 'unknown' ? 'destructive' : 'outline'}>{localizedLabel(environmentSourceLabels, variable.source, zh)}</Badge><p className="mt-1 max-w-72 text-xs text-muted-foreground">{localizedLabel(environmentReasonLabels, variable.source, zh)}</p></TableCell>
-      <TableCell>{autoExcluded ? <StatusBadge tone="neutral">{zh ? '自动排除' : 'Excluded'}</StatusBadge> : <Select value={choices[variable.id] ?? variable.destination} onValueChange={(value) => onChoice(variable.id, value as Destination)}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compose">compose.yml</SelectItem><SelectItem value="env">.env</SelectItem><SelectItem value="exclude">{zh ? '不写入' : 'Exclude'}</SelectItem></SelectContent></Select>}</TableCell>
+      <TableCell>{autoExcluded ? <StatusBadge tone="neutral">{zh ? '自动排除' : 'Excluded'}</StatusBadge> : <Select items={destinationItems} value={choices[variable.id] ?? variable.destination} onValueChange={(value) => onChoice(variable.id, value as Destination)}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent>{destinationItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select>}</TableCell>
     </TableRow>)}</TableBody>
-  </Table><ListPagination {...pagination} zh={zh} /></>
+  </Table><ListPagination {...pagination} zh={zh} hideIfSinglePage /></>
 }
 
 function EnvironmentValue({ variable, revealed, zh, onReveal }: { variable: EnvironmentCandidate; revealed: boolean; zh: boolean; onReveal: () => void }) {

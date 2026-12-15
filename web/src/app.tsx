@@ -3,6 +3,7 @@ import { Outlet, RouterProvider, createRootRoute, createRoute, createRouter, red
 import { lazy, Suspense, type ComponentType } from 'react'
 import { AppShell } from './components/shell/app-shell'
 import { NodeResourceRoute } from './components/shell/node-resource-route'
+import { useI18n } from './lib/i18n'
 import { routeNodeSearch } from './lib/nodes'
 import { TimeZoneProvider } from './features/settings/time-zone-provider'
 import { AuthGate } from './features/auth/auth-gate'
@@ -33,8 +34,12 @@ const ProjectCreatePage = lazy(() => import('./pages/project-create').then((modu
 const ProjectTakeoverPage = lazy(() => import('./pages/project-takeover').then((module) => ({ default: module.ProjectTakeoverPage })))
 const ContinuousDeliveryDetailPage = lazy(() => import('./pages/continuous-delivery-detail').then((module) => ({ default: module.ContinuousDeliveryDetailPage })))
 const ContinuousDeliveryCreatePage = lazy(() => import('./pages/continuous-delivery-create').then((module) => ({ default: module.ContinuousDeliveryCreatePage })))
+function DeferredFallback() {
+  const { language } = useI18n()
+  return <div role="status" className="grid min-h-72 place-items-center gap-2 text-muted-foreground"><Spinner /><span className="text-sm">{language === 'zh-CN' ? '正在加载模块' : 'Loading module'}</span></div>
+}
 const deferred = (Component: ComponentType, nodeScope?: 'resource' | 'detail') => () => {
-  const content = <Suspense fallback={<div role="status" className="grid min-h-72 place-items-center gap-2 text-muted-foreground"><Spinner /><span className="text-sm">Loading module</span></div>}><Component /></Suspense>
+  const content = <Suspense fallback={<DeferredFallback />}><Component /></Suspense>
   return nodeScope ? <NodeResourceRoute pinLegacy={nodeScope === 'detail'}>{content}</NodeResourceRoute> : content
 }
 
@@ -46,9 +51,9 @@ const monitoringHistoryDetailRoute = createRoute({ getParentRoute: () => rootRou
 const legacyMonitoringHistoryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/history/$instanceId', validateSearch: (search: Record<string, unknown>): { compare?: string } => ({ compare: typeof search.compare === 'string' ? search.compare : undefined }), beforeLoad: ({ params, search }) => { throw redirect({ to: '/monitoring-history/$instanceId', params: { instanceId: params.instanceId }, search, replace: true }) } })
 const containerDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/$containerId', component: deferred(ContainerDetailPage, 'detail'), validateSearch: routeNodeSearch, remountDeps: ({ params }) => params.containerId })
 const containerCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/new', component: deferred(ContainerCreatePage, 'resource'), validateSearch: routeNodeSearch })
-const imagesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/images', component: ImagesPage })
-const networksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/networks', component: NetworksPage })
-const volumesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/volumes', component: VolumesPage })
+const imagesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/images', component: ImagesPage, validateSearch: routeNodeSearch })
+const networksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/networks', component: NetworksPage, validateSearch: routeNodeSearch })
+const volumesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/volumes', component: VolumesPage, validateSearch: routeNodeSearch })
 const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksPage, validateSearch: (search: Record<string, unknown>): { tab?: string } => ({ tab: typeof search.tab === 'string' && ['schedules', 'records'].includes(search.tab) ? search.tab : undefined }) })
 const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: '/audit-logs', component: AuditLogsPage })
 const projectsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects', component: () => <NodeResourceRoute><ComposePage /></NodeResourceRoute>, validateSearch: routeNodeSearch })

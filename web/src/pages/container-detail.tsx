@@ -5,7 +5,7 @@ import { useBlocker, useNavigate, useParams, useRouterState } from '@tanstack/re
 import { ChevronLeft, MoreHorizontal, OctagonX, Pause, Pencil, Play, RefreshCw, Square, Trash2 } from 'lucide-react'
 import { lazy, useEffect, useRef, useState } from 'react'
 import { Button } from '../components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { FactHeader, MetaStrip } from '../components/ui/detail-facts'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 import { LoadingState } from '../components/ui/loading-state'
 import { ListPagination } from '../components/ui/list-pagination'
@@ -19,7 +19,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { confirmDialog, promptDialog } from '../stores/dialog'
-import { DiagnosticsContent, ContainerTopologyContent } from '../components/docker/container-observation'
+import { ContainerOverviewDiagnostics } from '../components/docker/container-observation'
 import { ResourceFrame } from './images'
 
 const LogViewer = lazy(() => import('../features/containers/log-viewer').then((module) => ({ default: module.LogViewer })))
@@ -59,9 +59,11 @@ export function ContainerDetailPage() {
   const row = query.data
   const label = (name: (typeof tabs)[number]) => zh ? ({ Overview: '概览', Files: '文件', Logs: '日志', Terminal: '终端', Monitoring: '监控', Events: '事件', Inspect: '检查' } as const)[name] : name
 
+  const stateLabel = zh ? ({ running: '运行中', paused: '已暂停', restarting: '重启中', exited: '已停止', dead: '异常', created: '已创建' } as Record<string, string>)[row.state] ?? row.state : row.state
+
   const actions = <div className="flex flex-wrap items-center gap-2">
 
-    <StatusBadge tone={row.state === 'running' ? 'success' : row.state === 'paused' || row.state === 'restarting' ? 'warning' : row.state === 'dead' ? 'critical' : 'neutral'}>{row.state}</StatusBadge>
+    <StatusBadge tone={row.state === 'running' ? 'success' : row.state === 'paused' || row.state === 'restarting' ? 'warning' : row.state === 'dead' ? 'critical' : 'neutral'}>{stateLabel}</StatusBadge>
     {row.state === 'running'
       ? <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate('stop')}>{action.isPending ? <Spinner /> : <Square />}{zh ? '停止' : 'Stop'}</Button>
       : <Button disabled={action.isPending} onClick={() => action.mutate('start')}>{action.isPending ? <Spinner /> : <Play />}{zh ? '启动' : 'Start'}</Button>}
@@ -90,24 +92,12 @@ export function ContainerDetailPage() {
       </TabsList>
     </Tabs>
     <div className="mt-6 w-full">
-      {tab === 'Overview' && <div className="grid gap-6 lg:grid-cols-2">
-        <section className="section-surface lg:col-span-2"><h3 className="mb-3 font-medium">{zh ? '运行诊断与健康检查' : 'Runtime diagnostics and health'}</h3><DiagnosticsContent nodeID={nodeID} containerID={row.id} zh={zh} /></section>
-        <section className="section-surface lg:col-span-2"><ContainerTopologyContent data={row} zh={zh} /></section>
-        <Card>
-          <CardHeader><CardTitle>{zh ? '运行信息' : 'Runtime'}</CardTitle></CardHeader>
-          <CardContent><div className="space-y-1">
-            {([[zh ? '容器 ID' : 'Container ID', row.id], [zh ? '状态' : 'Status', row.status], ['PID', String(row.pid)], [zh ? '工作目录' : 'Working directory', row.working_directory || '—'], [zh ? '重启策略' : 'Restart policy', row.restart_policy || '—']] as [string, string][]).map(([key, value]) => (
-              <div key={key} className="flex items-start justify-between gap-6 py-2 first:pt-0 last:pb-0">
-                <span className="shrink-0 text-xs text-muted-foreground">{key}</span>
-                <span className="min-w-0 break-all text-right font-mono text-xs">{value}</span>
-              </div>
-            ))}
-          </div></CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>{zh ? '环境变量' : 'Environment'}</CardTitle></CardHeader>
-          <CardContent>{row.environment.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">{zh ? '无环境变量。' : 'No environment variables.'}</p>
+      {tab === 'Overview' && <div className="grid gap-4 lg:grid-cols-2">
+        <ContainerOverviewDiagnostics nodeID={nodeID} row={row} zh={zh} />
+        <section className="section-surface space-y-3 lg:col-span-2">
+          <FactHeader title={zh ? '环境变量' : 'Environment'} aside={row.environment.length > 0 && <MetaStrip items={[zh ? `${row.environment.length} 项` : `${row.environment.length} variables`, row.environment.some(item => item.sensitive) && (zh ? '敏感值已遮挡' : 'Sensitive values masked')]} />} />
+          {row.environment.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">{zh ? '无环境变量。' : 'No environment variables.'}</p>
           ) : (
             <div className="overflow-hidden rounded-md bg-background/40">
               <Table>
@@ -120,17 +110,16 @@ export function ContainerDetailPage() {
                 <TableBody>
                   {environmentPagination.items.map((item) => (
                     <TableRow key={item.key}>
-                      <TableCell className="max-w-[180px] break-all whitespace-normal font-mono text-xs">{item.key}</TableCell>
-                      <TableCell className="break-all whitespace-normal">{item.sensitive ? '••••••••' : item.value}</TableCell>
+                      <TableCell className="w-[32%] max-w-[280px] break-all whitespace-normal font-mono text-xs">{item.key}</TableCell>
+                      <TableCell className="break-all whitespace-normal font-mono text-xs">{item.sensitive ? <span className="text-muted-foreground">••••••••</span> : item.value}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-              <ListPagination {...environmentPagination} zh={zh} />
+              <ListPagination {...environmentPagination} zh={zh} hideIfSinglePage />
             </div>
           )}
-          </CardContent>
-        </Card>
+        </section>
       </div>}
       {tab === 'Logs' && <LogViewer nodeID={nodeID} containerId={row.id} />}
       {tab === 'Files' && <FileManager nodeID={nodeID} container={row} onDirtyChange={setFilesDirty} />}
@@ -138,11 +127,9 @@ export function ContainerDetailPage() {
       {tab === 'Monitoring' && <MonitoringView nodeID={nodeID} containerID={row.id} name={row.name} />}
       {tab === 'Events' && <EventsView nodeID={nodeID} containerId={row.id} />}
       {tab === 'Inspect' && (
-        <Card>
-          <CardContent>
-            <pre className="max-h-[60vh] overflow-auto overscroll-contain rounded-lg bg-muted/50 p-3 text-xs leading-relaxed"><code>{JSON.stringify(row, null, 2)}</code></pre>
-          </CardContent>
-        </Card>
+        <section className="section-surface">
+          <pre className="max-h-[60vh] overflow-auto overscroll-contain rounded-lg bg-background/40 p-3 text-xs leading-relaxed"><code>{JSON.stringify(row, null, 2)}</code></pre>
+        </section>
       )}
     </div>
     </ResourceFrame>

@@ -50,7 +50,10 @@ export function ScheduleForm({ open, onOpenChange, kind, nodeID, subject, initia
         <p className="text-sm text-muted-foreground">{zh ? '请在业务配置中完成仓库、凭据与交付策略；保存后自动建立规则。' : 'Configure the repository, credentials and delivery policy in business settings. Saving creates its automation rule.'}</p>
         <Button nativeButton={false} render={<a href={view.createHref} />}>{zh ? '打开业务配置' : 'Open business settings'}</Button>
       </> : <>
-        {info?.requires_node && <div className="space-y-1.5"><Label>{zh ? '目标节点' : 'Target node'}</Label><Select value={target} onValueChange={value => setTarget(value ?? '')} disabled={!!initial}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{nodes.data.filter(entry => entry.enabled).map(entry => <SelectItem key={entry.id} value={entry.id}>{entry.name}</SelectItem>)}</SelectContent></Select></div>}
+        {info?.requires_node && (() => {
+          const nodeItems = nodes.data.filter(entry => entry.enabled).map(entry => ({ value: entry.id, label: entry.name }))
+          return <div className="space-y-1.5"><Label>{zh ? '目标节点' : 'Target node'}</Label><Select items={nodeItems} value={target} onValueChange={value => setTarget(value ?? '')} disabled={!!initial}><SelectTrigger className="w-full"><SelectValue>{node?.name ?? (zh ? '选择节点' : 'Select node')}</SelectValue></SelectTrigger><SelectContent>{nodeItems.map(entry => <SelectItem key={entry.value} value={entry.value}>{entry.label}</SelectItem>)}</SelectContent></Select></div>
+        })()}
         {view.requiresSubject && <div className="space-y-1.5"><Label>{zh ? '托管项目名称' : 'Managed project name'}</Label><Input value={project} onChange={event => setProject(event.target.value)} maxLength={128} disabled={!!initial} /></div>}
         {initial && info?.requires_node && !node && <ErrorState description={zh ? '原节点已不存在，可继续查看历史' : 'The original node no longer exists; history remains available'} />}
         <Button disabled={(info?.requires_node && !node) || (view.requiresSubject && !project.trim())} onClick={() => setEditing(true)}>{zh ? '配置自动化' : 'Configure automation'}</Button>

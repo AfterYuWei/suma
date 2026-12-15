@@ -4,6 +4,8 @@ This file records the completed MVP implementation. Every checked phase was veri
 
 ## Current work
 
+- [x] 详情与诊断数据展示层级优化（2026-12-15）。新增容器查询自适应属性原语 `detail-facts.tsx`（`FactGrid`、`FactRowList`、`MetaStrip`、`FactHeader`、`FactNotice`）与独立诊断查询 Hook `use-container-diagnostics.ts`；将异常判定、探针策略单行摘要与 IPv6 按需显示抽为纯函数并补齐单测。容器详情「概览」整合为左「运行与进程」+ 右「健康检查」双栏（共用单一 `/runtime` 轮询）+「网络与挂载」+ 全宽「环境变量」，消除重复的「运行信息」卡片与页内冗余跳转，常态隐藏空退出/OOM/未分配 IPv6 噪音，异常时高亮退出码与 OOM；同步重构列表悬浮诊断窗、节点信息抽屉、节点深链抽屉、镜像详情抽屉、持续交付发布记录/历史快照（节点结果与恢复操作前置、空凭据隐藏）及任务详情摘要区。修改文件 oxlint（0 警告／0 错误）、全站 lint／typecheck、187 项 Vitest 单测、生产与 Demo 构建通过；本机 Edge 执行任务中心 20/20、总览 49/49、项目服务与交付动作/历史 37/37、容器详情与列表诊断及监控等 68 项（工作区既有未提交 `containers.tsx`/`styles.css` 改动涉及的 12 项容器创建工具栏与 1 项端口宽度除外）以及 2 项深浅主题／390 与 1440px／520px 悬浮窗列数与单次轮询专项检查通过，截图已核对。
+
 - [x] 部署确认页补齐密钥遮挡（2026-12-03）。Compose 与 `.env` 的默认脱敏覆盖 `SETTINGS_KEY` 和 `ENCRYPTION_KEY` 类变量，Compose 诊断同步遮挡。37 项配置单测、4 项 Go 脱敏单测、定向 lint 和 Web 类型检查通过。本机 Edge Demo 用合成数据验证两页签默认遮挡、手动显示、再次隐藏和重开重置。
 
 - [ ] 发布外部网络校验与失败诊断（2026-11-27）。HuaWeiCloud 的 Docker Engine 日志证实 `euzhu_admin` 固定镜像已拉取成功，用实际发布快照模拟执行复现缺少外部网络 `traefik`。全局和节点项目 CD 在准备方案时检查目标节点的外部网络，执行前复查。发布结果显示节点与缺失网络，并在任务结束后刷新节点结果和日志。拉取和启动失败按已识别的 Compose 原因提供安全摘要。Go 专项 race、vet、Linux amd64 构建与真实 Docker 冒烟用例编译通过。Web lint、类型检查、生产构建及 37 项 Edge 定向回归通过。测试 PostgreSQL 无法创建隔离 schema，服务集成和改动后的真实运行验收待补。
