@@ -10,8 +10,8 @@ import { api, demoMode } from '../../lib/api'
 import type { User } from '../../features/auth/types'
 import { useI18n, type TranslationKey } from '../../lib/i18n'
 import { defaultDockerNode, filterNodesByGroup, groupFilterID, routeNodeSearch, type DockerNode, type NodeGroup, type NodeGroupFilter } from '../../lib/nodes'
-import { confirmDialog } from '../../stores/dialog'
 import { useUIStore } from '../../stores/ui'
+import { toast } from '../../stores/toast'
 import { LogoMark } from '../ui/logo-mark'
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue,
@@ -62,8 +62,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     : pathname === '/images' ? '/images'
     : pathname === '/networks' ? '/networks'
     : pathname === '/volumes' ? '/volumes' : undefined
-  const isGlobalRoute = /^\/(?:continuous-delivery|authentication|account|notifications|monitoring-history)(?:\/|$)/.test(pathname)
-    || (pathname === '/settings' && !location.hash.startsWith('cleanup'))
+  const isOverviewRoute = pathname === '/'
+  const isNodesRoute = pathname === '/nodes'
+  const isNodeScopedRoute = /^\/(?:containers|projects|images|networks|volumes)(?:\/|$)/.test(pathname)
+    || (pathname === '/settings' && location.hash.startsWith('cleanup'))
+    || pathname === '/tasks'
+    || pathname === '/audit-logs'
+  const showGroupFilter = isOverviewRoute || isNodesRoute || isNodeScopedRoute
+  const showNodeSelector = isNodeScopedRoute
+  const isGlobalRoute = !showGroupFilter && !showNodeSelector
   const routedNodeID = nodeDestination ? routeNodeSearch(location.search).node : undefined
   useEffect(() => { setMobileNavOpen(false) }, [pathname])
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), refetchInterval: 30_000 })
@@ -131,9 +138,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   ]
 
   const logout = async () => {
-    if (!await confirmDialog({ title: t('signOutTitle'), description: t('signOutDescription'), confirmLabel: t('signOut') })) return
-    await api('/auth/logout', { method: 'POST' })
-    queryClient.setQueryData(['session'], null)
+    try {
+      await api('/auth/logout', { method: 'POST' })
+      queryClient.setQueryData(['session'], null)
+    } catch (error) {
+      toast.error(zh ? '退出登录失败' : 'Failed to sign out', error instanceof Error ? error.message : String(error))
+    }
   }
 
   const NavLink = ({ entry, collapsed }: { entry: NavEntry; collapsed: boolean }) => {
@@ -144,9 +154,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         variant="ghost"
         size="sm"
         className={cn(
-          'w-full font-normal',
+          'w-full font-normal text-muted-foreground hover:text-foreground',
           collapsed ? 'justify-center px-0' : 'justify-start gap-2',
-          active && 'bg-muted font-medium text-foreground aria-expanded:bg-muted aria-expanded:text-foreground'
+          active && 'bg-card font-medium text-foreground shadow-2xs hover:bg-card dark:bg-surface dark:shadow-none dark:hover:bg-surface aria-expanded:bg-surface aria-expanded:text-foreground'
         )}
         data-active={active}
         aria-current={active ? 'page' : undefined}
@@ -164,8 +174,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     const collapsed = !sidebarOpen && !mobile
     return (
       <div className="flex h-full flex-col">
-        <div className={cn('flex h-14 items-center gap-2 px-3', collapsed && 'justify-center px-0')}>
-          <LogoMark className="size-7" />
+        <div className={cn('flex h-12 items-center gap-2 px-3', collapsed && 'justify-center px-0')}>
+          <LogoMark className="size-6" />
           {!collapsed && <span className="text-sm font-semibold">SUMA</span>}
         </div>
         <nav aria-label={zh ? '主导航' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2 pb-3">
@@ -209,12 +219,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      <aside className="hidden shrink-0 overflow-hidden transition-all lg:block" style={{ width: sidebarOpen ? 240 : 72 }}>
+      <aside className="hidden shrink-0 overflow-hidden transition-all lg:block" style={{ width: sidebarOpen ? 200 : 60 }}>
         {navigation()}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-2 px-4 md:px-6">
+        <header className="flex h-12 shrink-0 items-center gap-2 px-3 md:px-4">
           <Button
             variant="ghost"
             size="icon"
@@ -225,62 +235,66 @@ export function AppShell({ children }: { children: ReactNode }) {
             <PanelLeftOpen />
           </Button>
 
-          <div className={cn('flex min-w-0 items-center gap-2 transition-opacity', isGlobalRoute && 'opacity-80 hover:opacity-100')}>
-            <Select<NodeGroupFilter> value={currentGroupFilter} onValueChange={(value) => value && setCurrentGroupFilter(value)}>
-              <SelectTrigger aria-label={zh ? '节点 Group 筛选' : 'Node group filter'} className="w-9 px-2 [&>svg:last-child]:hidden sm:w-40 sm:pl-2.5 sm:[&>svg:last-child]:block">
-                <FolderTree className="text-muted-foreground" />
-                <SelectValue className="hidden sm:flex">
-                  <span className="truncate">{currentGroupFilter === 'all' ? (zh ? '全部 Group' : 'All groups') : selectedGroup?.name ?? (zh ? '加载中' : 'Loading')}</span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="w-auto min-w-44">
-                <SelectItem value="all">{zh ? '全部 Group' : 'All groups'}</SelectItem>
-                {(groups.data ?? []).length > 0 && <SelectSeparator />}
-                {(groups.data ?? []).map((group) => <SelectItem key={group.id} value={`group:${group.id}`}>{`${group.name} · ${group.node_count}`}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={effectiveNodeID} onValueChange={value => { if (value) selectNode(String(value)) }}>
-              <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="w-40 sm:w-56">
-                <SelectValue>
-                  {currentNode && (
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', latencyTone(currentNode).dot)} />
-                      <span className="truncate">{currentNode.name}</span>
-                      {currentOutsideFilter && <span className="hidden shrink-0 text-[10px] text-amber-600 sm:inline dark:text-amber-400">{zh ? '筛选外' : 'outside'}</span>}
-                      <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', latencyTone(currentNode).text)}>
-                        {currentNode.status === 'online' && currentNode.last_latency_ms != null ? `${currentNode.last_latency_ms}ms` : zh ? '离线' : 'offline'}
-                      </span>
-                    </span>
-                  )}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="w-auto min-w-64 sm:min-w-72">
-                {currentOutsideFilter && currentNode && <SelectGroup>
-                  <SelectLabel>{zh ? '当前上下文 · 筛选外' : 'Current context · outside filter'}</SelectLabel>
-                  <SelectItem value={currentNode.id} disabled={!currentNode.enabled}>{currentNode.name}</SelectItem>
-                </SelectGroup>}
-                {currentOutsideFilter && filteredNodes.length > 0 && <SelectSeparator />}
-                {filteredNodes.length > 0 && <SelectGroup>
-                  <SelectLabel>{zh ? '筛选内节点' : 'Filtered nodes'}</SelectLabel>
-                  {filteredNodes.map((node) => {
-                  const tone = latencyTone(node)
-                  return (
-                    <SelectItem key={node.id} value={node.id} disabled={!node.enabled}>
-                      <span className="flex w-full items-center gap-2">
-                        <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', tone.dot)} />
-                        <span className="min-w-0 whitespace-normal wrap-anywhere">{`${node.name} · ${node.connection_type.toUpperCase()}`}</span>
-                        <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', tone.text)}>
-                          {node.status === 'online' && node.last_latency_ms != null ? `${node.last_latency_ms}ms` : zh ? '离线' : 'offline'}
+          <div className="flex min-w-0 items-center gap-2">
+            {showGroupFilter && (
+              <Select<NodeGroupFilter> value={currentGroupFilter} onValueChange={(value) => value && setCurrentGroupFilter(value)}>
+                <SelectTrigger aria-label={zh ? '节点分组筛选' : 'Node group filter'} className="w-9 px-2 [&>svg:last-child]:hidden sm:w-40 sm:pl-2.5 sm:[&>svg:last-child]:block">
+                  <FolderTree className="text-muted-foreground" />
+                  <SelectValue className="hidden sm:flex">
+                    <span className="truncate">{currentGroupFilter === 'all' ? (zh ? '全部分组' : 'All groups') : selectedGroup?.name ?? (zh ? '加载中' : 'Loading')}</span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="min-w-36">
+                  <SelectItem value="all">{zh ? '全部分组' : 'All groups'}</SelectItem>
+                  {(groups.data ?? []).length > 0 && <SelectSeparator />}
+                  {(groups.data ?? []).map((group) => <SelectItem key={group.id} value={`group:${group.id}`}>{`${group.name} · ${group.node_count}`}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            {showNodeSelector && (
+              <Select value={effectiveNodeID} onValueChange={value => { if (value) selectNode(String(value)) }}>
+                <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="w-40 sm:w-56">
+                  <SelectValue>
+                    {currentNode && (
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', latencyTone(currentNode).dot)} />
+                        <span className="truncate">{currentNode.name}</span>
+                        {currentOutsideFilter && <span className="hidden shrink-0 text-[10px] text-amber-600 sm:inline dark:text-amber-400">{zh ? '筛选外' : 'outside'}</span>}
+                        <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', latencyTone(currentNode).text)}>
+                          {currentNode.status === 'online' && currentNode.last_latency_ms != null ? `${currentNode.last_latency_ms}ms` : zh ? '离线' : 'offline'}
                         </span>
                       </span>
-                    </SelectItem>
-                  )
-                  })}
-                </SelectGroup>}
-                {filteredNodes.length === 0 && <div className="px-2 py-3 text-center text-xs text-muted-foreground">{zh ? '此筛选下没有节点' : 'No nodes in this filter'}</div>}
-              </SelectContent>
-            </Select>
-            {isGlobalRoute && <Badge variant="outline" className="hidden shrink-0 font-normal text-muted-foreground md:inline-flex">{zh ? '全局视图' : 'Global view'}</Badge>}
+                    )}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {currentOutsideFilter && currentNode && <SelectGroup>
+                    <SelectLabel>{zh ? '当前节点 · 分组外' : 'Current node · outside filter'}</SelectLabel>
+                    <SelectItem value={currentNode.id} disabled={!currentNode.enabled}>{currentNode.name}</SelectItem>
+                  </SelectGroup>}
+                  {currentOutsideFilter && filteredNodes.length > 0 && <SelectSeparator />}
+                  {filteredNodes.length > 0 && <SelectGroup>
+                    <SelectLabel>{zh ? '分组内节点' : 'Filtered nodes'}</SelectLabel>
+                    {filteredNodes.map((node) => {
+                    const tone = latencyTone(node)
+                    return (
+                      <SelectItem key={node.id} value={node.id} disabled={!node.enabled}>
+                        <span className="flex w-full items-center gap-2">
+                          <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', tone.dot)} />
+                          <span className="min-w-0 whitespace-normal wrap-anywhere">{`${node.name} · ${node.connection_type.toUpperCase()}`}</span>
+                          <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', tone.text)}>
+                            {node.status === 'online' && node.last_latency_ms != null ? `${node.last_latency_ms}ms` : zh ? '离线' : 'offline'}
+                          </span>
+                        </span>
+                      </SelectItem>
+                    )
+                    })}
+                  </SelectGroup>}
+                  {filteredNodes.length === 0 && <div className="px-2 py-3 text-center text-xs text-muted-foreground">{zh ? '此分组下暂无节点' : 'No nodes in this group'}</div>}
+                </SelectContent>
+              </Select>
+            )}
+            {isGlobalRoute && <Badge variant="secondary" className="shrink-0 font-normal text-muted-foreground">{zh ? '全局视图' : 'Global view'}</Badge>}
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
@@ -315,8 +329,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="min-h-0 min-w-0 flex-1 px-4 pb-4 md:px-6 md:pb-6">
-          <div className="h-full overflow-y-auto rounded-lg bg-card px-4 py-5 md:px-6 xl:px-8">{children}</div>
+        <main className="min-h-0 min-w-0 flex-1 px-2 pb-2 md:px-3 md:pb-3">
+          <div className="h-full overflow-y-auto rounded-lg bg-card px-3 py-3.5 md:px-4 md:py-4">{children}</div>
         </main>
       </div>
 

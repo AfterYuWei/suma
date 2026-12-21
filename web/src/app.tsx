@@ -22,6 +22,7 @@ import { AuthenticationPage } from './pages/authentication'
 import { NodesPage } from './pages/nodes'
 import { AccountPage } from './pages/account'
 import { AppDialog } from './components/ui/app-dialog'
+import { Toaster } from './components/ui/toaster'
 import { Spinner } from './components/ui/spinner'
 import { TooltipProvider } from './components/ui/tooltip'
 
@@ -51,9 +52,9 @@ const monitoringHistoryDetailRoute = createRoute({ getParentRoute: () => rootRou
 const legacyMonitoringHistoryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/history/$instanceId', validateSearch: (search: Record<string, unknown>): { compare?: string } => ({ compare: typeof search.compare === 'string' ? search.compare : undefined }), beforeLoad: ({ params, search }) => { throw redirect({ to: '/monitoring-history/$instanceId', params: { instanceId: params.instanceId }, search, replace: true }) } })
 const containerDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/$containerId', component: deferred(ContainerDetailPage, 'detail'), validateSearch: routeNodeSearch, remountDeps: ({ params }) => params.containerId })
 const containerCreateRoute = createRoute({ getParentRoute: () => rootRoute, path: '/containers/new', component: deferred(ContainerCreatePage, 'resource'), validateSearch: routeNodeSearch })
-const imagesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/images', component: ImagesPage, validateSearch: routeNodeSearch })
-const networksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/networks', component: NetworksPage, validateSearch: routeNodeSearch })
-const volumesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/volumes', component: VolumesPage, validateSearch: routeNodeSearch })
+const imagesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/images', component: () => <NodeResourceRoute><ImagesPage /></NodeResourceRoute>, validateSearch: routeNodeSearch })
+const networksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/networks', component: () => <NodeResourceRoute><NetworksPage /></NodeResourceRoute>, validateSearch: routeNodeSearch })
+const volumesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/volumes', component: () => <NodeResourceRoute><VolumesPage /></NodeResourceRoute>, validateSearch: routeNodeSearch })
 const tasksRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks', component: TasksPage, validateSearch: (search: Record<string, unknown>): { tab?: string } => ({ tab: typeof search.tab === 'string' && ['schedules', 'records'].includes(search.tab) ? search.tab : undefined }) })
 const auditRoute = createRoute({ getParentRoute: () => rootRoute, path: '/audit-logs', component: AuditLogsPage })
 const projectsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/projects', component: () => <NodeResourceRoute><ComposePage /></NodeResourceRoute>, validateSearch: routeNodeSearch })
@@ -81,5 +82,5 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
 export function App() {
-  return <QueryClientProvider client={queryClient}><TooltipProvider><RouterProvider router={router} /><AppDialog /></TooltipProvider></QueryClientProvider>
+  return <QueryClientProvider client={queryClient}><TooltipProvider><RouterProvider router={router} /><AppDialog /><Toaster /></TooltipProvider></QueryClientProvider>
 }

@@ -17,11 +17,11 @@ export function ContainerPortTag({ port, className = '' }: { port: ContainerPort
 
 export function ContainerPorts({ ports, zh }: { ports: ContainerPort[]; zh: boolean }) {
   const values = [...new Map(ports.map(port => [portLabel(port), port])).values()]
-  if (!values.length) return <div className="h-10 leading-5 text-muted-foreground">—</div>
+  if (!values.length) return <div className="flex h-10 items-center text-muted-foreground">—</div>
   return <Popover>
-    <PopoverTrigger className="group grid h-10 w-full min-w-0 grid-rows-2 justify-items-center text-center font-mono leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={zh ? '查看完整端口映射' : 'View full port mappings'}>
-      {values.slice(0, 2).map((port, index) => <span key={portLabel(port)} data-slot="port-summary" className={`inline-flex h-5 min-w-0 max-w-full items-center gap-1 whitespace-nowrap ${index === 0 ? 'text-sm' : 'text-xs'}`}>
-        <ContainerPortTag port={port} className={index === 0 ? 'text-sm' : 'px-1 text-xs font-normal'} />
+    <PopoverTrigger className="group grid h-10 w-full min-w-0 grid-rows-2 justify-items-start text-left font-mono leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={zh ? '查看完整端口映射' : 'View full port mappings'}>
+      {values.slice(0, 2).map((port, index) => <span key={portLabel(port)} data-slot="port-summary" className={`inline-flex h-5 min-w-0 max-w-full items-center gap-1 whitespace-nowrap ${index === 0 ? 'text-xs' : 'text-xs'}`}>
+        <ContainerPortTag port={port} className={index === 0 ? 'text-xs' : 'px-1 text-xs font-normal'} />
         {index === 1 && values.length > 2 && <span className="shrink-0 text-muted-foreground">+{values.length - 2}</span>}
       </span>)}
     </PopoverTrigger>

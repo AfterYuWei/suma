@@ -1,13 +1,14 @@
 import { lazy, Suspense, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
-import { ArrowUpRight, ChevronDown, GripVertical, Info } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Container, GripVertical, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useI18n } from '../../lib/i18n'
 import type { DockerNode } from '../../lib/nodes'
 import { useUIStore } from '../../stores/ui'
 import { allowProjectNodeChange } from '../../lib/project-navigation-guard'
 import { useNodeOverview } from '../../features/overview/use-node-overview'
+import { useSmallScreen } from '../../features/containers/use-small-screen'
 import { memoryTopFive, nodeLoads, nodeMetricSummary, overviewBytes, type NodeMetricPoint } from '../../features/overview/observation'
 import type { FleetNode } from '../../features/overview/types'
 import { Button } from '../ui/button'
@@ -94,15 +95,24 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
     : loading.metrics ? loadingMetrics
     : incompleteMetrics ? (zh ? '汇总数据不完整' : 'Aggregate data is incomplete')
     : null
+  const navigate = useNavigate()
+  const smallScreen = useSmallScreen()
+  const [openingContainers, setOpeningContainers] = useState(false)
+  const openNodeContainers = async () => {
+    if (openingContainers) return
+    setOpeningContainers(true)
+    try { if (await allowProjectNodeChange()) await navigate({ to: '/containers', search: { node: node.id } }) }
+    finally { setOpeningContainers(false) }
+  }
   const summaryID = `node-resource-summary-${node.id}`
   const detailID = `node-resource-details-${node.id}`
-  return <motion.div layout="position" data-node-resource-id={node.id} className={cn('@container group relative min-w-0 rounded-lg', expanded ? 'bg-surface' : 'bg-surface/50 hover:bg-surface/80', isDragging && 'z-10 opacity-60')}
+  return <motion.div layout="position" data-node-resource-id={node.id} className={cn('@container group relative min-w-0 rounded-lg', expanded ? 'bg-surface' : 'bg-surface/65 hover:bg-surface', isDragging && 'z-10 opacity-60')}
     transition={{ layout: { duration: reduceMotion ? 0 : 0.2, ease: 'linear' } }}>
     <div className="relative min-w-0">
       <button type="button" aria-label={zh ? `调整 ${node.name} 节点顺序` : `Reorder ${node.name} node`} className="absolute top-2 left-1 flex size-8 shrink-0 touch-none cursor-grab items-center justify-center rounded text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [@media(pointer:coarse)]:size-11 @3xl:top-1/2 @3xl:-translate-y-1/2"
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} onKeyDown={keyboard}><GripVertical className="size-3.5" /></button>
       <button id={summaryID} type="button" aria-label={zh ? `查看 ${node.name} 资源` : `View ${node.name} resources`} aria-expanded={expanded} aria-controls={detailID} onClick={() => setExpanded(value => !value)}
-        className="grid w-full min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 rounded-md px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.9fr)] @3xl:items-center @3xl:gap-x-5 @3xl:pr-16 @3xl:pl-12 @3xl:[@media(pointer:coarse)]:pr-20">
+        className="grid w-full min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 rounded-md px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.9fr)] @3xl:items-center @3xl:gap-x-5 @3xl:pr-24 @3xl:pl-12 @3xl:[@media(pointer:coarse)]:pr-28">
         <span className="col-span-2 flex min-w-0 items-start justify-between gap-2 pr-12 pl-6 [@media(pointer:coarse)]:pr-16 [@media(pointer:coarse)]:pl-10 @3xl:col-span-1 @3xl:pr-0 @3xl:pl-0">
           <span className="block min-w-0"><span className="block break-words text-sm font-medium [overflow-wrap:anywhere]">{node.name}</span><span className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span className={cn('size-1.5 rounded-full', status.dot)} />{status.label}</span></span>
           <ChevronDown aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
@@ -113,7 +123,8 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
       </button>
       <div className="absolute top-2 right-1 flex items-center @3xl:top-1/2 @3xl:-translate-y-1/2">
         {metricsHelp && <InlineHelp variant={stale || incompleteMetrics ? 'notice' : 'help'} label={zh ? `${node.name} 指标` : `${node.name} metrics`}>{metricsHelp}</InlineHelp>}
-        <Button variant="ghost" size="icon" className="text-muted-foreground [@media(pointer:coarse)]:size-11" aria-label={zh ? `查看 ${node.name} 节点信息` : `Node information for ${node.name}`} onClick={() => setInfoOpen(true)}><Info className="size-3.5" /></Button>
+        {available && !smallScreen && <TooltipHint content={zh ? '打开容器列表' : 'Open containers'}><Button variant="ghost" size="icon" disabled={openingContainers} className="text-muted-foreground hover:text-foreground" aria-label={zh ? `打开 ${node.name} 容器` : `Open containers for ${node.name}`} onClick={() => void openNodeContainers()}><Container className="size-3.5" /></Button></TooltipHint>}
+        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:size-11" aria-label={zh ? `查看 ${node.name} 节点信息` : `Node information for ${node.name}`} onClick={() => setInfoOpen(true)}><Info className="size-3.5" /></Button>
       </div>
       <span role="status" className="sr-only">{loading.metrics ? loadingMetrics : ''}</span>
     </div>

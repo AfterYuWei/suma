@@ -1,8 +1,13 @@
+import { useResourceNode } from '../lib/node-resource-context'
+import { NodeResourceError } from '../components/shell/node-resource-route'
 import { useDateTime } from '../lib/time-zone'
 import { useLocation } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, Download, Package, Search, Tag as TagIcon, Trash2, X } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { EmptyState } from '../components/ui/empty-state'
+import { ResourceFrame } from '../components/ui/resource-frame'
+export { EmptyState, ResourceFrame }
 import { Alert, AlertAction, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -30,7 +35,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { confirmDialog, promptDialog } from '../stores/dialog'
-import { useUIStore } from '../stores/ui'
+import { toast } from '../stores/toast'
 
 interface Image { id: string; tags: string[]; digests: string[]; size: number; created: string; containers: number; architecture?: string; os?: string; author?: string; docker_version?: string; layers?: string[] }
 interface RegistryCredential { id: number; name: string; server_address: string; authorized_node_ids: string[] }
@@ -40,7 +45,8 @@ interface TaskStep { id: string; status: string; current: number; total: number;
 export function ImagesPage() {
   const { formatDateTime } = useDateTime()
 
-  const nodeID = useUIStore((state) => state.currentNodeID)
+  const node = useResourceNode()
+  const nodeID = node.id
   const client = useQueryClient()
   const [pullOpen, setPullOpen] = useState(false)
   const [pullTaskID, setPullTaskID] = useState('')
@@ -65,19 +71,26 @@ export function ImagesPage() {
     return task && ['success', 'failed', 'canceled'].includes(task.status) ? false : 1_000
   } })
   const cancelPull = useMutation({ mutationFn: (id: string) => api(nodePath(nodeID, `/tasks/${encodeURIComponent(id)}/cancel`), { method: 'POST' }), onSuccess: () => client.invalidateQueries({ queryKey: ['tasks'] }) })
-  const remove = useMutation({ mutationFn: (id: string) => api(nodePath(nodeID, `/images/${encodeURIComponent(id)}?force=false`), { method: 'DELETE' }), onMutate: () => setOperationError(''), onSuccess: (_result, id) => { if (detailImageID === id) setDetailImageID(''); client.invalidateQueries({ queryKey: ['images', nodeID] }) }, onError: (error) => setOperationError(error.message) })
+  const remove = useMutation({ mutationFn: (id: string) => api(nodePath(nodeID, `/images/${encodeURIComponent(id)}?force=false`), { method: 'DELETE' }), onMutate: () => setOperationError(''), onSuccess: (_result, id) => { if (detailImageID === id) setDetailImageID(''); toast.success(zh ? '镜像已删除' : 'Image removed'); client.invalidateQueries({ queryKey: ['images', nodeID] }) }, onError: (error) => { setOperationError(error.message); toast.error(zh ? '删除镜像失败' : 'Failed to remove image', error.message) } })
   const batchRemove = useMutation({
     mutationFn: async (ids: string[]) => Promise.allSettled(ids.map((id) => api(nodePath(nodeID, `/images/${encodeURIComponent(id)}?force=false`), { method: 'DELETE' }))),
     onMutate: () => setOperationError(''),
     onSuccess: async (results) => {
       const failed = results.filter((result) => result.status === 'rejected').length
+      const succeeded = results.length - failed
       setSelected(new Set())
-      if (failed) setOperationError(zh ? `${failed} 个镜像删除失败，正在使用或存在多个标签的镜像无法直接删除。` : `${failed} images could not be removed because they are in use or have multiple tags.`)
+      if (failed) {
+        const message = zh ? `${failed} 个镜像删除失败，使用中或多标签镜像无法直接删除。` : `${failed} images could not be removed (in use or multi-tagged).`
+        setOperationError(message)
+        toast.error(zh ? '部分镜像删除失败' : 'Some images could not be removed', message)
+      } else if (succeeded > 0) {
+        toast.success(zh ? `已删除 ${succeeded} 个镜像` : `Removed ${succeeded} image(s)`)
+      }
       await client.invalidateQueries({ queryKey: ['images', nodeID] })
     },
-    onError: (error) => setOperationError(error.message),
+    onError: (error) => { setOperationError(error.message); toast.error(zh ? '批量删除失败' : 'Batch removal failed', error.message) },
   })
-  const tag = async (row: Image) => { const value = await promptDialog({ title: t('newImageTag'), description: t('tagDescription'), confirmLabel: t('tag'), input: { label: t('newImageTag'), initialValue: row.tags?.[0] || 'repository:tag' } }); if (!value) return; await api(nodePath(nodeID, `/images/${encodeURIComponent(row.id)}/tag`), { method: 'POST', body: JSON.stringify({ reference: value }) }); await client.invalidateQueries({ queryKey: ['images', nodeID] }) }
+  const tag = async (row: Image) => { const value = await promptDialog({ title: t('newImageTag'), description: t('tagDescription'), confirmLabel: t('tag'), input: { label: t('newImageTag'), initialValue: row.tags?.[0] || 'repository:tag' } }); if (!value) return; try { await api(nodePath(nodeID, `/images/${encodeURIComponent(row.id)}/tag`), { method: 'POST', body: JSON.stringify({ reference: value }) }); toast.success(zh ? '标签已添加' : 'Tag added'); await client.invalidateQueries({ queryKey: ['images', nodeID] }) } catch (error) { toast.error(zh ? '添加标签失败' : 'Failed to add tag', error instanceof Error ? error.message : String(error)) } }
   const removeImage = async (row: Image) => { if (row.containers !== 0) return; const name = row.tags?.[0] || row.id; if (await confirmDialog({ title: t('removeImage'), description: t('removeImageDescription', { name }), confirmLabel: t('remove'), danger: true })) remove.mutate(row.id) }
   const size = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`
   const credentialOptions = [{ value: '', label: zh ? '不使用凭据（公开镜像）' : 'No credential (public image)' }, ...(credentials.data || []).filter((row) => row.authorized_node_ids?.includes(nodeID)).map((row) => ({ value: String(row.id), label: `${row.name} · ${row.server_address}` }))]
@@ -148,7 +161,14 @@ export function ImagesPage() {
   </>
 
   return <ResourceFrame title={t('images')} detail={zh ? `${query.data?.length ?? 0} 个本地镜像` : `${query.data?.length ?? 0} local images`} lead={statusStrip} action={toolbar}>
-    {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载镜像' : 'Loading images'} /> : query.isError ? <ErrorState description={query.error.message} /> : (query.data ?? []).length === 0 ? <EmptyState icon={<Package size={20} />} title={zh ? '暂无本地镜像' : 'No local images'} /> : rows.length === 0 ? <EmptyState icon={<Search size={20} />} title={zh ? '没有匹配的镜像' : 'No matching images'} detail={zh ? '调整筛选条件后再试。' : 'Adjust the filter and try again.'} /> :
+    {!!operationError && (
+      <Alert variant="destructive" className="mb-4 w-full">
+        <CircleAlert />
+        <AlertDescription>{operationError}</AlertDescription>
+        <AlertAction><Button variant="ghost" size="icon-xs" aria-label={zh ? '关闭' : 'Dismiss'} onClick={() => setOperationError('')}><X /></Button></AlertAction>
+      </Alert>
+    )}
+    {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载镜像' : 'Loading images'} /> : query.isError ? <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} /> : (query.data ?? []).length === 0 ? <EmptyState icon={<Package size={20} />} title={zh ? '暂无本地镜像' : 'No local images'} /> : rows.length === 0 ? <EmptyState icon={<Search size={20} />} title={zh ? '没有匹配的镜像' : 'No matching images'} detail={zh ? '调整筛选条件后再试。' : 'Adjust the filter and try again.'} /> :
       <><ListShell>
         <Table>
           <TableHeader>
@@ -184,7 +204,7 @@ export function ImagesPage() {
                 <TableCell>
                   <div className="flex items-center gap-1">
                     <TooltipHint content={t('tag')}><Button variant="ghost" size="icon-sm" aria-label={t('tag')} onClick={() => void tag(row)}><TagIcon /></Button></TooltipHint>
-                    <TooltipHint content={row.containers > 0 ? (zh ? '镜像正在使用中' : 'Image is in use') : t('removeImage')}><Button variant="destructive" size="icon-sm" disabled={row.containers !== 0} aria-label={t('removeImage')} onClick={() => void removeImage(row)}><Trash2 /></Button></TooltipHint>
+                    <TooltipHint content={row.containers > 0 ? (zh ? '镜像正在使用中' : 'Image is in use') : t('removeImage')}><Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" disabled={row.containers !== 0} aria-label={t('removeImage')} onClick={() => void removeImage(row)}><Trash2 /></Button></TooltipHint>
                   </div>
                 </TableCell>
               </TableRow>
@@ -192,14 +212,6 @@ export function ImagesPage() {
           </TableBody>
         </Table>
       </ListShell><ListPagination {...pagination} zh={zh} /></>}
-
-    {!!operationError && (
-      <Alert variant="destructive" className="mt-4 w-full">
-        <CircleAlert />
-        <AlertDescription>{operationError}</AlertDescription>
-        <AlertAction><Button variant="ghost" size="icon-xs" aria-label={zh ? '关闭' : 'Dismiss'} onClick={() => setOperationError('')}><X /></Button></AlertAction>
-      </Alert>
-    )}
 
     <Dialog open={pullOpen} onOpenChange={setPullOpen}>
       {pullOpen && <DialogContent className="sm:max-w-md">
@@ -325,26 +337,4 @@ function formatBytes(bytes: number) {
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${bytes} B`
-}
-
-export function ResourceFrame({ title, detail, lead, action, children, compact = false }: { eyebrow?: string; title: string; detail?: string; lead?: ReactNode; action?: ReactNode; children: ReactNode; compact?: boolean }) {
-  return <div className={`flex w-full min-w-0 flex-col items-start ${compact ? 'gap-3' : 'gap-5'}`}>
-    <header className={`flex w-full flex-wrap items-center ${compact ? 'gap-3' : 'gap-4'}`}>
-      <div className={compact ? 'flex min-w-0 items-baseline gap-2' : 'min-w-0'}>
-        <h2 className="cn-font-heading text-lg leading-none font-semibold tracking-tight">{title}</h2>
-        {detail && <p className={`${compact ? '' : 'mt-1.5'} text-sm text-muted-foreground`}>{detail}</p>}
-      </div>
-      {lead}
-      {action && <div className="ml-auto">{action}</div>}
-    </header>
-    <div className="w-full">{children}</div>
-  </div>
-}
-
-export function EmptyState({ icon, title, detail }: { icon: ReactNode; title: string; detail?: string }) {
-  return <div className="flex w-full flex-col items-center justify-center gap-1 rounded-lg bg-surface py-12 text-center">
-    <div className="mb-1.5 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-5">{icon}</div>
-    <p className="text-sm font-medium">{title}</p>
-    {detail && <p className="max-w-sm text-sm text-muted-foreground">{detail}</p>}
-  </div>
 }

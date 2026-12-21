@@ -11,8 +11,8 @@ export function ContainerNetworks({ networks, zh }: { networks?: ContainerNetwor
     </div>)}
   </div> : undefined
   return <TooltipHint content={content} className="w-full">
-    <div className="grid h-10 w-full min-w-0 grid-rows-2 justify-items-center leading-5">
-      <span className="flex min-w-0 max-w-full items-center gap-1 text-sm"><span className="truncate">{first?.name ?? (networks ? zh ? '无网络' : 'No network' : '—')}</span>{networks && networks.length > 1 && <span className="shrink-0 text-xs text-muted-foreground">+{networks.length - 1}</span>}</span>
+    <div className="grid h-10 w-full min-w-0 grid-rows-2 justify-items-start text-left leading-5">
+      <span className="flex min-w-0 max-w-full items-center gap-1 text-xs font-medium"><span className="truncate">{first?.name ?? (networks ? zh ? '无网络' : 'No network' : '—')}</span>{networks && networks.length > 1 && <span className="shrink-0 text-xs font-normal text-muted-foreground">+{networks.length - 1}</span>}</span>
       <span className="max-w-full truncate font-mono text-xs text-muted-foreground">{first?.ip_address || first?.ipv6_address || '—'}</span>
     </div>
   </TooltipHint>

@@ -19,9 +19,9 @@ import { Textarea } from '../components/ui/textarea'
 import type { GitAuthType, GitCredential, GitCredentialInput } from '../features/delivery/types'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
-import { nodesForFilteredSelection, type DockerNode } from '../lib/nodes'
+import type { DockerNode } from '../lib/nodes'
 import { confirmDialog } from '../stores/dialog'
-import { useUIStore } from '../stores/ui'
+import { toast } from '../stores/toast'
 import { ResourceFrame } from './images'
 
 type Tab = 'git' | 'registries' | 'docker-tls'
@@ -45,17 +45,17 @@ export function AuthenticationPage() {
   const registries = useQuery({ queryKey: ['registry-credentials'], queryFn: () => api<RegistryCredential[]>('/credentials/registries') })
   const tls = useQuery({ queryKey: ['docker-tls-credentials'], queryFn: () => api<TLSCredential[]>('/credentials/docker-tls') })
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes') })
-  const saveGit = useMutation({ mutationFn: (value: GitCredentialInput) => api<GitCredential>(editingGit ? `/credentials/git/${editingGit.id}` : '/credentials/git', { method: editingGit ? 'PUT' : 'POST', body: JSON.stringify(value) }), onSuccess: () => { void client.invalidateQueries({ queryKey: ['git-credentials'] }); setGitOpen(false) } })
-  const saveRegistry = useMutation({ mutationFn: (value: RegistryInput) => api<RegistryCredential>(editingRegistry ? `/credentials/registries/${editingRegistry.id}` : '/credentials/registries', { method: editingRegistry ? 'PUT' : 'POST', body: JSON.stringify(value) }), onSuccess: () => { void client.invalidateQueries({ queryKey: ['registry-credentials'] }); setRegistryOpen(false) } })
-  const saveTLS = useMutation({ mutationFn: (value: TLSInput) => api<TLSCredential>(editingTLS ? `/credentials/docker-tls/${editingTLS.id}` : '/credentials/docker-tls', { method: editingTLS ? 'PUT' : 'POST', body: JSON.stringify(value) }), onSuccess: () => { void client.invalidateQueries({ queryKey: ['docker-tls-credentials'] }); setTLSOpen(false) } })
+  const saveGit = useMutation({ mutationFn: (value: GitCredentialInput) => api<GitCredential>(editingGit ? `/credentials/git/${editingGit.id}` : '/credentials/git', { method: editingGit ? 'PUT' : 'POST', body: JSON.stringify(value) }), onSuccess: () => { toast.success(editingGit ? (zh ? 'Git 凭据已更新' : 'Git credential updated') : (zh ? 'Git 凭据已创建' : 'Git credential created')); void client.invalidateQueries({ queryKey: ['git-credentials'] }); setGitOpen(false) } })
+  const saveRegistry = useMutation({ mutationFn: (value: RegistryInput) => api<RegistryCredential>(editingRegistry ? `/credentials/registries/${editingRegistry.id}` : '/credentials/registries', { method: editingRegistry ? 'PUT' : 'POST', body: JSON.stringify(value) }), onSuccess: () => { toast.success(editingRegistry ? (zh ? '镜像仓库凭据已更新' : 'Registry credential updated') : (zh ? '镜像仓库凭据已创建' : 'Registry credential created')); void client.invalidateQueries({ queryKey: ['registry-credentials'] }); setRegistryOpen(false) } })
+  const saveTLS = useMutation({ mutationFn: (value: TLSInput) => api<TLSCredential>(editingTLS ? `/credentials/docker-tls/${editingTLS.id}` : '/credentials/docker-tls', { method: editingTLS ? 'PUT' : 'POST', body: JSON.stringify(value) }), onSuccess: () => { toast.success(editingTLS ? (zh ? 'TLS 凭据已更新' : 'TLS credential updated') : (zh ? 'TLS 凭据已创建' : 'TLS credential created')); void client.invalidateQueries({ queryKey: ['docker-tls-credentials'] }); setTLSOpen(false) } })
   const term = search.trim().toLowerCase()
   const filteredGit = useMemo(() => git.data?.filter((row) => `${row.name} ${row.auth_type} ${row.username || ''} ${row.fingerprint || ''}`.toLowerCase().includes(term)) || [], [git.data, term])
   const filteredRegistries = useMemo(() => registries.data?.filter((row) => `${row.name} ${row.server_address} ${row.auth_type} ${row.username || ''}`.toLowerCase().includes(term)) || [], [registries.data, term])
   const filteredTLS = useMemo(() => tls.data?.filter((row) => `${row.name} ${row.fingerprint}`.toLowerCase().includes(term)) || [], [tls.data, term])
   const create = () => tab === 'git' ? (setEditingGit(null), setGitInput(emptyGit()), setGitOpen(true)) : tab === 'registries' ? (setEditingRegistry(null), setRegistryInput(emptyRegistry()), setRegistryOpen(true)) : (setEditingTLS(null), setTLSInput(emptyTLS()), setTLSOpen(true))
-  const removeGit = async (row: GitCredential) => { if (row.used_by) { await confirmDialog({ title: zh ? '凭据正在使用' : 'Credential in use', description: zh ? `“${row.name}”正被 ${row.used_by} 个项目使用，请先在项目中更换认证来源。` : `“${row.name}” is used by ${row.used_by} project(s). Change those projects first.`, confirmLabel: zh ? '知道了' : 'Got it' }); return } if (!await confirmDialog({ title: zh ? '删除 Git 凭据？' : 'Delete Git credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/git/${row.id}`, { method: 'DELETE' }); await client.invalidateQueries({ queryKey: ['git-credentials'] }) }
-  const removeRegistry = async (row: RegistryCredential) => { if (!await confirmDialog({ title: zh ? '删除镜像仓库凭据？' : 'Delete registry credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/registries/${row.id}`, { method: 'DELETE' }); await client.invalidateQueries({ queryKey: ['registry-credentials'] }) }
-  const removeTLS = async (row: TLSCredential) => { if (!await confirmDialog({ title: zh ? '删除 Docker TLS 凭据？' : 'Delete Docker TLS credential?', description: zh ? '请先取消节点引用和全部授权。' : 'Detach node references and grants first.', confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/docker-tls/${row.id}`, { method: 'DELETE' }); await client.invalidateQueries({ queryKey: ['docker-tls-credentials'] }) }
+  const removeGit = async (row: GitCredential) => { if (row.used_by) { await confirmDialog({ title: zh ? '凭据正在使用' : 'Credential in use', description: zh ? `“${row.name}”正被 ${row.used_by} 个项目使用，请先在项目中更换认证来源。` : `“${row.name}” is used by ${row.used_by} project(s). Change those projects first.`, confirmLabel: zh ? '知道了' : 'Got it' }); return } if (!await confirmDialog({ title: zh ? '删除 Git 凭据？' : 'Delete Git credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/git/${row.id}`, { method: 'DELETE' }); toast.success(zh ? 'Git 凭据已删除' : 'Git credential deleted'); await client.invalidateQueries({ queryKey: ['git-credentials'] }) }
+  const removeRegistry = async (row: RegistryCredential) => { if (!await confirmDialog({ title: zh ? '删除镜像仓库凭据？' : 'Delete registry credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/registries/${row.id}`, { method: 'DELETE' }); toast.success(zh ? '镜像仓库凭据已删除' : 'Registry credential deleted'); await client.invalidateQueries({ queryKey: ['registry-credentials'] }) }
+  const removeTLS = async (row: TLSCredential) => { if (!await confirmDialog({ title: zh ? '删除 Docker TLS 凭据？' : 'Delete Docker TLS credential?', description: zh ? '请先取消节点引用和全部授权。' : 'Detach node references and grants first.', confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/docker-tls/${row.id}`, { method: 'DELETE' }); toast.success(zh ? 'TLS 凭据已删除' : 'TLS credential deleted'); await client.invalidateQueries({ queryKey: ['docker-tls-credentials'] }) }
 
   return <ResourceFrame title={zh ? '认证中心' : 'Authentication Center'} action={<Button onClick={create}><Plus data-icon="inline-start" />{zh ? '新增凭据' : 'New credential'}</Button>}>
     <div className="flex w-full flex-col gap-5">
@@ -85,11 +85,11 @@ export function AuthenticationPage() {
 
 function CredentialList({ empty, zh, children }: { empty: boolean; zh: boolean; children: ReactNode }) {
   const pagination = useListPagination(Children.toArray(children))
-  return empty ? <EmptyHint icon={<ShieldCheck className="size-6" />} title={zh ? '暂无匹配的凭据' : 'No matching credentials'} /> : <><ListShell><ul className="flex max-h-[calc(100dvh-16rem)] w-full flex-col space-y-1 overflow-y-auto overscroll-contain text-sm">{pagination.items}</ul></ListShell><ListPagination {...pagination} zh={zh} /></>
+  return empty ? <EmptyHint icon={<ShieldCheck className="size-6" />} title={zh ? '暂无匹配的凭据' : 'No matching credentials'} /> : <><ListShell><ul className="flex w-full flex-col space-y-1 text-sm">{pagination.items}</ul></ListShell><ListPagination {...pagination} zh={zh} /></>
 }
 function EmptyHint({ icon, title }: { icon: ReactNode; title: string }) { return <div className="flex w-full flex-col items-center gap-1.5 rounded-lg bg-surface py-10 text-center"><span className="text-muted-foreground">{icon}</span><p className="text-sm font-medium">{title}</p></div> }
 function CredentialRow({ icon, title, detail, meta, onEdit, onRemove }: { icon: ReactNode; title: string; detail: string; meta: string; onEdit: () => void; onRemove: () => void }) {
-  return <li className="flex items-center gap-3 px-3 py-2.5">
+  return <li className="flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-surface/80">
     <span className="shrink-0 text-muted-foreground">{icon}</span>
     <div className="min-w-0 flex-1">
       <p className="truncate font-medium">{title}</p>
@@ -97,7 +97,7 @@ function CredentialRow({ icon, title, detail, meta, onEdit, onRemove }: { icon: 
     </div>
     <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{meta}</span>
     <Button variant="ghost" size="icon-sm" aria-label="Edit" onClick={onEdit}><Pencil /></Button>
-    <Button variant="ghost" size="icon-sm" aria-label="Remove" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onRemove}><Trash2 /></Button>
+    <Button variant="ghost" size="icon-sm" aria-label="Remove" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={onRemove}><Trash2 /></Button>
   </li>
 }
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -195,9 +195,10 @@ function TLSEditor({ zh, nodes, editing, input, setInput, close, submit, error, 
 }
 
 function NodeGrantSelector({ zh, nodes, value, onChange }: { zh: boolean; nodes: DockerNode[]; value: string[]; onChange: (value: string[]) => void }) {
-  const currentGroupFilter = useUIStore((state) => state.currentGroupFilter)
-  const { filtered, outsideSelected } = nodesForFilteredSelection(nodes, currentGroupFilter, value)
-  const pagination = useListPagination(filtered)
+  const [filter, setFilter] = useState('')
+  const term = filter.trim().toLowerCase()
+  const filtered = term ? nodes.filter((node) => `${node.name} ${node.connection_type}`.toLowerCase().includes(term)) : nodes
+  const pagination = useListPagination(filtered, term)
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((item) => item !== id) : [...value, id])
   const option = (node: DockerNode) => <label key={node.id} className="flex cursor-pointer items-start gap-2">
     <Checkbox checked={value.includes(node.id)} onCheckedChange={() => toggle(node.id)} className="mt-0.5" />
@@ -209,8 +210,13 @@ function NodeGrantSelector({ zh, nodes, value, onChange }: { zh: boolean; nodes:
   return <Card className="w-full">
     <CardHeader><CardTitle className="text-sm">{zh ? '节点授权（默认不授权）' : 'Node grants (none by default)'}</CardTitle></CardHeader>
     <CardContent className="flex flex-col gap-2.5">
-      {outsideSelected.length > 0 && <div className="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5"><p className="text-xs text-amber-700 dark:text-amber-300">{zh ? '筛选外的已有授权；取消勾选前会继续保留。' : 'Existing grants outside the filter; retained until explicitly unchecked.'}</p>{outsideSelected.map(option)}</div>}
-      {filtered.length === 0 ? <p className="text-sm text-muted-foreground">{zh ? '当前 Group 筛选下暂无节点' : 'No nodes match the current group filter'}</p> : pagination.items.map(option)}
+      {nodes.length > 5 && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={zh ? '筛选节点…' : 'Filter nodes…'} className="h-8 pl-8 text-xs" />
+        </div>
+      )}
+      {filtered.length === 0 ? <p className="text-sm text-muted-foreground">{zh ? '没有匹配的节点' : 'No matching nodes'}</p> : pagination.items.map(option)}
       {filtered.length > 0 && <ListPagination {...pagination} zh={zh} hideIfSinglePage />}
     </CardContent>
   </Card>

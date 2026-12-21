@@ -194,7 +194,7 @@ for (const width of [390, 1440]) for (const language of ['en-US', 'zh-CN']) for 
     await page.screenshot({ path: `/tmp/suma-notification-channels-${language}-${theme}-${width}.png`, fullPage: true })
    }
    else if (path === '/settings#ai') await expect(page.getByRole('tab', { name: zh ? '常规设置' : 'General settings', exact: true })).toHaveAttribute('aria-selected', 'true')
-   else if (path === '/audit-logs') await expect(page.getByRole('tab', { name: zh ? '全部' : 'All', exact: true })).toHaveAttribute('aria-selected', 'true')
+   else if (path === '/audit-logs') await expect(page.getByRole('combobox', { name: zh ? '审计范围' : 'Audit scope', exact: true })).toContainText(zh ? '全部范围' : 'All scopes')
    else if (path === '/tasks#task-pull-183') await expect(page.getByRole('dialog').getByRole('heading', { name: /^Pull ghcr.io\/afteryuwei\/gateway:1\.8\.2/ })).toBeVisible()
    else if (path === '/notifications') {
     await expect(page.getByRole('heading', { name: zh ? '容器内存不足' : 'Container out of memory', exact: true })).toBeVisible()

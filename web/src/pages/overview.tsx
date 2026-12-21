@@ -63,8 +63,32 @@ export function OverviewPage() {
   const attentionCount = deliveries.filter(row => row.needsAttention).length
   const runningCount = deliveries.filter(row => row.releasing).length
 
+  const onlineNodes = nodes.filter(node => node.enabled && node.status === 'online').length
+  const offlineNodes = nodes.filter(node => node.enabled && node.status !== 'online').length
+  const visibleDeliveries = deliveries.slice(0, 6)
+
   return (
         <div className="flex w-full flex-col gap-5">
+          {!allNodes.isPending && !allNodes.isError && nodes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg bg-surface px-4 py-2.5 text-xs">
+              <span className="inline-flex items-center gap-2 text-muted-foreground">
+                <span aria-hidden="true" className={`size-1.5 rounded-full ${offlineNodes > 0 ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                {zh ? '在线节点' : 'Online nodes'}
+                <strong className="font-medium text-foreground tabular-nums">{onlineNodes} / {nodes.length}</strong>
+              </span>
+              {offlineNodes > 0 && (
+                <Link to="/nodes" className="text-destructive underline-offset-4 hover:underline tabular-nums">
+                  {zh ? `${offlineNodes} 个离线` : `${offlineNodes} offline`}
+                </Link>
+              )}
+              {cd.data && (
+                <Link to="/continuous-delivery" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground">
+                  {zh ? '持续交付' : 'Delivery'}
+                  <strong className="font-medium text-foreground tabular-nums">{deliveries.length}</strong>
+                </Link>
+              )}
+            </div>
+          )}
           <section aria-labelledby="overview-nodes-heading" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <h3 id="overview-nodes-heading" className="cn-font-heading text-base font-medium">{zh ? '节点资源' : 'Node resources'}</h3>
@@ -98,10 +122,10 @@ export function OverviewPage() {
               ? <LoadingState embedded rows={3} label={zh ? '正在加载交付项目' : 'Loading delivery projects'} />
               : cd.data && (deliveries.length === 0
                 ? <p className="py-8 text-center text-sm text-muted-foreground">{zh ? '暂无交付项目' : 'No delivery projects'}</p>
-                : <div className="flex max-h-80 flex-col space-y-1 overflow-y-auto overscroll-contain">
-                    {deliveries.map(({ project, runtime, awaiting, releasing }) => {
+                : <div className="flex flex-col space-y-1">
+                    {visibleDeliveries.map(({ project, runtime, awaiting, releasing }) => {
                       return (
-                        <div key={project.name} className="grid gap-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.75fr)_minmax(7rem,0.65fr)] sm:items-start">
+                        <div key={project.name} className="grid gap-2 rounded-md px-2 py-2.5 transition-colors hover:bg-muted/40 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.75fr)_minmax(7rem,0.65fr)] sm:items-start">
                           <div className="min-w-0">
                             <Link to="/continuous-delivery/$projectName" params={{ projectName: project.name }} className="break-words font-medium underline-offset-4 hover:underline">{project.name}</Link>
                             <div className="truncate text-xs text-muted-foreground">{project.repository_url || (zh ? '尚未配置 Git 仓库' : 'Git repository not configured')}</div>
@@ -123,6 +147,14 @@ export function OverviewPage() {
                         </div>
                       )
                     })}
+                    {deliveries.length > visibleDeliveries.length && (
+                      <div className="pt-2">
+                        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => void navigate({ to: '/continuous-delivery' })}>
+                          {zh ? `查看全部 ${deliveries.length} 个交付项目` : `View all ${deliveries.length} delivery projects`}
+                          <ArrowUpRight className="size-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </div>)}
           </CardContent>
             </Card>

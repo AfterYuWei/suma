@@ -217,7 +217,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
 
     <div className="flex flex-wrap items-center gap-3">
       {creation && !creation.created && <label className="flex items-start gap-2 text-xs text-muted-foreground"><Checkbox checked={creation.prepareAfterSave} onCheckedChange={checked => creation.onPrepareChange(!!checked)} /><span>{zh ? '保存后准备首次发布，确认前不改变容器' : 'Prepare the first release after saving; containers change only after confirmation'}</span></label>}
-      {notice && <p role={save.isError ? 'alert' : 'status'} className={cn('text-sm', save.isError ? 'text-destructive' : 'text-muted-foreground')}>{notice}</p>}
+      {notice && <p role={save.isError ? 'alert' : 'status'} aria-label={save.isError ? undefined : (zh ? '保存状态' : 'Save status')} className={cn('text-sm', save.isError ? 'text-destructive' : 'text-muted-foreground')}>{notice}</p>}
       {creation?.created ? <Button type="button" onClick={creation.onDone}>{zh ? '打开交付项目' : 'Open delivery project'}</Button> : <>
         {creation && <Button type="button" variant="outline" className="ml-auto" disabled={save.isPending} onClick={creation.onCancel}>{zh ? '取消' : 'Cancel'}</Button>}
         <Button type="submit" disabled={save.isPending || (creation && (!creation.name.trim() || !draft.node_ids.length))} className={!creation && !notice ? 'ml-auto' : ''}>{save.isPending && <Spinner />}<Save data-icon="inline-end" />{creation ? (creation.prepareAfterSave ? (zh ? '保存并准备首次发布' : 'Save and prepare first release') : (zh ? '仅创建并保存' : 'Create and save only')) : !configuration.configured ? (zh ? '连接并保存' : 'Connect and save') : (zh ? '保存发布设置' : 'Save release settings')}</Button>
@@ -249,8 +249,8 @@ type EnvironmentValues = Omit<ComponentProps<typeof EnvironmentFields>, 'variabl
 export function CDEnvironmentSettings({variables, onChange, zh, values, children}: Pick<ComponentProps<typeof EnvironmentFields>, 'variables' | 'onChange' | 'zh'> & {values: EnvironmentValues; children?: ReactNode}) {
   return (
     <SettingsSection title={zh ? '手动环境变量' : 'Manual environment variables'} description={zh
-      ? '用于 Compose 的 ${VARIABLE} 插值，覆盖环境文件中的同名值。通过 Compose 的 environment 传入容器。变量加密保存并默认隐藏，可用「显示变量值」查看。未修改的值会保留，勾选「空值」为变量赋空值，删除整行可移除变量。保存后重新同步并发布。'
-      : 'Overrides matching values from the environment file for Compose ${VARIABLE} interpolation. Use Compose environment to pass values to containers. Values are encrypted and hidden by default. Use Show variable values to inspect them. Unchanged values are kept. Select Empty to save an empty value, or remove the row to delete the variable. Sync and deploy after saving.'}>
+      ? '用于 Compose ${VARIABLE} 插值，覆盖环境文件中的同名值；加密保存并默认隐藏，保存后同步发布生效。'
+      : 'Overrides matching values from the environment file for Compose ${VARIABLE} interpolation. Encrypted and hidden by default; sync and deploy after saving.'}>
       <EnvironmentFields variables={variables} onChange={onChange} zh={zh} {...values} />
       {children}
     </SettingsSection>
@@ -323,7 +323,7 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
       <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
     </SettingsSection>
 
-    {!fixedNodeID && <SettingsSection title={zh ? '目标节点' : 'Target nodes'} description={zh ? '每次发布使用当前选中节点；回滚默认使用所选配置快照的节点。' : 'Publishing uses the currently selected nodes; rollback defaults to the selected configuration snapshot’s nodes.'}>
+    {!fixedNodeID && <SettingsSection title={zh ? '目标节点' : 'Target nodes'} description={zh ? '保存后，新发布只使用选中的节点。取消勾选不会停止已有容器，回滚默认使用历史快照中的节点。' : 'After saving, new releases use only selected nodes. Deselecting a node leaves existing containers running. Rollback defaults to the historical snapshot’s nodes.'}>
       {nodes.isError && <p role="alert" className="text-xs text-destructive">{nodes.error.message}</p>}
       <TargetSelector nodes={nodes.data || []} value={draft.node_ids} zh={zh} onChange={(node_ids) => setDraft((current) => ({ ...current, node_ids }))} />
     </SettingsSection>}
@@ -366,7 +366,7 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
       </label>
     </SettingsSection>
 
-    <SettingsSection title="Webhook" description={zh ? 'Webhook 触发 Git 检查，轮询仍会继续。支持 GitHub、GitLab 的 Push 事件和使用 Bearer Secret 的通用 JSON Webhook。' : 'Webhooks trigger a Git check while polling continues. Supports GitHub or GitLab push events and generic JSON webhooks using a bearer secret.'}>
+    <SettingsSection title="Webhook" description={zh ? '收到推送时立即触发 Git 检查（支持 GitHub、GitLab 与通用 JSON Bearer Secret）。' : 'Triggers an immediate Git check on push (GitHub, GitLab, or generic JSON bearer secret).'}>
       <label className="flex w-fit cursor-pointer items-center gap-2">
         <Checkbox checked={draft.webhook_enabled} onCheckedChange={(checked) => setDraft((current) => ({ ...current, webhook_enabled: !!checked }))} />
         <span className="text-sm">{zh ? '启用仓库 Webhook' : 'Enable repository webhook'}</span>

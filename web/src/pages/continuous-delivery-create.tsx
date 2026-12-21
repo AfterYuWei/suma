@@ -76,7 +76,7 @@ export function ContinuousDeliveryCreatePage() {
     <Button type="button" size="sm" variant="ghost" className="-ml-2 self-start text-muted-foreground" onClick={() => void navigate({ to: '/continuous-delivery' })}>
       <ChevronLeft />{zh ? '持续交付' : 'Continuous Delivery'}
     </Button>
-    <ResourceFrame title={zh ? '新建交付项目' : 'New delivery project'} lead={<InlineHelp label={zh ? '交付入口说明' : 'delivery mode'}>{zh ? '适合由 Git 仓库统一编排单个或多个节点的发布与回滚；若仅需给某个现有节点项目就地绑定 Git，也可在「项目 → 项目详情 → 发布」中配置。' : 'Orchestrate Git releases and rollbacks across one or more target nodes. To bind Git to an existing single-node project in place, open Projects → Project detail → Publish.'}</InlineHelp>}>
+    <ResourceFrame title={zh ? '新建交付项目' : 'New delivery project'} lead={<InlineHelp label={zh ? '交付入口说明' : 'delivery mode'}>{zh ? '通过 Git 编排单/多节点发布与回滚；单节点现有项目也可在项目详情「发布」页签中直接绑定。' : 'Orchestrate Git releases across nodes, or bind an existing single-node project in its Publish tab.'}</InlineHelp>}>
       {nodes.isError ? <ErrorState description={nodes.error.message} /> : !configuration ? <LoadingState compact label={zh ? '正在加载目标节点' : 'Loading target nodes'} /> : <CDSettings
         projectName={createdName.current || name}
         configuration={configuration}

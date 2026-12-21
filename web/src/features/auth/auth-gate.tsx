@@ -63,7 +63,7 @@ function AuthForm({ setup, pending, error, initialValues, onSubmit }: { setup: b
   }
   return <form onSubmit={submit} autoComplete="on" className="flex w-full flex-col gap-4">
     {setup && <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
-      <p className="text-muted-foreground">{zh ? '在部署主机的终端运行下面的指令，直接取得最新初始化密钥。自定义容器名时请替换 suma。密钥 30 分钟后过期；过期后重启尚未初始化的容器，再运行指令。' : 'Run this command on the deployment host to print the latest initialization key. Replace suma if you use a different container name. The key expires after 30 minutes; restart the uninitialized container and run the command again.'}</p>
+      <p className="text-muted-foreground">{zh ? '在部署主机运行以下指令获取初始化密钥（30 分钟有效；自定义容器名请替换 suma）：' : 'Run this on the host to print the initialization key (valid 30 min; replace suma if renamed):'}</p>
       <code className="select-all whitespace-pre-wrap break-all rounded bg-background p-2 font-mono text-[11px]">{setupKeyCommand}</code>
       <Button type="button" variant="outline" size="sm" className="self-start" onClick={async () => { try { await navigator.clipboard.writeText(setupKeyCommand); setCommandCopied(true) } catch { setCommandCopied(false) } }}><Copy />{commandCopied ? (zh ? '已复制指令' : 'Command copied') : (zh ? '复制指令' : 'Copy command')}</Button>
     </div>}

@@ -54,14 +54,17 @@ export function ContinuousDeliveryDetailPage() {
   })
   const removeProject = async (force: boolean) => {
     const request = {
-      title: force ? (zh ? '强制删除持续交付项目？' : 'Force delete delivery project?') : (zh ? '删除持续交付项目？' : 'Delete delivery project?'),
+      title: force ? (zh ? `强制删除 ${projectName}？` : `Force delete ${projectName}?`) : (zh ? `删除 ${projectName}？` : `Delete ${projectName}?`),
       description: force
-        ? (zh ? `将立即终止并移除“${projectName}”的 Compose 容器、网络和孤立容器，然后删除项目记录、Release、Git 工作区和项目文件。默认同时永久删除命名存储卷及其中的数据。` : `Immediately stop and remove the Compose containers, networks, and orphans for “${projectName}”, then delete its project record, releases, Git worktree, and files. Named volumes and their data are permanently deleted by default.`)
-        : (zh ? `将删除“${projectName}”的项目记录、Git 工作区和项目文件，但不会停止或删除仍在运行的容器。` : `This removes “${projectName}”, its Git worktree, and project files. Running containers are not stopped or removed.`),
+        ? (zh ? '此操作不可撤销，默认会一并删除项目命名卷。' : 'Cannot be undone; named volumes are deleted by default.')
+        : (zh ? '仅删除交付记录与本地文件，运行中的容器不受影响。' : 'Removes delivery records and files; running containers stay.'),
+      details: force
+        ? (zh ? ['移除：容器、网络、孤立容器、发布记录与 Git 工作区', '存储卷：默认一并清空（可勾选下方保留）'] : ['Removed: containers, networks, orphans, release records, and Git worktree', 'Volumes: deleted by default (check below to keep)'])
+        : undefined,
       confirmLabel: force ? (zh ? '强制删除' : 'Force delete') : (zh ? '删除项目' : 'Delete project'),
       danger: true,
-      input: { label: zh ? `输入 ${projectName} 以确认` : `Type ${projectName} to confirm`, requiredValue: projectName },
-      ...(force ? { checkbox: { label: zh ? '保留命名存储卷和其中的数据' : 'Preserve named volumes and their data', description: zh ? '勾选后仅删除容器和网络，不删除由此 Compose 项目声明的命名卷。' : 'When selected, containers and networks are removed, but named volumes declared by this Compose project are kept.' } } : {}),
+      input: { label: zh ? `输入 ${projectName} 确认` : `Type ${projectName} to confirm`, requiredValue: projectName },
+      ...(force ? { checkbox: { label: zh ? '保留命名存储卷与数据' : 'Preserve named volumes and data', description: zh ? '仅删除容器和网络。' : 'Only remove containers and networks.' } } : {}),
     }
     const result = force ? await promptWithCheckboxDialog(request) : await promptDialog(request)
     const confirmed = typeof result === 'string' ? result : result?.value
@@ -113,7 +116,12 @@ export function ContinuousDeliveryDetailPage() {
         {latest && <section className="section-surface space-y-3"><h3 className="text-sm font-medium">{zh ? `最近发布 #${latest.id}` : `Latest publication #${latest.id}`}</h3><p className="text-xs text-muted-foreground">{shortCommit(latest.commit_sha)} · {zh ? `成功 ${latest.attempts.filter(attempt => attempt.status === 'succeeded').length}，失败 ${failed.length}` : `${latest.attempts.filter(attempt => attempt.status === 'succeeded').length} succeeded, ${failed.length} failed`}</p>{latest.failure_reason && <InlineStatus tone="error">{latest.failure_reason}</InlineStatus>}{failed.map(attempt => <p key={attempt.id} className="break-words text-xs text-destructive">{attempt.node_name || attempt.node_id} · {attempt.failure_reason || (zh ? '查看任务日志确认失败阶段' : 'Inspect task logs for the failing stage')}</p>)}<div className="flex flex-wrap gap-2">{failed.length > 0 && <Button size="sm" disabled={!canPublish || actionPending} onClick={() => flow.start({operation: 'retry', source_record_id: latest.id})}>{zh ? `重试失败节点（${failed.length}）` : `Retry failed nodes (${failed.length})`}</Button>}{failed.length > 0 && <Button variant="outline" size="sm" disabled={!canPublish || actionPending} onClick={() => flow.start({operation: 'restore-failed', source_record_id: latest.id})}>{zh ? '恢复失败节点' : 'Restore failed nodes'}</Button>}{latest.task_id && <Button variant="outline" size="sm" onClick={() => { if (latest.task_id) flow.resume(latest.task_id) }}>{zh ? '查看本次结果' : 'Inspect this publication'}</Button>}</div></section>}
       </div>}
       {view === 'Records' && isGit && <DeliveryRecords projectName={projectName} recordID={initialView.record} releases={releasesQuery.data ?? []} busy={actionPending} canDeliver={canPublish} zh={zh} onRollback={record => flow.start({operation: record.images_pinned ? 'restore' : 'reapply', source_record_id: record.id})} onRetry={record => flow.start({operation: 'retry', source_record_id: record.id})} onRestoreFailed={record => flow.start({operation: 'restore-failed', source_record_id: record.id})} />}
-      {view === 'Settings' && <><div className="mb-4 flex justify-end"><Button size="sm" variant="outline" onClick={() => void navigate({to: '/tasks', search: {tab: 'schedules'}})}>{zh ? '任务中心管理' : 'Manage in task center'}</Button></div><CDSettings projectName={projectName} configuration={configuration} zh={zh} onSaved={value => { client.setQueryData(['delivery-configuration', projectName], value); void client.invalidateQueries({queryKey: ['delivery-projects']}) }} /></>}
+      {view === 'Settings' && <><div className="mb-4 flex justify-end"><Button size="sm" variant="outline" onClick={() => void navigate({to: '/tasks', search: {tab: 'schedules'}})}>{zh ? '任务中心管理' : 'Manage in task center'}</Button></div><CDSettings projectName={projectName} configuration={configuration} zh={zh} onSaved={value => {
+        client.setQueryData(['delivery-configuration', projectName], value)
+        for (const queryKey of [['delivery-projects'], ['delivery-project', projectName], ['delivery-drift', projectName], ['cd-overview']]) {
+          void client.invalidateQueries({ queryKey })
+        }
+      }} /></>}
     </ResourceFrame>
     {flow.panel}
   </div>

@@ -2,7 +2,6 @@ import { AlertTriangle } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useI18n } from '../../lib/i18n'
 import { finishDialog, useDialogStore } from '../../stores/dialog'
-import { Alert, AlertDescription } from './alert'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
 import {
@@ -32,49 +31,45 @@ export function AppDialog() {
 
   return <Dialog open={!!request} onOpenChange={(open) => { if (!open) finishDialog(null) }}>
     <DialogContent showCloseButton={false}>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {request?.danger && <AlertTriangle className="size-4 text-destructive" aria-hidden="true" />}
+            {request?.danger && <AlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden="true" />}
             {request?.title}
           </DialogTitle>
           {request?.description && <DialogDescription>{request.description}</DialogDescription>}
           {request?.details && (
-            <ul className="max-h-[35dvh] space-y-1.5 overflow-y-auto overscroll-contain rounded-md bg-muted/45 p-2.5 text-sm [overflow-wrap:anywhere]">
+            <ul className="max-h-[35dvh] list-disc space-y-1 overflow-y-auto overscroll-contain rounded-md bg-surface py-2.5 pr-3 pl-6 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
               {request.details.map((detail, index) => <li key={index}>{detail}</li>)}
             </ul>
           )}
         </DialogHeader>
-        <div className="flex w-full flex-col items-start gap-3">
-          {request?.danger && (
-            <Alert variant="destructive">
-              <AlertTriangle />
-              <AlertDescription>{t('dangerWarning')}</AlertDescription>
-            </Alert>
-          )}
-          {request?.input && (
-            <div className="flex w-full flex-col items-start gap-1.5">
-              <label className="w-full">
-                <span className="mb-1.5 block text-sm font-medium">{request.input.label}</span>
-                <Input autoFocus value={value} onChange={(event) => setValue(event.target.value)} placeholder={request.input.placeholder} aria-invalid={!valid} />
+        {(request?.input || request?.checkbox) && (
+          <div className="flex w-full flex-col items-start gap-3">
+            {request?.input && (
+              <div className="flex w-full flex-col items-start gap-1.5">
+                <label className="w-full">
+                  <span className="mb-1.5 block text-sm font-medium">{request.input.label}</span>
+                  <Input autoFocus value={value} onChange={(event) => setValue(event.target.value)} placeholder={request.input.placeholder} aria-invalid={!valid} />
+                </label>
+                {request.input.requiredValue && (
+                  <p className={`text-xs ${valid ? 'text-muted-foreground' : 'text-destructive'}`}>
+                    {t('typeToConfirm', { value: request.input.requiredValue })}
+                  </p>
+                )}
+              </div>
+            )}
+            {request?.checkbox && (
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <Checkbox checked={checked} onCheckedChange={(next) => setChecked(Boolean(next))} className="mt-0.5" />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm">{request.checkbox.label}</span>
+                  {request.checkbox.description && <span className="text-xs text-muted-foreground">{request.checkbox.description}</span>}
+                </span>
               </label>
-              {request.input.requiredValue && (
-                <p className={`text-xs ${valid ? 'text-muted-foreground' : 'text-destructive'}`}>
-                  {t('typeToConfirm', { value: request.input.requiredValue })}
-                </p>
-              )}
-            </div>
-          )}
-          {request?.checkbox && (
-            <label className="flex items-start gap-2.5">
-              <Checkbox checked={checked} onCheckedChange={(next) => setChecked(Boolean(next))} className="mt-0.5" />
-              <span className="flex flex-col gap-0.5">
-                <span className="text-sm">{request.checkbox.label}</span>
-                {request.checkbox.description && <span className="text-xs text-muted-foreground">{request.checkbox.description}</span>}
-              </span>
-            </label>
-          )}
-        </div>
+            )}
+          </div>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => finishDialog(null)}>{request?.cancelLabel || t('cancel')}</Button>
           {request?.choices?.map((choice) => (

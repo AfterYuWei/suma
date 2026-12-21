@@ -15,15 +15,15 @@ export function dockerSocketHeaders(allowed: boolean): HeadersInit | undefined {
 export async function confirmDockerSocketMount(compose: string, zh: boolean): Promise<boolean | null> {
   if (!composeMountsDockerSocket(compose)) return false
   const first = await confirmDialog({
-    title: zh ? '允许容器访问 Docker Socket？' : 'Allow container access to the Docker socket?',
-    description: zh ? '挂载 /var/run/docker.sock 会让容器拥有对该 Docker 节点的完全控制权，包括创建特权容器、读取宿主机文件和删除资源。' : 'Mounting /var/run/docker.sock gives the container full control of this Docker node, including creating privileged containers, reading host files, and deleting resources.',
+    title: zh ? '允许挂载 Docker Socket？' : 'Allow Docker socket mount?',
+    description: zh ? '容器将获得该 Docker 节点的完整控制权（等同宿主机 root 级风险）。' : 'The container will gain full control of this Docker node.',
     confirmLabel: zh ? '继续' : 'Continue',
     danger: true,
   })
   if (!first) return null
   const second = await confirmDialog({
     title: zh ? '再次确认 Docker Socket 挂载' : 'Confirm Docker socket mount again',
-    description: zh ? '这等同于将节点管理权交给该容器。仅当你完全信任镜像及其内部程序时才允许。' : 'This effectively gives the container administrative control of the node. Allow it only when you fully trust the image and everything running inside it.',
+    description: zh ? '仅在完全信任该镜像及其运行代码时允许。' : 'Allow only if you fully trust this image and its code.',
     confirmLabel: zh ? '允许挂载' : 'Allow mount',
     danger: true,
   })

@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Spinner } from '../components/ui/spinner'
 import { api } from '../lib/api'
 import { useI18n, type TranslationKey } from '../lib/i18n'
+import { toast } from '../stores/toast'
 import { type Language, type Theme, useUIStore } from '../stores/ui'
 import { ResourceFrame } from './images'
 
@@ -49,7 +50,17 @@ function GeneralSettings() {
   const { theme, setTheme, language, setLanguage } = useUIStore()
   const { t } = useI18n()
   const query = useQuery({ queryKey: ['settings'], queryFn: () => api<Record<string, string>>('/settings') })
-  const save = useMutation({ mutationFn: (values: Record<string, string>) => api<Record<string, string>>('/settings', { method: 'PUT', body: JSON.stringify(values) }), onSuccess: (saved) => { client.setQueryData(['settings'], saved); void client.invalidateQueries({ queryKey: ['settings'] }) } })
+  const save = useMutation({
+    mutationFn: (values: Record<string, string>) => api<Record<string, string>>('/settings', { method: 'PUT', body: JSON.stringify(values) }),
+    onSuccess: (saved) => {
+      client.setQueryData(['settings'], saved)
+      void client.invalidateQueries({ queryKey: ['settings'] })
+      toast.success(t('settingsSaved'))
+    },
+    onError: (error) => {
+      toast.error(language === 'zh-CN' ? '保存设置失败' : 'Failed to save settings', error.message)
+    },
+  })
   const [values, setValues] = useState<Record<string, string> | null>(null)
   const initializedRef = useRef(false)
   useEffect(() => {
@@ -116,7 +127,6 @@ function GeneralSettings() {
         ))}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={save.isPending || timezoneInvalid}>{save.isPending ? <Spinner className="size-4" /> : <Save className="size-4" />}{t('saveChanges')}</Button>
-          {save.isSuccess && <span className="text-sm text-emerald-600 dark:text-emerald-400">{t('settingsSaved')}</span>}
           {save.isError && <span className="text-sm text-destructive">{save.error.message}</span>}
         </div>
       </form>

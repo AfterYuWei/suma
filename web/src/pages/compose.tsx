@@ -102,7 +102,7 @@ export function ComposePage() {
   const batch = useMutation({ mutationFn: ({ names, action }: { names: string[]; action: string }) => api(nodePath(nodeID, '/projects/batch'), { method: 'POST', body: JSON.stringify({ backend: 'compose', names, action }) }), onSuccess: async () => { setSelected(new Set()); await Promise.all(['projects', 'containers', 'container-runtime', 'container-metrics', 'tasks'].map(key => client.invalidateQueries({ queryKey: [key, nodeID] }))) } })
   const runBatch = async (action: string) => {
     if (!selectedRows.length) return
-    if (action === 'down' && !await confirmDialog({ title: zh ? `Down ${selectedRows.length} 个项目？` : `Down ${selectedRows.length} projects?`, description: zh ? '移除项目容器和网络，保留托管文件和命名卷。' : 'Remove project containers and networks; retain managed files and named volumes.', confirmLabel: 'Down', danger: true })) return
+    if (action === 'down' && !await confirmDialog({ title: zh ? `停止并移除 ${selectedRows.length} 个项目？` : `Down ${selectedRows.length} projects?`, description: zh ? '移除项目容器和网络，保留托管文件和命名卷。' : 'Remove project containers and networks; retain managed files and named volumes.', confirmLabel: zh ? '停止并移除' : 'Down', danger: true })) return
     batch.mutate({ names: selectedRows.map(row => row.name), action })
   }
   const toggleRow = (name: string, checked: boolean) => setSelected(old => { const next = new Set(old); if (checked) next.add(name); else next.delete(name); return next })
@@ -163,7 +163,7 @@ export function ComposePage() {
   </ResourceFrame>
 }
 function actionLabel(action: string, zh: boolean) {
-  const values: Record<string, [string, string]> = { up: ['启动', 'Start'], start: ['启动现有容器', 'Start existing containers'], stop: ['停止', 'Stop'], restart: ['重启', 'Restart'], update: ['更新', 'Update'], down: ['Down', 'Down'], remove: ['删除', 'Remove'], cleanup: ['删除清理', 'Delete and clean'] }
+  const values: Record<string, [string, string]> = { up: ['启动', 'Start'], start: ['启动现有容器', 'Start existing containers'], stop: ['停止', 'Stop'], restart: ['重启', 'Restart'], update: ['更新', 'Update'], down: ['停止并移除', 'Down'], remove: ['删除', 'Remove'], cleanup: ['删除清理', 'Delete and clean'] }
   return values[action]?.[zh ? 0 : 1] ?? action
 }
 
@@ -201,7 +201,7 @@ function ProjectActions({ row, zh, onLogs, onTakeover, onFeedback, onMenuChange,
   })
   const run = async (name: string) => {
     if (action.isPending || remove.isPending) return
-    if (name === 'down' && !await confirmDialog({ title: `Down ${row.name}?`, description: zh ? '将移除项目容器和网络。' : 'Project containers and networks will be removed.', confirmLabel: 'Down', danger: true })) return
+    if (name === 'down' && !await confirmDialog({ title: zh ? `停止并移除 ${row.name}？` : `Down ${row.name}?`, description: zh ? '移除项目容器和网络，保留托管文件与命名卷。' : 'Project containers and networks will be removed.', confirmLabel: zh ? '停止并移除' : 'Down', danger: true })) return
     action.mutate(name)
   }
   const removeProject = async () => {
@@ -222,7 +222,7 @@ function ProjectActions({ row, zh, onLogs, onTakeover, onFeedback, onMenuChange,
     <ActionIcon label={row.managed && row.deployment_mode !== 'cd' ? (zh ? '编辑项目' : 'Edit Project') : (zh ? '查看项目' : 'View Project')}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }}>{row.managed ? <Pencil /> : <Eye />}</Link></ActionIcon>
     {row.managed && supported(primaryAction === 'stop' ? 'stop' : primaryAction === 'start' ? 'start' : 'deploy') && <ActionIcon label={actionLabel(primaryAction, zh)} disabled={busy} onClick={() => void run(primaryAction)}>{action.isPending ? <Spinner /> : primaryAction === 'stop' ? <Square /> : <Play />}</ActionIcon>}
     <DropdownMenu onOpenChange={onMenuChange}><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={zh ? '更多项目操作' : 'More project actions'}><MoreHorizontal /></Button>} /><DropdownMenuContent align="end">
-      {row.managed ? <>{supported('restart') && <DropdownMenuItem onClick={onUpdates}>{updateCount > 0 ? <ArrowUpCircle /> : <RefreshCw />}{zh ? '镜像更新设置' : 'Image update settings'}{updateCount > 0 && <span className="ml-auto text-xs text-warning">{updateCount}</span>}</DropdownMenuItem>}{supported('restart') && <DropdownMenuItem onClick={() => void run('restart')}><RefreshCw />{actionLabel('restart', zh)}</DropdownMenuItem>}{supported('deploy') && <DropdownMenuItem variant="destructive" onClick={() => void run('down')}><PowerOff />Down</DropdownMenuItem>}{supported('delete') && <DropdownMenuItem variant="destructive" onClick={() => void removeProject()}><Trash2 />{zh ? '删除项目' : 'Remove Project'}</DropdownMenuItem>}</> : <>{supported('takeover') && <DropdownMenuItem onClick={onTakeover}><Download />{zh ? '接管项目' : 'Take over Project'}</DropdownMenuItem>}{supported('cleanup') && <DropdownMenuItem variant="destructive" onClick={() => void cleanupProject()}><Trash2 />{zh ? '删除并清理项目' : 'Delete and clean Project'}</DropdownMenuItem>}</>}
+      {row.managed ? <>{supported('restart') && <DropdownMenuItem onClick={onUpdates}>{updateCount > 0 ? <ArrowUpCircle /> : <RefreshCw />}{zh ? '镜像更新设置' : 'Image update settings'}{updateCount > 0 && <span className="ml-auto text-xs text-warning">{updateCount}</span>}</DropdownMenuItem>}{supported('restart') && <DropdownMenuItem onClick={() => void run('restart')}><RefreshCw />{actionLabel('restart', zh)}</DropdownMenuItem>}{supported('deploy') && <DropdownMenuItem variant="destructive" onClick={() => void run('down')}><PowerOff />{actionLabel('down', zh)}</DropdownMenuItem>}{supported('delete') && <DropdownMenuItem variant="destructive" onClick={() => void removeProject()}><Trash2 />{zh ? '删除项目' : 'Remove Project'}</DropdownMenuItem>}</> : <>{supported('takeover') && <DropdownMenuItem onClick={onTakeover}><Download />{zh ? '接管项目' : 'Take over Project'}</DropdownMenuItem>}{supported('cleanup') && <DropdownMenuItem variant="destructive" onClick={() => void cleanupProject()}><Trash2 />{zh ? '删除并清理项目' : 'Delete and clean Project'}</DropdownMenuItem>}</>}
     </DropdownMenuContent></DropdownMenu>
   </div>
 }

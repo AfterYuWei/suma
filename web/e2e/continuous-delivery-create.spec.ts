@@ -97,15 +97,15 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
   })
 }
 
-test('drafts survive canceled navigation and global node switches', async ({ page }) => {
+test('drafts survive canceled navigation and global routes hide node selector', async ({ page }) => {
   await setup(page)
   const form = await basics(page, 'preserved-delivery')
   await form.getByRole('button', { name: 'Cancel', exact: true }).click()
   const guard = page.getByRole('dialog', { name: 'Discard unsaved delivery configuration?', exact: true })
   await guard.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(form.getByLabel('Project name', { exact: true })).toHaveValue('preserved-delivery')
-  await page.getByRole('combobox', { name: 'Current Docker node', exact: true }).click()
-  await page.getByRole('option').filter({ hasText: 'edge-hk' }).click()
+  await expect(page.getByRole('combobox', { name: 'Current Docker node', exact: true })).toHaveCount(0)
+  await expect(page.getByText('Global view', { exact: true })).toBeVisible()
   await expect(form.getByLabel('Git Clone URL', { exact: true })).toHaveValue('https://git.example.com/team/deploy.git')
   await expect(form.getByRole('checkbox', { name: /homelab-01/ })).toBeChecked()
   await form.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -181,7 +181,7 @@ test('complete form remains available when editing an existing delivery project'
   await form.getByLabel('Git Clone URL', { exact: true }).fill('https://git.example.com/updated/deploy.git')
   await form.getByRole('button', { name: 'Save release settings', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(form.getByRole('status')).toHaveText('Continuous delivery configuration saved.')
+  await expect(form.getByRole('status', { name: 'Save status', exact: true })).toHaveText('Continuous delivery configuration saved.')
   expect((await configuration(page, 'gateway-prod')).repository.clone_url).toBe('https://git.example.com/updated/deploy.git')
 })
 
@@ -229,7 +229,7 @@ test('manual variables can be preserved, replaced, emptied and removed in delive
   const saveSettings = async () => {
     await edit.getByRole('button', { name: 'Save release settings', exact: true }).click()
     await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(edit.getByRole('status')).toHaveText('Continuous delivery configuration saved.')
+    await expect(edit.getByRole('status', { name: 'Save status', exact: true })).toHaveText('Continuous delivery configuration saved.')
     await expect(edit.getByLabel('Variable name 1', { exact: true })).toHaveValue('PASSWORD')
   }
   await saveSettings()

@@ -4,13 +4,15 @@ import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { Button } from '../components/ui/button'
+import { EmptyState } from '../components/ui/empty-state'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../components/ui/input-group'
 import { LoadingState } from '../components/ui/loading-state'
 import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
 import { useListPagination } from '../components/ui/use-list-pagination'
+import { ResourceFrame } from '../components/ui/resource-frame'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { StatusBadge } from '../components/ui/status-badge'
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import type { User } from '../features/auth/types'
 import { api } from '../lib/api'
@@ -18,7 +20,6 @@ import { displayDockerId } from '../lib/docker-id'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { useUIStore } from '../stores/ui'
-import { ResourceFrame } from './images'
 
 interface Audit { id: number; scope: 'control_plane' | 'node'; node_id?: string; node_name?: string; user_id?: number; username?: string; action: string; resource_type: string; resource_name: string; ip: string; result: string; created_at: string; source?: string; task_id?: string; details?: string }
 
@@ -49,27 +50,42 @@ export function AuditLogsPage() {
   })
   const pagination = useListPagination(rows, `${scope}:${resultFilter}:${term}`)
 
-  const toolbar = <div className="flex flex-wrap items-center gap-2">
+  const scopeItems = [
+    { value: 'all', label: zh ? '全部范围' : 'All scopes' },
+    { value: 'current', label: zh ? '当前节点' : 'Current node' },
+    { value: 'control_plane', label: zh ? '控制平面' : 'Control plane' },
+  ]
+
+  const toolbar = <div className="flex w-full flex-wrap items-center gap-2">
     <div className="flex flex-wrap gap-1">
       {([['all', zh ? '全部结果' : 'All results'], ['success', zh ? '成功' : 'Success'], ['failed', zh ? '失败 / 拒绝' : 'Failed / denied']] as const).map(([value, label]) => (
         <Button key={value} size="sm" variant={resultFilter === value ? 'secondary' : 'ghost'} onClick={() => setResultFilter(value)}>{label}</Button>
       ))}
     </div>
-    <InputGroup className="w-52 sm:w-64">
-      <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
-      <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={zh ? '搜索操作、资源、节点或 IP…' : 'Search action, resource, node or IP…'} aria-label={zh ? '筛选审计日志' : 'Filter audit logs'} />
-      {!!filter && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空筛选' : 'Clear filter'} onClick={() => setFilter('')}><X /></InputGroupButton></InputGroupAddon>}
-    </InputGroup>
-    <Tabs value={scope} onValueChange={(value) => setScope(value as typeof scope)}><TabsList><TabsTrigger value="all">{zh ? '全部' : 'All'}</TabsTrigger><TabsTrigger value="current">{zh ? '当前节点' : 'Current node'}</TabsTrigger><TabsTrigger value="control_plane">{zh ? '控制平面' : 'Control plane'}</TabsTrigger></TabsList></Tabs>
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      <Select items={scopeItems} value={scope} onValueChange={(value) => { if (value) setScope(value as typeof scope) }}>
+        <SelectTrigger size="sm" className="w-32" aria-label={zh ? '审计范围' : 'Audit scope'}><SelectValue /></SelectTrigger>
+        <SelectContent align="end">
+          {scopeItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <InputGroup className="w-52 sm:w-64">
+        <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
+        <InputGroupInput value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={zh ? '搜索操作、资源、节点或 IP…' : 'Search action, resource, node or IP…'} aria-label={zh ? '筛选审计日志' : 'Filter audit logs'} />
+        {!!filter && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空筛选' : 'Clear filter'} onClick={() => setFilter('')}><X /></InputGroupButton></InputGroupAddon>}
+      </InputGroup>
+    </div>
   </div>
 
   return (
-    <ResourceFrame title={t('auditLogs')} action={toolbar}>
-      {query.isPending
-        ? <LoadingState compact label={zh ? '正在加载审计日志' : 'Loading audit logs'} />
-        : rows.length === 0
-          ? <p className="py-12 text-center text-sm text-muted-foreground">{allRows.length > 0 ? (zh ? '没有匹配的审计记录' : 'No matching audit records') : (zh ? '暂无审计记录' : 'No audit records')}</p>
-          : (
+    <ResourceFrame title={t('auditLogs')}>
+      <div className="flex w-full flex-col gap-4">
+        {toolbar}
+        {query.isPending
+          ? <LoadingState compact label={zh ? '正在加载审计日志' : 'Loading audit logs'} />
+          : rows.length === 0
+            ? <EmptyState icon={<Search />} title={allRows.length > 0 ? (zh ? '没有匹配的审计记录' : 'No matching audit records') : (zh ? '暂无审计记录' : 'No audit records')} />
+            : (
               <>
                 <ListShell><Table>
                   <TableHeader>
@@ -105,6 +121,7 @@ export function AuditLogsPage() {
                 <ListPagination {...pagination} zh={zh} />
               </>
             )}
+      </div>
     </ResourceFrame>
   )
 }

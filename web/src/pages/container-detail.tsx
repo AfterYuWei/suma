@@ -19,6 +19,7 @@ import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
 import { confirmDialog, promptDialog } from '../stores/dialog'
+import { toast } from '../stores/toast'
 import { ContainerOverviewDiagnostics } from '../components/docker/container-observation'
 import { ResourceFrame } from './images'
 
@@ -50,9 +51,17 @@ export function ContainerDetailPage() {
   })
   const query = useQuery({ queryKey: ['container', nodeID, containerId], queryFn: ({ signal }) => api<ContainerDetail>(containerPath, { signal }), refetchInterval: 10_000 })
   const environmentPagination = useListPagination(query.data?.environment ?? [])
-  const action = useMutation({ mutationFn: (name: string) => api(`${containerPath}/${name}`, { method: 'POST' }), onSuccess: () => { client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['containers', nodeID] }); client.invalidateQueries({ queryKey: ['container-runtime', nodeID] }); client.invalidateQueries({ queryKey: ['container-diagnostics', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['container-metrics', nodeID] }) } })
-  const rename = async () => { const name = await promptDialog({ title: t('renameContainer'), confirmLabel: t('save'), input: { label: t('newContainerName'), initialValue: query.data?.name } }); if (!name) return; await api(containerPath, { method: 'PATCH', body: JSON.stringify({ name }) }); await Promise.all([client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }), client.invalidateQueries({ queryKey: ['containers', nodeID] })]) }
-  const remove = async () => { const name = query.data?.name ?? containerId; if (!await confirmDialog({ title: t('removeContainer'), description: t('removeContainerDescription', { name }), confirmLabel: t('remove'), danger: true })) return; await api(containerPath, { method: 'DELETE' }); await Promise.all([client.invalidateQueries({ queryKey: ['containers', nodeID] }), client.invalidateQueries({ queryKey: ['container-metrics', nodeID] })]); bypassNavigationPrompt.current = true; void navigate({ to: '/containers', search: { node: nodeID } }) }
+  const action = useMutation({
+    mutationFn: (name: string) => api(`${containerPath}/${name}`, { method: 'POST' }),
+    onSuccess: (_data, name) => {
+      const labelMap: Record<string, [string, string]> = { start: ['容器已启动', 'Container started'], stop: ['容器已停止', 'Container stopped'], restart: ['容器已重启', 'Container restarted'], pause: ['容器已暂停', 'Container paused'], unpause: ['容器已恢复', 'Container resumed'], kill: ['已强制终止容器', 'Container killed'] }
+      toast.success(labelMap[name]?.[zh ? 0 : 1] ?? (zh ? '操作已完成' : 'Action completed'))
+      client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['containers', nodeID] }); client.invalidateQueries({ queryKey: ['container-runtime', nodeID] }); client.invalidateQueries({ queryKey: ['container-diagnostics', nodeID, containerId] }); client.invalidateQueries({ queryKey: ['container-metrics', nodeID] })
+    },
+    onError: (error) => toast.error(zh ? '操作失败' : 'Action failed', error.message),
+  })
+  const rename = async () => { const name = await promptDialog({ title: t('renameContainer'), confirmLabel: t('save'), input: { label: t('newContainerName'), initialValue: query.data?.name } }); if (!name) return; try { await api(containerPath, { method: 'PATCH', body: JSON.stringify({ name }) }); toast.success(zh ? '容器已重命名' : 'Container renamed'); await Promise.all([client.invalidateQueries({ queryKey: ['container', nodeID, containerId] }), client.invalidateQueries({ queryKey: ['containers', nodeID] })]) } catch (error) { toast.error(zh ? '重命名失败' : 'Rename failed', error instanceof Error ? error.message : String(error)) } }
+  const remove = async () => { const name = query.data?.name ?? containerId; if (!await confirmDialog({ title: t('removeContainer'), description: t('removeContainerDescription', { name }), confirmLabel: t('remove'), danger: true })) return; try { await api(containerPath, { method: 'DELETE' }); toast.success(zh ? '容器已删除' : 'Container removed'); await Promise.all([client.invalidateQueries({ queryKey: ['containers', nodeID] }), client.invalidateQueries({ queryKey: ['container-metrics', nodeID] })]); bypassNavigationPrompt.current = true; void navigate({ to: '/containers', search: { node: nodeID } }) } catch (error) { toast.error(zh ? '删除失败' : 'Removal failed', error instanceof Error ? error.message : String(error)) } }
   const kill = async () => { const name = query.data?.name ?? containerId; if (await confirmDialog({ title: t('killContainer'), description: t('killContainerDescription', { name }), confirmLabel: zh ? '强制终止' : 'Force kill', danger: true })) action.mutate('kill') }
   if (query.isPending) return <LoadingState label={zh ? '正在加载容器详情' : 'Loading container details'} rows={6} />
   if (!query.data) return <NodeResourceError node={node} error={query.error} missing={zh ? '此节点上已找不到该容器。' : 'This container was not found on this node.'} retry={() => void query.refetch()} />

@@ -146,14 +146,23 @@ test('diagnostics and health disclose controlled facts and close with focus rest
   await expect(popup).toContainText('No health check configured')
 })
 
+const toggleColumns = async (page: Page, names: string[], zh = false) => {
+  await page.getByRole('button', { name: zh ? '列显示' : 'Columns', exact: true }).click()
+  for (const name of names) {
+    await page.getByRole('menuitemcheckbox', { name, exact: true }).click()
+  }
+  await page.keyboard.press('Escape')
+}
+
 test('network summaries use list data and show all addresses without extra reads', async ({ page }) => {
   const state = await setup(page)
   state.rows[0].networks!.push({ name: 'private', ipv6_address: 'fd01::2' })
   await page.goto('/containers')
-  const row = rowFor(page, 'suma'), network = row.getByRole('cell').nth(5)
+  const row = rowFor(page, 'suma')
   await expect(page.locator('tbody tr')).toHaveCount(containers.length)
   await expect(row.getByRole('cell')).toHaveCount(10)
   await expect(row.getByRole('cell').first().getByRole('button')).toHaveCount(0)
+  const network = row.getByRole('cell').nth(5)
   await expect(network).toHaveText('app_default+1172.20.0.2')
   await network.getByText('app_default', { exact: true }).hover()
   const tooltip = page.locator('[data-slot="tooltip-content"]')
@@ -163,6 +172,10 @@ test('network summaries use list data and show all addresses without extra reads
   await expect(tooltip).toContainText('fd01::2')
   expect(state.calls.some(call => call.endsWith('/overview'))).toBe(false)
   expect(state.calls.filter(call => /GET .*containers\/[^/]+$/.test(call) && !call.endsWith('/runtime') && !call.endsWith('/metrics'))).toHaveLength(0)
+  await toggleColumns(page, ['Network'])
+  await expect(row.getByRole('cell')).toHaveCount(9)
+  await toggleColumns(page, ['Network'])
+  await expect(row.getByRole('cell')).toHaveCount(10)
   const search = page.getByRole('textbox', { name: 'Filter containers' })
   for (const text of ['private', '172.20.0.2', 'fd01::2']) {
     await search.fill(text)
@@ -424,11 +437,14 @@ test('health, limits, stopped containers and partial metadata remain distinct', 
   await expect(rowFor(page, 'redis')).toContainText('Unknown')
   await expect(rowFor(page, 'postgres')).toContainText('CPU —')
   await expect(rowFor(page, 'postgres')).toContainText('— / 1.00 GB')
-  await expect(rowFor(page, 'postgres').getByRole('button', { name: 'Files', exact: true })).toBeDisabled()
+  await rowFor(page, 'postgres').getByRole('button', { name: 'More actions', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Files', exact: true })).toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Escape')
   await rowFor(page, 'suma').getByText('Up 34d 0h', { exact: true }).hover()
-  await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible()
-  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText('Started at:')
-  await expect(page.locator('[data-slot="tooltip-content"]')).not.toContainText('Up 34 days')
+  const startedTooltip = page.locator('[data-slot="tooltip-content"][data-open]')
+  await expect(startedTooltip).toBeVisible()
+  await expect(startedTooltip).toContainText('Started at:')
+  await expect(startedTooltip).not.toContainText('Up 34 days')
 })
 
 test('rates recover after failures and reset on restart or rollback', async ({ page }) => {
@@ -520,13 +536,13 @@ test('port tags fit five-digit mappings and keep protocols distinct', async ({ p
   const ports = rowFor(page, 'suma').getByRole('button', { name: 'View full port mappings' })
   await expect(ports.locator('[data-slot="port-summary"]')).toHaveText(['65535:65535', '65535:65535/udp+1'])
   const layout = await ports.evaluate(button => {
-    const bounds = button.getBoundingClientRect(), center = (bounds.left + bounds.right) / 2
+    const bounds = button.getBoundingClientRect()
     return [...button.children].map(line => {
       const rect = line.getBoundingClientRect()
-      return { height: rect.height, centered: Math.abs((rect.left + rect.right) / 2 - center) < 0.5, fits: rect.left >= bounds.left && rect.right <= bounds.right }
+      return { height: rect.height, leftAligned: Math.abs(rect.left - bounds.left) < 1, fits: rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5 }
     })
   })
-  expect(layout).toEqual([{ height: 20, centered: true, fits: true }, { height: 20, centered: true, fits: true }])
+  expect(layout).toEqual([{ height: 20, leftAligned: true, fits: true }, { height: 20, leftAligned: true, fits: true }])
   expect(await ports.locator('[data-slot="port-mapping"] .truncate').evaluateAll(labels => labels.every(label => label.scrollWidth <= label.clientWidth + 1))).toBe(true)
   await expect(rowFor(page, 'vaultwarden').getByRole('cell').nth(6)).toHaveText('81')
   await expect(rowFor(page, 'redis').getByRole('cell').nth(6)).toHaveText('—')
@@ -543,11 +559,11 @@ test('search covers project and all ports, and shortcuts preserve node actions',
   await search.fill('32832'); await expect(rowFor(page, 'suma')).toBeVisible()
   await search.fill(''); const row = rowFor(page, 'suma')
   await expect(row.getByRole('link', { name: 'project-suma', exact: true })).toHaveAttribute('href', '/projects/compose/project-suma?node=local')
-  await row.getByRole('button', { name: 'Restart', exact: true }).click()
-  await expect.poll(() => state.calls).toContain(`POST /nodes/local/containers/${containers[0].id}/restart`)
   await row.getByRole('button', { name: 'More actions', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await page.getByRole('menuitem', { name: 'Restart', exact: true }).click()
+  await expect.poll(() => state.calls).toContain(`POST /nodes/local/containers/${containers[0].id}/restart`)
+  await expect(page.locator('[data-slot="toast"]')).toContainText('Container restarted')
   await row.getByRole('button', { name: 'Logs', exact: true }).click()
   await expect(page).toHaveURL(`/containers/${containers[0].id}?node=local#logs`)
 })
@@ -588,7 +604,7 @@ for (const width of [390, 1440, 1870]) for (const language of ['zh-CN', 'en-US']
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     const scroll = page.locator('[data-slot="table-container"]')
     const dimensions = await scroll.evaluate(element => ({ visible: element.clientWidth, total: element.scrollWidth }))
-    if (width === 1870) expect(dimensions.total).toBe(dimensions.visible)
+    if (width >= 1440) expect(dimensions.total).toBe(dimensions.visible)
     else expect(dimensions.total).toBeGreaterThan(dimensions.visible)
     await scroll.evaluate(element => { element.scrollLeft = element.scrollWidth })
     await expect(row.getByRole('button', { name: language === 'zh-CN' ? '更多操作' : 'More actions', exact: true })).toBeInViewport()
@@ -601,7 +617,6 @@ for (const width of [390, 1440, 1870]) for (const language of ['zh-CN', 'en-US']
     await page.clock.runFor(500)
     await expect(page.getByRole('tooltip')).toBeHidden()
     await page.screenshot({ path: `/tmp/suma-containers-${language}-${theme}-${width}.png` })
-
   })
 }
 

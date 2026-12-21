@@ -646,12 +646,12 @@ export function ComposeDetailPage() {
           {!project.managed && (
             <Alert className="w-full pr-28">
               <AlertTitle>
-                {zh ? '外部 Compose Project' : 'External Compose Project'}
+                {zh ? '外部 Compose 项目' : 'External Compose project'}
               </AlertTitle>
               <AlertDescription>
                 {zh
-                  ? 'SUMA 已按 Compose Project 聚合全部 Service 和容器实例。接管会分析完整 Project 并生成可复核的配置草稿，不会立即部署。'
-                  : 'SUMA aggregated every Service and Container Instance. Takeover analyzes the complete Project and creates a reviewable draft without deploying it.'}
+                  ? '接管仅分析并生成配置草稿，不会立即重启容器。'
+                  : 'Takeover analyzes the project and creates a reviewable draft without deploying immediately.'}
               </AlertDescription>
               <AlertAction>
                 <Button
@@ -673,13 +673,9 @@ export function ComposeDetailPage() {
                   {zh ? '尚未由 SUMA 部署' : 'Not deployed by SUMA yet'}
                 </AlertTitle>
                 <AlertDescription>
-                  {project.metadata.takeover_source === 'manual'
-                    ? zh
-                      ? '接管保存了你直接填写的配置，没有改变现有容器。首次部署时 Compose 会按该配置重建或调整容器、网络与孤立容器，请在执行前复核。'
-                      : 'Takeover saved the configuration you wrote directly and did not change existing containers. The first deployment will recreate or adjust containers, networks, and orphans to match it; review before continuing.'
-                    : zh
-                      ? '接管没有改变现有容器。首次部署可能重建容器、改变资源或处理孤立容器，请在执行前复核。'
-                      : 'Takeover did not change existing containers. The first deployment may recreate containers, change resources, or handle orphans; review before continuing.'}
+                  {zh
+                    ? '接管未改动现有容器；首次部署时将按当前配置同步容器与网络，请先复核。'
+                    : 'Takeover left existing containers unchanged. Review before the first deployment reconciles them.'}
                 </AlertDescription>
               </Alert>
             )}

@@ -8,7 +8,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      className="relative max-h-[calc(100dvh-16rem)] w-full overflow-auto overscroll-contain"
+      className="relative w-full overflow-x-auto"
     >
       <table
         data-slot="table"
@@ -57,7 +57,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "transition-colors hover:bg-surface/80 has-aria-expanded:bg-surface/80 data-[state=selected]:bg-muted",
         className
       )}
       {...props}
