@@ -17,6 +17,7 @@ import (
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/docker"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AgentEnrollmentInput struct {
@@ -305,7 +306,85 @@ func (s *Service) AuthenticateAgent(ctx context.Context, id, credential string, 
 	return nil
 }
 
-func (s *Service) ActivateAgent(ctx context.Context, id, version string, session <-chan struct{}) error {
+const engineMismatch = "Agent Docker Engine ID does not match the node"
+
+type EngineChange struct {
+	ID               string `json:"id"`
+	EngineID         string `json:"engine_id"`
+	PreviousEngineID string `json:"previous_engine_id"`
+	credentialHash   string
+	expires          time.Time
+}
+
+func (s *Service) attachEngineChange(v *View) {
+	if v.ConnectionType != ConnectionAgent || !v.Enabled || v.AgentEnrollment == nil || v.AgentEnrollment.LastError != engineMismatch {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change, ok := s.changes[v.ID]
+	if ok && !time.Now().Before(change.expires) {
+		delete(s.changes, v.ID)
+		return
+	}
+	if ok && change.PreviousEngineID == v.EngineID {
+		v.EngineChange = &change
+	}
+}
+
+func (s *Service) ConfirmEngineChange(ctx context.Context, id string, input EngineChange) error {
+	s.engineMu.Lock()
+	defer s.engineMu.Unlock()
+	s.mu.Lock()
+	change, ok := s.changes[id]
+	s.mu.Unlock()
+	stale := errors.New("Agent or Docker Engine changed; refresh and review the latest connection")
+	if !ok || change.ID != input.ID || change.EngineID != input.EngineID || change.PreviousEngineID != input.PreviousEngineID || !time.Now().Before(change.expires) {
+		return stale
+	}
+	if err := s.ensureUniqueEngine(ctx, id, change.EngineID); err != nil {
+		return err
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var credential database.AgentCredential
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("node_id = ? AND revoked_at IS NULL", id).First(&credential).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return stale
+			}
+			return err
+		}
+		if credential.SecretHash != change.credentialHash {
+			return stale
+		}
+		result := tx.Model(&database.Node{}).Where("id = ? AND enabled AND connection_type = ? AND engine_id = ?", id, ConnectionAgent, change.PreviousEngineID).Updates(map[string]any{
+			"engine_id": change.EngineID, "engine_version": "", "status": "offline", "last_error": "", "last_checked_at": nil, "last_latency_ms": 0, "agent_version": "", "agent_connected_at": nil,
+		})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return stale
+		}
+		updated := tx.Model(&database.AgentEnrollment{}).Where("node_id = ? AND last_error = ?", id, engineMismatch).Update("last_error", "")
+		if updated.Error != nil {
+			return updated.Error
+		}
+		if updated.RowsAffected != 1 {
+			return stale
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	delete(s.changes, id)
+	s.mu.Unlock()
+	s.invalidate(id)
+	return nil
+}
+
+func (s *Service) ActivateAgent(ctx context.Context, id, version, credential string, session <-chan struct{}) error {
 	if s.agents == nil || !s.agents.Active(id, session) {
 		return errors.New("Agent is offline")
 	}
@@ -343,8 +422,29 @@ func (s *Service) ActivateAgent(ctx context.Context, id, version string, session
 		return s.agentActivationError(id, errors.New("Agent node is disabled"))
 	}
 	if row.EngineID != "" && row.EngineID != info.ID {
-		return s.agentActivationError(id, errors.New("Agent Docker Engine ID does not match the node"))
+		if row.ConnectionType == ConnectionAgent && row.Enabled && validEngineID.MatchString(info.ID) && s.agents.Active(id, session) {
+			// Keep an open review valid across retries only for the same
+			// authenticated Agent and the same pair of Engines.
+			hash := hashSecret(credential)
+			s.mu.Lock()
+			change := s.changes[id]
+			if change.EngineID != info.ID || change.PreviousEngineID != row.EngineID || change.credentialHash != hash || time.Now().After(change.expires) {
+				key, err := randomSecret()
+				if err != nil {
+					s.mu.Unlock()
+					return err
+				}
+				change = EngineChange{ID: key, EngineID: info.ID, PreviousEngineID: row.EngineID, credentialHash: hash}
+			}
+			change.expires = time.Now().Add(2 * time.Minute)
+			s.changes[id] = change
+			s.mu.Unlock()
+		}
+		return s.agentActivationError(id, errors.New(engineMismatch))
 	}
+	s.mu.Lock()
+	delete(s.changes, id)
+	s.mu.Unlock()
 	if err := s.ensureUniqueEngine(ctx, id, info.ID); err != nil {
 		return s.agentActivationError(id, err)
 	}

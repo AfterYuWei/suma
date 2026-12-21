@@ -87,6 +87,21 @@ func registerAgentRoutes(router *gin.Engine, v1 *gin.RouterGroup, deps Dependenc
 		recordAudit(c, deps.Audit, "agent.revoke", "node", view.ID, "success")
 		success(c, gin.H{"node_id": view.ID})
 	})
+	v1.POST("/nodes/:nodeID/agent/confirm-engine", requireAuth(deps.Auth), func(c *gin.Context) {
+		id := c.Param("nodeID")
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2048)
+		var input node.EngineChange
+		if c.ShouldBindJSON(&input) != nil {
+			failure(c, 400, 20513, "Invalid Engine confirmation")
+			return
+		}
+		if err := deps.Nodes.ConfirmEngineChange(c.Request.Context(), id, input); err != nil {
+			failure(c, 409, 20515, err.Error())
+			return
+		}
+		recordAudit(c, deps.Audit, "agent.engine.confirm", "node", fmt.Sprintf("%s: %s -> %s", id, input.PreviousEngineID, input.EngineID), "success")
+		success(c, gin.H{"node_id": id})
+	})
 	v1.POST("/nodes/:nodeID/agent/replace-engine", requireAuth(deps.Auth), func(c *gin.Context) {
 		publicURL, ok := agentPublicURL(c, deps)
 		if !ok {
@@ -198,11 +213,12 @@ func registerAgentTransport(router *gin.Engine, v1 *gin.RouterGroup, deps Depend
 		// Revocation may occur between authentication and attaching the session.
 		// Recheck after attachment so that session cannot bypass the disconnect.
 		protocol, _ := strconv.Atoi(c.GetHeader("X-SUMA-Agent-Protocol"))
-		if err := deps.Nodes.AuthenticateAgent(c.Request.Context(), id, strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "), protocol); err != nil {
+		credential := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+		if err := deps.Nodes.AuthenticateAgent(c.Request.Context(), id, credential, protocol); err != nil {
 			deps.Agents.Detach(id, done)
 			return
 		}
-		if err := deps.Nodes.ActivateAgent(c.Request.Context(), id, c.GetHeader("X-SUMA-Agent-Version"), done); err != nil {
+		if err := deps.Nodes.ActivateAgent(c.Request.Context(), id, c.GetHeader("X-SUMA-Agent-Version"), credential, done); err != nil {
 			slog.Warn("agent activation failed", "node_id", id, "error", err)
 			_ = ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseInternalServerErr, "Agent activation failed; check the node error in SUMA"), time.Now().Add(time.Second))
 			deps.Agents.Detach(id, done)

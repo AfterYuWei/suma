@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -146,7 +147,12 @@ func registerNodeRoutes(router *gin.Engine, v1 *gin.RouterGroup, deps Dependenci
 			failure(c, http.StatusNotFound, 20004, "Docker node not found")
 			return
 		}
-		if err := deps.Nodes.Delete(c.Request.Context(), row.ID); err != nil {
+		if err := deps.Nodes.DeleteWithOptions(c.Request.Context(), row.ID, c.Query("revoke_grants") == "true"); err != nil {
+			var projects node.TargetConflict
+			if errors.As(err, &projects) {
+				c.JSON(http.StatusConflict, envelope{Code: 20006, Message: err.Error(), Data: gin.H{"projects": projects}})
+				return
+			}
 			failure(c, http.StatusConflict, 20006, err.Error())
 			return
 		}

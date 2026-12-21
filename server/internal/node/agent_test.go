@@ -427,3 +427,52 @@ func TestAgentEngineReplacementRejectsUnconfirmedChanges(t *testing.T) {
 		t.Fatalf("failed replacement revoked original credential: %v", err)
 	}
 }
+
+func TestAgentEngineConfirmationRequiresFreshAuthenticatedObservation(t *testing.T) {
+	s := agentTestService(t)
+	ctx := context.Background()
+	issued, err := s.IssueAgentEnrollment(ctx, AgentEnrollmentInput{Name: "Edge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, credential, err := s.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Model(&database.Node{}).Where("id = ?", id).Updates(map[string]any{"enabled": true, "engine_id": "old", "status": "offline"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Model(&database.Node{}).Where("id = ?", "local").Update("engine_id", "occupied").Error; err != nil {
+		t.Fatal(err)
+	}
+	s.agentActivationError(id, errors.New(engineMismatch))
+	change := EngineChange{ID: "observation", PreviousEngineID: "old", EngineID: "new", credentialHash: hashSecret(credential), expires: time.Now().Add(time.Minute)}
+	for _, tc := range []struct {
+		name   string
+		modify func(*EngineChange)
+	}{
+		{"expired", func(c *EngineChange) { c.expires = time.Now().Add(-time.Minute) }},
+		{"different credential", func(c *EngineChange) { c.credentialHash = hashSecret("different") }},
+		{"occupied", func(c *EngineChange) { c.EngineID = "occupied" }},
+		{"previous binding changed", func(c *EngineChange) { c.PreviousEngineID = "stale" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := change
+			tc.modify(&candidate)
+			s.changes[id] = candidate
+			if err := s.ConfirmEngineChange(ctx, id, candidate); err == nil {
+				t.Fatal("unexpected acceptance")
+			}
+			if v, err := s.Get(ctx, id); err != nil || v.EngineID != "old" {
+				t.Fatalf("binding changed: %+v %v", v, err)
+			}
+		})
+	}
+	s.changes[id] = change
+	if err := s.RevokeAgent(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfirmEngineChange(ctx, id, change); err == nil {
+		t.Fatal("revoked Agent accepted")
+	}
+}

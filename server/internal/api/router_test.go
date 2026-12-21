@@ -387,6 +387,45 @@ func TestNodeGroupHTTPAndFleetFiltering(t *testing.T) {
 	if err := db.Model(&database.AuditLog{}).Where("action IN ?", []string{"node_group.create", "node_group.delete"}).Count(&auditCount).Error; err != nil || auditCount != 2 {
 		t.Fatalf("group audit count = %d, err = %v", auditCount, err)
 	}
+
+	t.Run("delete node with grants only after detaching CD", func(t *testing.T) {
+		project := database.DeliveryProject{Name: "batch", DeploymentName: "batch"}
+		if err := db.Create(&project).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"orphan", "local"} {
+			for _, row := range []any{
+				&database.DeliveryProjectNode{ProjectID: project.ID, NodeID: id},
+				&database.DockerTLSCredentialNode{CredentialID: 1, NodeID: id},
+				&database.GitCredentialNode{CredentialID: 1, NodeID: id},
+				&database.RegistryCredentialNode{CredentialID: 1, NodeID: id},
+			} {
+				if err := db.Create(row).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		const path = "/api/v1/nodes/orphan"
+		const revoke = "?revoke_grants=true"
+		if res := request(http.MethodDelete, path+revoke, ""); res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), `"projects":["batch"]`) {
+			t.Fatalf("CD conflict = %d %s", res.Code, res.Body.String())
+		}
+		if err := db.Where("project_id = ? AND node_id = ?", project.ID, "orphan").Delete(&database.DeliveryProjectNode{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if res := request(http.MethodDelete, path, ""); res.Code != http.StatusConflict {
+			t.Fatalf("unconfirmed removal = %d", res.Code)
+		}
+		if res := request(http.MethodDelete, path+revoke, ""); res.Code != http.StatusOK {
+			t.Fatalf("confirmed removal = %d %s", res.Code, res.Body.String())
+		}
+		for _, grant := range []any{&database.DockerTLSCredentialNode{}, &database.GitCredentialNode{}, &database.RegistryCredentialNode{}} {
+			var ids []string
+			if err := db.Model(grant).Where("credential_id = ?", 1).Pluck("node_id", &ids).Error; err != nil || len(ids) != 1 || ids[0] != "local" {
+				t.Fatalf("%T retained nodes = %v, err = %v", grant, ids, err)
+			}
+		}
+	})
 }
 
 func TestAuthenticationLifecycle(t *testing.T) {

@@ -120,6 +120,14 @@ func TestAgentRevocationDuringControlHandshake(t *testing.T) {
 }
 
 func TestAgentEnrollmentAndDockerRuntimeOverWSS(t *testing.T) {
+	testAgentReconnect(t, false)
+}
+
+func TestConfirmDetectedEngineOverWSS(t *testing.T) {
+	testAgentReconnect(t, true)
+}
+
+func testAgentReconnect(t *testing.T, confirmDetected bool) {
 	gin.SetMode(gin.TestMode)
 	root := t.TempDir()
 	observationID := strings.Repeat("c", 64)
@@ -651,7 +659,37 @@ func TestAgentEnrollmentAndDockerRuntimeOverWSS(t *testing.T) {
 			if err != nil || failed.EngineID != "replacement-engine" || failed.Status == "online" || failed.AgentEnrollment == nil || !strings.Contains(failed.AgentEnrollment.LastError, "does not match") {
 				t.Fatalf("replacement bypassed Engine verification: %+v %v", failed, err)
 			}
-			engineID.Store("replacement-engine")
+			expectedEngine := "replacement-engine"
+			if confirmDetected {
+				expectedEngine = "agent-engine"
+				if failed.EngineChange == nil || failed.EngineChange.EngineID != "agent-engine" {
+					t.Fatal("missing detected Engine")
+				}
+				confirmPath := "/api/v1/nodes/" + issued.NodeID + "/agent/confirm-engine"
+				body, err := json.Marshal(failed.EngineChange)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(body), replacementCredential) {
+					t.Fatal("credential exposed in observation")
+				}
+				if invalid := adminRequest(http.MethodPost, confirmPath, strings.Replace(string(body), "agent-engine", "other-engine", 1)); invalid.Code != 409 {
+					t.Fatal("unobserved engine accepted")
+				}
+				if confirmed := adminRequest(http.MethodPost, confirmPath, string(body)); confirmed.Code != 200 {
+					t.Fatalf("confirmation failed: %d %s", confirmed.Code, confirmed.Body.String())
+				}
+				if repeat := adminRequest(http.MethodPost, confirmPath, string(body)); repeat.Code != 409 {
+					t.Fatal("duplicate confirmation accepted")
+				}
+
+				var confirmationAudit database.AuditLog
+				if err := db.Where("action = ?", "agent.engine.confirm").First(&confirmationAudit).Error; err != nil || !strings.Contains(confirmationAudit.ResourceName, "replacement-engine -> agent-engine") {
+					t.Fatal("missing confirmation audit")
+				}
+			} else {
+				engineID.Store(expectedEngine)
+			}
 			replacementControl, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", replacementHeaders)
 			if err != nil {
 				t.Fatal(err)
@@ -661,13 +699,13 @@ func TestAgentEnrollmentAndDockerRuntimeOverWSS(t *testing.T) {
 			deadline := time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
 				ready, err := nodes.Get(context.Background(), issued.NodeID)
-				if err == nil && ready.Status == "online" && ready.EngineID == "replacement-engine" && ready.AgentEnrollment != nil && ready.AgentEnrollment.LastError == "" {
+				if err == nil && ready.Status == "online" && ready.EngineID == expectedEngine && ready.AgentEnrollment != nil && ready.AgentEnrollment.LastError == "" {
 					runtime, err := nodes.Runtime(context.Background(), issued.NodeID)
 					if err != nil {
 						t.Fatal(err)
 					}
 					defer runtime.Close()
-					if info, err := runtime.Info(context.Background()); err != nil || info.ID != "replacement-engine" {
+					if info, err := runtime.Info(context.Background()); err != nil || info.ID != expectedEngine {
 						t.Fatalf("replacement runtime failed: %+v %v", info, err)
 					}
 					return

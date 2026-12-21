@@ -9,6 +9,7 @@ export interface DockerNode {
   tls_credential_id?: number
   enabled: boolean
   engine_id?: string
+  engine_change?: { id: string; previous_engine_id: string; engine_id: string }
   engine_version?: string
   status: 'unknown' | 'pairing' | 'online' | 'offline' | 'incompatible'
   agent_version?: string

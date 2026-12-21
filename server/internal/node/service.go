@@ -56,6 +56,7 @@ type Input struct {
 }
 
 type View struct {
+	EngineChange     *EngineChange        `json:"engine_change,omitempty"`
 	ID               string               `json:"id"`
 	Name             string               `json:"name"`
 	ConnectionType   string               `json:"connection_type"`
@@ -105,6 +106,7 @@ type Service struct {
 	secrets         *secret.Store
 	mu              sync.Mutex
 	engineMu        sync.Mutex
+	changes         map[string]EngineChange // guarded by mu
 	claimMu         sync.Mutex
 	clients         map[string]cachedClient
 	runtimeGates    map[string]chan struct{}
@@ -154,7 +156,7 @@ func (s *Service) Stop() {
 }
 
 func NewService(db *gorm.DB, secrets *secret.Store, bootstrapHost string) (*Service, error) {
-	s := &Service{db: db, secrets: secrets, clients: map[string]cachedClient{}, runtimeGates: map[string]chan struct{}{}, clientRevisions: map[string]uint64{}}
+	s := &Service{changes: make(map[string]EngineChange), db: db, secrets: secrets, clients: map[string]cachedClient{}, runtimeGates: map[string]chan struct{}{}, clientRevisions: map[string]uint64{}}
 	var count int64
 	if err := db.Model(&database.Node{}).Count(&count).Error; err != nil {
 		return nil, err
@@ -202,18 +204,14 @@ func NewService(db *gorm.DB, secrets *secret.Store, bootstrapHost string) (*Serv
 	if err := db.Model(&database.AuditLog{}).Where("scope = ? AND node_id = ? AND node_name = ''", task.ScopeNode, local.ID).Update("node_name", local.Name).Error; err != nil {
 		return nil, err
 	}
-	var projects []database.DeliveryProject
-	if err := db.Find(&projects).Error; err != nil {
+	// A legacy owner is only a fallback for projects without explicit targets.
+	// Replaying it on every boot would undo a saved target removal.
+	if err := db.Exec(`
+		INSERT INTO delivery_project_nodes (project_id, node_id, created_at)
+		SELECT p.id, p.node_id, CURRENT_TIMESTAMP FROM delivery_projects p
+		WHERE NOT EXISTS (SELECT 1 FROM delivery_project_nodes t WHERE t.project_id = p.id)
+		ON CONFLICT DO NOTHING`).Error; err != nil {
 		return nil, err
-	}
-	for _, project := range projects {
-		nodeID := project.NodeID
-		if nodeID == "" {
-			nodeID = "local"
-		}
-		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&database.DeliveryProjectNode{ProjectID: project.ID, NodeID: nodeID}).Error; err != nil {
-			return nil, err
-		}
 	}
 	return s, nil
 }
@@ -243,6 +241,7 @@ func (s *Service) Get(ctx context.Context, id string) (View, error) {
 	if len(enrollment) > 0 {
 		result.AgentEnrollment = agentEnrollmentView(enrollment[0])
 	}
+	s.attachEngineChange(&result)
 	return result, nil
 }
 
@@ -379,27 +378,46 @@ func (s *Service) Update(ctx context.Context, id string, input Input) (View, err
 	return s.Get(ctx, id)
 }
 
+type TargetConflict []string
+
+func (projects TargetConflict) Error() string {
+	return "Remove this node from CD targets first: " + strings.Join(projects, ", ")
+}
+
 func (s *Service) Delete(ctx context.Context, id string) error {
+	return s.DeleteWithOptions(ctx, id, false)
+}
+
+func (s *Service) DeleteWithOptions(ctx context.Context, id string, revokeGrants bool) error {
 	if id == "local" {
 		return errors.New("the default local node cannot be deleted")
 	}
-	checks := []struct {
-		model any
-		query string
-	}{
-		{&database.DeliveryProjectNode{}, "node_id = ?"},
-		{&database.GitCredentialNode{}, "node_id = ?"}, {&database.RegistryCredentialNode{}, "node_id = ?"}, {&database.DockerTLSCredentialNode{}, "node_id = ?"},
-	}
-	for _, check := range checks {
-		var count int64
-		if err := s.db.WithContext(ctx).Model(check.model).Where(check.query, id).Count(&count).Error; err != nil {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var projects []string
+		if err := tx.Table("delivery_project_nodes AS t").
+			Joins("LEFT JOIN delivery_projects p ON p.id = t.project_id").
+			Where("t.node_id = ?", id).Order("p.name").
+			Pluck("COALESCE(p.name, t.project_id::text)", &projects).Error; err != nil {
 			return err
 		}
-		if count > 0 {
-			return errors.New("node is still referenced; remove projects and credential grants first")
+		if len(projects) > 0 {
+			return TargetConflict(projects)
 		}
-	}
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, grant := range []any{&database.GitCredentialNode{}, &database.RegistryCredentialNode{}, &database.DockerTLSCredentialNode{}} {
+			if revokeGrants {
+				if err := tx.Where("node_id = ?", id).Delete(grant).Error; err != nil {
+					return err
+				}
+				continue
+			}
+			var count int64
+			if err := tx.Model(grant).Where("node_id = ?", id).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				return errors.New("node is still referenced; remove credential grants first")
+			}
+		}
 		// Keep rule and trigger evidence when the owning node is removed.
 		if err := tx.Model(&database.TaskCenterSchedule{}).Where("node_id = ? AND archived_at IS NULL", id).Updates(map[string]any{"archived_at": time.Now().UTC(), "enabled": false, "timer_enabled": false, "next_run_at": nil, "version": gorm.Expr("version + 1")}).Error; err != nil {
 			return err
@@ -870,6 +888,7 @@ func (s *Service) views(ctx context.Context, rows []database.Node) ([]View, erro
 	for _, row := range rows {
 		item := view(row, byNode[row.ID])
 		item.AgentEnrollment = enrollmentByNode[row.ID]
+		s.attachEngineChange(&item)
 		result = append(result, item)
 	}
 	return result, nil

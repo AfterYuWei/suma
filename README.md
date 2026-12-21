@@ -230,7 +230,9 @@ volumes:
 
 配对成功后，点击「查看此节点容器」确认 SUMA 能读取该节点的 Docker 容器列表。
 
-迁移服务器或重新初始化 Docker 后，如果出现 `Agent Docker Engine ID does not match the node`，在节点页选择原节点的「编辑 → 迁移服务器 / 更换 Docker Engine」。先在新主机运行 `docker -H unix:///var/run/docker.sock info --format '{{.ID}}'`（自定义 socket 请替换路径），填入新 Engine ID，再输入原节点名确认。确认会原子更新预期的 Engine 绑定、撤销旧 Agent 凭据并生成新的十分钟单次令牌；节点在新 Agent 通过 Ping/Info 和精确 Engine ID 校验前保持离线。将新令牌写入新主机的 `SUMA_AGENT_TOKEN` 并重新部署 Agent，即可沿用原节点 ID、分组、项目关联、凭据授权和历史记录。禁用节点仍保持禁用；历史容器监控继续保留原 Engine 身份，不拼接为新引擎的运行记录。
+重装系统或迁移服务器后，如果 Agent 仍能通过认证，节点页会显示「检测到 Docker 引擎变更」。点击「查看并换绑」，核对弹窗中的原 ID 和 Agent 检测到的新 ID。只有在确认是自己更换的主机时才点击「确认换绑」。新主机会继承节点关联的项目和授权。Agent 使用现有凭据自动重连，无需刷新令牌或重新部署。业务数据和卷需要自行恢复。
+
+如果 Agent 凭据丢失或没有可用的新引擎报告，可在节点页选择原节点的「编辑 → 迁移服务器 / 更换 Docker Engine」。先在新主机运行 `docker -H unix:///var/run/docker.sock info --format '{{.ID}}'`（自定义 socket 请替换路径），填入新 Engine ID，再输入原节点名确认。确认会原子更新预期的 Engine 绑定、撤销旧 Agent 凭据并生成新的十分钟单次令牌；节点在新 Agent 通过 Ping/Info 和精确 Engine ID 校验前保持离线。将新令牌写入新主机的 `SUMA_AGENT_TOKEN` 并重新部署 Agent，即可沿用原节点 ID、分组、项目关联、凭据授权和历史记录。禁用节点仍保持禁用；历史容器监控继续保留原 Engine 身份，不拼接为新引擎的运行记录。
 
 此操作不迁移业务数据库、Docker 卷或挂载目录；请先完成业务数据迁移，确认关联项目和授权可以继续作用于新主机。普通「刷新配对令牌」不会更换 Engine 绑定。填错新 Engine ID 时可再次执行更换操作修正；若要回到旧主机，使用旧主机的 Engine ID 重新确认换绑并部署新令牌，无需删除节点或重置数据库。
 

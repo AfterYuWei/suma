@@ -160,3 +160,37 @@ func TestNodeGroupsSupportMultipleAndNoGroupMemberships(t *testing.T) {
 		t.Fatalf("deleted node memberships = %d, err = %v", membershipCount, err)
 	}
 }
+
+func TestBootstrapPreservesExplicitDeliveryTargets(t *testing.T) {
+	db, err := testutil.Open(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := secret.Open(filepath.Join(t.TempDir(), "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	explicit := database.DeliveryProject{Name: "explicit", DeploymentName: "explicit", NodeID: "local"}
+	legacy := database.DeliveryProject{Name: "legacy", DeploymentName: "legacy", NodeID: "local"}
+	for _, row := range []*database.DeliveryProject{&explicit, &legacy} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&database.DeliveryProjectNode{ProjectID: explicit.ID, NodeID: "remote"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		service, err := NewService(db, store, "unix:///var/run/docker.sock")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = service.Close()
+		for projectID, want := range map[uint]string{explicit.ID: "remote", legacy.ID: "local"} {
+			var ids []string
+			if err := db.Model(&database.DeliveryProjectNode{}).Where("project_id = ?", projectID).Pluck("node_id", &ids).Error; err != nil || len(ids) != 1 || ids[0] != want {
+				t.Fatalf("project %d targets = %v, want [%s], err = %v", projectID, ids, want, err)
+			}
+		}
+	}
+}
