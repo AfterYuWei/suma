@@ -526,7 +526,7 @@ export function ProjectConfiguration(props: EditorProps) {
       {mode === 'environment' && props.environmentPanel ? props.environmentPanel : mode === 'source' || mode === 'environment' ? (
         <div className="space-y-2">
           <div className="flex items-center gap-1">
-            {mode === 'source' && props.sourceFiles && <Choice label={zh?'源码文件':'Source file'} value={sourceFile?.path ?? ''} options={props.sourceFiles.map(value=>[value.path,value.path])} onChange={setSourcePath} />}
+            {mode === 'source' && props.sourceFiles && props.sourceFiles.length > 0 && <Choice label={zh?'源码文件':'Source file'} value={sourceFile?.path ?? ''} options={props.sourceFiles.map(value=>[value.path,value.path])} onChange={setSourcePath} />}
             <Tooltip>
               <TooltipTrigger render={
                 <Button
@@ -557,9 +557,13 @@ export function ProjectConfiguration(props: EditorProps) {
           </div>
           {hidden && (
             <p className="text-xs text-muted-foreground">
-              {zh
-                ? '敏感值已遮罩。显示敏感源码后可编辑原文。'
-                : 'Sensitive values are masked. Reveal sensitive source to edit the original.'}
+              {props.readOnly
+                ? zh
+                  ? '敏感值已遮罩。显示敏感源码后可查看原文。'
+                  : 'Sensitive values are masked. Reveal sensitive source to view the original.'
+                : zh
+                  ? '敏感值已遮罩。显示敏感源码后可编辑原文。'
+                  : 'Sensitive values are masked. Reveal sensitive source to edit the original.'}
             </p>
           )}
           {sourceEditor(false)}
@@ -617,6 +621,11 @@ export function ProjectConfiguration(props: EditorProps) {
             >
               {service ? (
                 <ServiceForm key={`${props.nodeID}:${service}`} context={ctx} tab={serviceTab} onTabChange={value => void changeWorkspace(() => setServiceTab(value))} />
+              ) : props.readOnly ? (
+                <div className="space-y-2 py-10" data-testid="project-empty-services">
+                  <h3 className="font-medium">{zh ? '暂无可展示的服务配置' : 'No service configuration available'}</h3>
+                  <p className="max-w-lg text-sm text-muted-foreground">{zh ? '当前配置尚未包含可解析的服务定义，可切换到源码或 .env 查看原始内容。' : 'No parsed service definitions are available yet. Switch to Compose or .env to inspect the raw configuration.'}</p>
+                </div>
               ) : (
                 <div className="space-y-3 py-10" data-testid="project-empty-services">
                   <h3 className="font-medium">{zh ? '先添加第一个服务' : 'Add your first service'}</h3>

@@ -2,7 +2,8 @@ import { useResourceNode } from '../lib/node-resource-context'
 import { NodeResourceError } from '../components/shell/node-resource-route'
 import {useProjectCDEnvironment, useProjectCDDraftGuard} from '../features/project-cd/environment'
 import {useProjectCD} from '../features/project-cd/queries'
-import { ProjectCD, ProjectCDEnvironment } from '../features/project-cd/project-cd'
+import { DeliveryCDEnvironment, ProjectCD, ProjectCDEnvironment } from '../features/project-cd/project-cd'
+import type { CDEnvironmentVariable } from '../features/delivery/types'
 import { useContainerWorkspace } from '../features/containers/use-container-workspace'
 import { useProjectObservation } from '../features/compose/use-project-observation'
 import { ContainerWorkspaceDialog } from '../components/docker/container-workspace-dialog'
@@ -82,6 +83,16 @@ import { registerProjectNavigationGuard } from '../lib/project-navigation-guard'
 import { ApiError } from '../lib/api'
 import { configKeys, type ConfigPath } from '../features/compose/document'
 type View = 'Files' | 'Services' | 'Logs' | 'CD'
+interface DeliveryProjectPreview {
+  record_id: number
+  release_id: number
+  commit_sha: string
+  applied: boolean
+  compose: string
+  files: { path: string; content: string }[]
+  repository_environment: string
+  environment: CDEnvironmentVariable[]
+}
 const statusTone = (status: string) =>
   status === 'running'
     ? 'success'
@@ -117,6 +128,15 @@ export function ComposeDetailPage() {
   const [view, setView] = useState<View>(initialOperation.view === 'cd' ? 'CD' : 'Files')
   const [gitOpsDirty,setGitOpsDirty]=useState(false)
   const gitops = useProjectCD(nodeID, projectName, !!query.data?.managed && !query.data?.delivery_project_name && (view === 'CD' || query.data?.deployment_mode === 'cd'))
+  const deliveryProjectName = query.data?.delivery_project_name
+  const deliveryPreview = useQuery({
+    queryKey: ['delivery-project-preview', deliveryProjectName, nodeID],
+    queryFn: () =>
+      api<DeliveryProjectPreview>(
+        `/delivery-projects/${encodeURIComponent(deliveryProjectName!)}/preview?node_id=${encodeURIComponent(nodeID)}`
+      ),
+    enabled: Boolean(deliveryProjectName)
+  })
   const gitOpsEnvironment = useProjectCDEnvironment(nodeID, projectName, gitops.configuration.data, view)
   useProjectCDDraftGuard(gitOpsDirty || gitOpsEnvironment.dirty, zh)
   const [compose, setCompose] = useState('')
@@ -185,7 +205,7 @@ export function ComposeDetailPage() {
     setCompose(query.data.compose)
     setEnvironment(query.data.environment)
     setConflict(false)
-    if (!query.data.managed && (baselineRef.current?.name !== projectName || baselineRef.current?.node_id !== nodeID)) setView('Services')
+    if (!isSumaManagedProject(query.data) && (baselineRef.current?.name !== projectName || baselineRef.current?.node_id !== nodeID)) setView('Services')
   }, [query.data, nodeID, projectName])
   useEffect(
     () =>
@@ -704,7 +724,7 @@ export function ComposeDetailPage() {
           <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <Tabs value={view} onValueChange={async(value)=>{if(!gitOpsDirty || await confirmDialog({title:zh?'放弃未保存的 CD 配置？':'Discard unsaved CD settings?',danger:true})){setView(value as View)}}}>
               <TabsList>
-                {(project.managed
+                {(sumaManaged
                   ? ['Files', 'Services', 'Logs', 'CD']
                   : ['Services', 'Logs', 'CD']
                 ).map((name) => (
@@ -772,6 +792,71 @@ export function ComposeDetailPage() {
               </div>
             </Alert>
           )}
+          {view === 'Files' && project.delivery_project_name && (
+            deliveryPreview.isPending ? (
+              <LoadingState label={zh ? '正在加载项目配置' : 'Loading project configuration'} rows={5} />
+            ) : deliveryPreview.isError ? (
+              <div className="w-full space-y-3">
+                <InlineStatus tone="error">
+                  {deliveryPreview.error instanceof ApiError && deliveryPreview.error.status === 404
+                    ? zh
+                      ? '该持续交付项目尚未生成可读取的发布配置快照。'
+                      : 'No release configuration snapshot is available for this Continuous Delivery project yet.'
+                    : deliveryPreview.error.message}
+                </InlineStatus>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    void navigate({
+                      to: '/continuous-delivery/$projectName',
+                      params: { projectName: project.delivery_project_name! }
+                    })
+                  }
+                >
+                  <ArrowUpRight />
+                  {zh ? '打开持续交付' : 'Open Continuous Delivery'}
+                </Button>
+              </div>
+            ) : (
+              <>
+                <ProjectConfiguration
+                  key={`${nodeID}:${projectName}:delivery:${deliveryPreview.data?.record_id ?? 0}:${deliveryPreview.data?.release_id ?? 0}`}
+                  nodeID={nodeID}
+                  readOnly
+                  sourceFiles={deliveryPreview.data?.files}
+                  environmentPanel={
+                    <DeliveryCDEnvironment
+                      key={`${nodeID}:${projectName}:${deliveryPreview.data?.record_id ?? 0}`}
+                      deliveryProjectName={project.delivery_project_name}
+                      recordID={deliveryPreview.data?.record_id}
+                      repositoryEnvironment={deliveryPreview.data?.repository_environment ?? ''}
+                      variables={deliveryPreview.data?.environment ?? []}
+                      zh={zh}
+                      onOpenDelivery={() =>
+                        void navigate({
+                          to: '/continuous-delivery/$projectName',
+                          params: { projectName: project.delivery_project_name! }
+                        })
+                      }
+                    />
+                  }
+                  compose={deliveryPreview.data?.compose ?? ''}
+                  environment=""
+                  onCompose={() => {}}
+                  onEnvironment={() => {}}
+                  zh={zh}
+                  location={location}
+                  disabled={false}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {zh ? '持续交付托管 · 配置只读' : 'Continuous Delivery managed · read only'} ·{' '}
+                  {deliveryPreview.data?.commit_sha ? deliveryPreview.data.commit_sha.slice(0, 8) : '—'} ·{' '}
+                  {deliveryPreview.data?.applied ? (zh ? '已应用' : 'Applied') : zh ? '待应用' : 'Not applied'}
+                </p>
+              </>
+            )
+          )}
           {view === 'Files' && project.managed && (
             <>
               <ProjectConfiguration
@@ -824,7 +909,13 @@ export function ComposeDetailPage() {
               nodeID={nodeID}
               projectName={projectName}
               rows={services.data}
-              declared={project.managed ? project.declared_service_names ?? configKeys(project.compose, ['services']) : []}
+              declared={
+                project.managed
+                  ? project.declared_service_names ?? configKeys(project.compose, ['services'])
+                  : project.delivery_project_name
+                    ? project.declared_service_names ?? configKeys(deliveryPreview.data?.compose ?? '', ['services'])
+                    : []
+              }
               observation={observation}
               onOpenContainer={(row, tab, opener) => void workspace.open(row, tab, opener)}
               loading={services.isPending}

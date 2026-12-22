@@ -67,6 +67,9 @@ func TestDeliveryEnvironmentExplicitReadRequiresSessionAndDoesNotCacheValues(t *
 	if missing := h.request(http.MethodGet, "/api/v1/delivery-projects/missing/environment", nil); missing.Code != http.StatusNotFound || missing.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("unknown project read did not return a non-cached 404")
 	}
+	if missingPreview := h.request(http.MethodGet, "/api/v1/delivery-projects/environment-read/preview?node_id=local", nil); missingPreview.Code != http.StatusNotFound || missingPreview.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("unreleased project preview did not return non-cached 404: code=%d cache=%q", missingPreview.Code, missingPreview.Header().Get("Cache-Control"))
+	}
 	h.db.Model(&after).Update("environment_ciphertext", []byte("test-only-corrupt-ciphertext"))
 	if failed := h.request(http.MethodGet, path, nil); failed.Code != http.StatusInternalServerError || failed.Header().Get("Cache-Control") != "no-store" || strings.Contains(failed.Body.String(), "test-only") {
 		t.Fatal("decryption failure did not return a generic non-cached error")

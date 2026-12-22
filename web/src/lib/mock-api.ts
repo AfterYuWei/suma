@@ -663,6 +663,20 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     const project = deliveryProjects.find((item) => item.name === name)
     if (!project) throw new ApiError('Delivery project not found', 17701, 404)
     if (suffix === '/environment' && method === 'GET') return clone(deliveryEnvironments.get(name) ?? {}) as T
+    if (suffix === '/preview' && method === 'GET') {
+      const config = deliveryConfigurations.get(name) || cdConfiguration(name)
+      const compose = `services:\n  app:\n    image: ghcr.io/example/${name}:latest\n    restart: unless-stopped\n`
+      return clone({
+        record_id: 1,
+        release_id: project.active_release_id ?? 1,
+        commit_sha: project.observed_commit || project.desired_commit || '7a31f0c87aa1b239536f00223344556677889900',
+        applied: Boolean(project.active_release_id || project.observed_commit),
+        compose,
+        files: config.repository.compose_files.map((path, index) => ({ path, content: index === 0 ? compose : 'services: {}\n' })),
+        repository_environment: 'APP_ENV=production\n',
+        environment: config.environment ?? []
+      }) as T
+    }
     if (!suffix && method === 'GET') return clone(project) as T
     if (suffix === '/sync' && method === 'POST') { const run = taskCenter.dispatch('cd.sync', undefined, { project: name }, 'check'); return clone(tasks.find(task => task.id === run.task_id)) as T }
     if (!suffix && method === 'DELETE') { taskCenter.archive('cd.sync', undefined, name); deliveryProjects.splice(deliveryProjects.indexOf(project), 1); deliveryConfigurations.delete(name); return { name } as T }

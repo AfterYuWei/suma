@@ -14,7 +14,7 @@ import { ReleaseStatus } from '../delivery/releases'
 import { useReleaseFlow } from '../delivery/release-flow'
 import type { ProjectCDEnvironmentDraft } from './environment'
 import { parseEnvironmentInput } from '../delivery/environment-input'
-import { shortCommit, type CDConfigureInput } from '../delivery/types'
+import { shortCommit, type CDConfigureInput, type CDEnvironmentVariable } from '../delivery/types'
 import { maskEnvironment } from '../compose/document'
 
 function toDraft(configuration: ProjectCDConfiguration, nodeID: string): CDConfigureInput {
@@ -229,4 +229,130 @@ export function ProjectCDEnvironment({repositoryEnvironment,zh,environment}:{rep
    <div className="flex flex-wrap items-center gap-3"><Button className="self-start" disabled={!environment.dirty||environment.save.isPending} onClick={()=>environment.save.mutate()}>{zh?'保存变量':'Save variables'}</Button>{environment.save.error&&<InlineStatus tone="error">{environment.save.error.message}</InlineStatus>}</div>
   </CDEnvironmentSettings></fieldset>
  </div>
+}
+
+export function DeliveryCDEnvironment({
+  deliveryProjectName,
+  recordID,
+  repositoryEnvironment,
+  variables,
+  zh,
+  onOpenDelivery
+}: {
+  deliveryProjectName: string
+  recordID?: number
+  repositoryEnvironment: string
+  variables: CDEnvironmentVariable[]
+  zh: boolean
+  onOpenDelivery: () => void
+}) {
+  const [showRepository, setShowRepository] = useState(false)
+  const [showValues, setShowValues] = useState(false)
+  const [values, setValues] = useState<Record<string, string> | null>(null)
+  const revealValues = useMutation({
+    mutationFn: () =>
+      api<Record<string, string>>(
+        recordID && recordID > 0
+          ? `/delivery-projects/${encodeURIComponent(deliveryProjectName)}/records/${recordID}/environment`
+          : `/delivery-projects/${encodeURIComponent(deliveryProjectName)}/environment`
+      ),
+    onSuccess: (loaded) => {
+      setValues(loaded)
+      setShowValues(true)
+    }
+  })
+
+  return (
+    <div className="min-w-0 space-y-4" data-testid="delivery-cd-environment">
+      <section className="section-surface space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">
+            {zh ? '仓库环境文件（只读）' : 'Repository environment (read only)'}
+          </h3>
+          <Button size="sm" variant="ghost" onClick={() => setShowRepository(!showRepository)}>
+            {showRepository
+              ? zh
+                ? '隐藏仓库变量值'
+                : 'Hide repository values'
+              : zh
+                ? '显示仓库变量值'
+                : 'Reveal repository values'}
+          </Button>
+        </div>
+        <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">
+          {(showRepository ? repositoryEnvironment : maskEnvironment(repositoryEnvironment)) ||
+            (zh ? '未配置仓库变量' : 'No repository variables')}
+        </pre>
+      </section>
+      <section className="section-surface space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">
+            {zh ? '持续交付环境变量（只读）' : 'Continuous Delivery environment (read only)'}
+          </h3>
+          {variables.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={revealValues.isPending}
+              onClick={() => {
+                if (showValues) {
+                  setShowValues(false)
+                  return
+                }
+                if (values) {
+                  setShowValues(true)
+                  return
+                }
+                revealValues.mutate()
+              }}
+            >
+              {showValues
+                ? zh
+                  ? '隐藏变量值'
+                  : 'Hide values'
+                : zh
+                  ? '显示变量值'
+                  : 'Reveal values'}
+            </Button>
+          )}
+        </div>
+        {revealValues.error && (
+          <InlineStatus tone="error">{revealValues.error.message}</InlineStatus>
+        )}
+        {variables.length > 0 ? (
+          <div className="space-y-1.5">
+            {variables.map((variable) => (
+              <div
+                key={variable.name}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md bg-muted/30 px-3 py-2 text-xs"
+              >
+                <span className="font-mono font-medium">{variable.name}</span>
+                <span className="break-all font-mono text-muted-foreground">
+                  {showValues && values
+                    ? values[variable.name] ?? ''
+                    : variable.has_value
+                      ? '••••••••'
+                      : '—'}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {zh ? '未配置持续交付手动环境变量' : 'No Continuous Delivery environment variables configured'}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            {zh
+              ? '由全局持续交付托管，如需修改请前往持续交付。'
+              : 'Managed by global Continuous Delivery. Open Continuous Delivery to edit.'}
+          </span>
+          <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={onOpenDelivery}>
+            {zh ? '打开持续交付' : 'Open Continuous Delivery'}
+          </Button>
+        </div>
+      </section>
+    </div>
+  )
 }

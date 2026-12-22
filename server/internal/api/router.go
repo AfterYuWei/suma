@@ -1388,6 +1388,19 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		success(c, configuration)
 	})
+	delivery.GET("/:name/preview", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		preview, err := deps.CD.Preview(c.Request.Context(), c.Param("name"), c.Query("node_id"))
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				failure(c, http.StatusNotFound, 17719, "Delivery configuration preview is not available yet")
+				return
+			}
+			failure(c, http.StatusUnprocessableEntity, 17720, err.Error())
+			return
+		}
+		success(c, preview)
+	})
 	delivery.GET("/:name/environment", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		values, err := deps.CD.GetEnvironmentValues(c.Request.Context(), c.Param("name"))
