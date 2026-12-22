@@ -12,12 +12,13 @@ import {
 import {
   ConfigurationDiff,
   ConfigurationOverview,
-  ProjectConfiguration,
-  ValueInput
+  ProjectConfiguration
 } from '../components/docker/project-configuration'
 import { Button } from '../components/ui/button'
 import { InlineHelp } from '../components/ui/inline-help'
 import { InlineStatus } from '../components/ui/inline-status'
+import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
 import { Spinner } from '../components/ui/spinner'
 import {
   Dialog,
@@ -50,7 +51,9 @@ import { ResourceFrame } from './images'
 const emptyCompose = 'services: {}\n'
 
 export function ProjectCreatePage() {
-  const nodeID = useResourceNode().id,
+  const node = useResourceNode(),
+    nodeID = node.id,
+    nodeName = node.name,
     { language } = useI18n(),
     zh = language === 'zh-CN'
   const navigate = useNavigate(),
@@ -292,25 +295,34 @@ export function ProjectCreatePage() {
       </Button>
       <ResourceFrame
         title={zh ? '新建项目' : 'New Project'}
-        detail={`${zh ? '目标节点' : 'Target node'} · ${nodeID}`}
-        lead={<InlineHelp label={zh ? '项目来源说明' : 'project source'}>{zh ? '可视化或 YAML 创建当前节点项目；多节点 Git 发布请使用「持续交付」。' : 'Create a Compose project visually or in YAML. Use Continuous Delivery for multi-node Git releases.'}</InlineHelp>}
+        detail={`${zh ? '目标节点' : 'Target node'} · ${nodeName}`}
+        lead={<InlineHelp label={zh ? '项目来源' : 'project source'}>{zh ? '可视化或 YAML 创建当前节点项目；多节点 Git 发布请使用「持续交付」。' : 'Create a Compose project visually or in YAML. Use Continuous Delivery for multi-node Git releases.'}</InlineHelp>}
         action={toolbar}
       >
         <div className="w-full min-w-0 space-y-4">
-          <div className="max-w-md">
-            <ValueInput
-              label={
-                zh
-                  ? '项目名 · 小写字母、数字、-、_'
-                  : 'Project name · lowercase letters, numbers, -, _'
-              }
+          <div className="max-w-md space-y-1.5">
+            <Label htmlFor="project-create-name">
+              {zh
+                ? '项目名 · 小写字母、数字、-、_'
+                : 'Project name · lowercase letters, numbers, -, _'}
+            </Label>
+            <Input
+              id="project-create-name"
               value={name}
               disabled={busy}
-              onChange={(value) => {
-                setName(value.trim())
+              aria-invalid={name.length > 0 && !validName}
+              onChange={(event) => {
+                setName(event.target.value.trim())
                 setValidated('')
               }}
             />
+            {name.length > 0 && !validName && (
+              <p role="alert" className="text-xs text-destructive">
+                {zh
+                  ? '项目名称须以小写字母或数字开头，仅支持小写字母、数字、- 和 _。'
+                  : 'Project name must start with a lowercase letter or number and use only lowercase letters, numbers, -, or _.'}
+              </p>
+            )}
           </div>
           <ProjectConfiguration
             key={nodeID}
@@ -353,7 +365,7 @@ export function ProjectCreatePage() {
               {zh ? '审阅部署配置' : 'Review deployment'}
             </DialogTitle>
             <DialogDescription>
-              {review?.name} · {nodeID} ·{' '}
+              {review?.name} · {nodeName} ·{' '}
               {review?.action === 'up' ? 'up -d' : 'pull → up -d'}
             </DialogDescription>
           </DialogHeader>

@@ -11,6 +11,7 @@ import { ListPagination } from '../../components/ui/list-pagination'
 import { LoadingState } from '../../components/ui/loading-state'
 import { ErrorState } from '../../components/ui/error-state'
 import { api } from '../../lib/api'
+import type { DockerNode } from '../../lib/nodes'
 import { useDateTime } from '../../lib/time-zone'
 import type { ListPageSize } from '../../stores/ui'
 import type { DeliveryRecord, DeliveryRecordPage, DeliveryRelease } from './types'
@@ -20,6 +21,8 @@ import { ReleaseStatus } from './releases'
 export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRecord; projectName: string; zh: boolean }) {
   const [visible, setVisible] = useState(false)
   const client = useQueryClient()
+  const nodesQuery = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes') })
+  const nodeNames = new Map((nodesQuery.data ?? []).map(node => [node.id, node.name]))
   const values = useQuery({ queryKey: ['delivery-record-environment', projectName, record.id], queryFn: () => api<Record<string, string>>(`/delivery-projects/${encodeURIComponent(projectName)}/records/${record.id}/environment`), enabled: visible, gcTime: 0, staleTime: 0 })
   const snapshotNote = record.operation === 'rollback_failed' || record.snapshot_note === 'Each node restores its own previous configuration record'
     ? (zh ? '各节点使用独立配置，请展开节点查看对应快照。' : 'Each node uses its own configuration; expand a node to inspect its snapshot.')
@@ -36,7 +39,7 @@ export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRe
       <FactGrid columns={2} entries={[
         { key: 'images', label: imagesLabel, value: parseStringList(record.image_references).join(', '), mono: true },
         { key: 'files', label: record.environment_file ? (zh ? 'Compose / 环境文件' : 'Compose / env file') : 'Compose', value: filesValue, mono: true },
-        { key: 'nodes', label: zh ? '目标节点' : 'Target nodes', value: record.node_ids.join(', ') },
+        { key: 'nodes', label: zh ? '目标节点' : 'Target nodes', value: record.node_ids.map(id => nodeNames.get(id) ?? id).join(', ') },
         { key: 'policy', label: zh ? '超时 / 自动回滚' : 'Timeout / automatic rollback', value: record.snapshot_complete ? `${record.deployment_timeout}s / ${record.auto_rollback ? (zh ? '开启' : 'On') : (zh ? '关闭' : 'Off')}` : '—' },
       ]} />
       <MetaStrip items={[

@@ -35,7 +35,7 @@ export function translate(language: Language, key: TranslationKey, variables: Va
 
 const english: Record<TranslationKey, string> = {
   overview: 'Overview', containers: 'Containers', compose: 'Compose', projects: 'Projects', continuousDelivery: 'Continuous Delivery', images: 'Images', networks: 'Networks', volumes: 'Volumes',
-  operations: 'Operations', monitoringHistory: 'Monitoring history', tasks: 'Task Center', auditLogs: 'Audit logs', system: 'System', authenticationCenter: 'Authentication Center', settings: 'Settings', nodes: 'Nodes', dockerConnected: 'Docker connected',
+  operations: 'Operations', monitoringHistory: 'Monitoring History', tasks: 'Task Center', auditLogs: 'Audit Logs', system: 'System', authenticationCenter: 'Authentication Center', settings: 'Settings', nodes: 'Nodes', dockerConnected: 'Docker connected',
   searchCommand: 'Search or run a command', signOut: 'Sign out', cancel: 'Cancel', confirm: 'Confirm', remove: 'Remove', create: 'Create', save: 'Save',
   language: 'Language', chinese: '中文', english: 'English', appearance: 'Appearance', chooseTheme: 'Interface theme',
   dark: 'Dark', light: 'Light', systemTheme: 'System', loading: 'Loading…', retry: 'Retry',

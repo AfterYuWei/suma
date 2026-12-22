@@ -60,8 +60,12 @@ const readNodeCardOrder = (): string[] => {
   }
 }
 const storedNodeCardOrder = readNodeCardOrder()
+const applyDocumentTitle = (language: Language) => {
+  document.title = language === 'zh-CN' ? 'SUMA — Docker 运维控制台' : 'SUMA — Docker Operations Cockpit'
+}
 const storedResolvedDark = applyTheme(storedTheme)
 document.documentElement.lang = storedLanguage
+applyDocumentTitle(storedLanguage)
 
 export const useUIStore = create<UIState>((set, get) => ({
   theme: storedTheme,
@@ -82,6 +86,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   setLanguage: (language) => {
     localStorage.setItem('suma-language', language)
     document.documentElement.lang = language
+    applyDocumentTitle(language)
     set({ language })
   },
   setCommandOpen: (commandOpen) => set({ commandOpen }),

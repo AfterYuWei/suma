@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check as CheckIcon, ChevronDown, ChevronRight, Copy, Pencil, Send } from 'lucide-react'
+import { Check as CheckIcon, ChevronDown, ChevronRight, Copy, Eye, EyeOff, Pencil, Send } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { InlineHelp } from '../../components/ui/inline-help'
 import { Input } from '../../components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../../components/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { RuleEditor } from './rule-editor'
@@ -33,6 +34,7 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
  const [provider, setProvider] = useState(row?.provider || 'feishu_app'), [name, setName] = useState(row?.name || t('飞书机器人', 'Feishu bot'))
  const [enabled, setEnabled] = useState(row?.enabled ?? true), [cfg, setCfg] = useState<ChannelConfig>(normalize(row?.config)), [saved, setSaved] = useState(row)
  const [secret, setSecret] = useState(''), [signing, setSigning] = useState(''), [authorization, setAuthorization] = useState('')
+ const [showWebhookURL, setShowWebhookURL] = useState(false)
  const [manualID, setManualID] = useState(''), [manualName, setManualName] = useState(''), [testRecipient, setTestRecipient] = useState('')
  const [credentialMessage, setCredentialMessage] = useState(''), [testResults, setTestResults] = useState<Record<string, { success: boolean; message: string }>>({})
  const isFeishu = provider === 'feishu_app', isBot = isFeishu || provider === 'telegram', targets = cfg.targets || []
@@ -92,7 +94,20 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
   setTestResults(previous => { const next = { ...previous }; delete next[target.chat_id]; return next })
  }
  const discovered = (chats.data || []).filter(chat => !targets.some(target => target.chat_id === chat.chat_id))
- const canSave = !!name.trim() && (!isBot || (isFeishu ? !!cfg.app_id.trim() : true) && !!(secret.trim() || saved?.has_secrets))
+ const validWebhookURL = (raw: string) => {
+  const value = raw.trim()
+  if (!value) return !!saved?.has_secrets
+  try {
+   const parsed = new URL(value)
+   return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !!parsed.hostname
+  } catch {
+   return false
+  }
+ }
+ const webhookURLInvalid = provider === 'webhook' && cfg.endpoint.trim().length > 0 && !validWebhookURL(cfg.endpoint)
+ const canSave = !!name.trim()
+  && (!isBot || (isFeishu ? !!cfg.app_id.trim() : true) && !!(secret.trim() || saved?.has_secrets))
+  && (provider !== 'webhook' || validWebhookURL(cfg.endpoint))
  const testResult = testResults[isFeishu ? selectedTest : 'default']
  const recipientName = (target: ChannelTarget) => {
   const value = target.name.trim()
@@ -145,7 +160,7 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
     {credentialMessage && <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">{credentialMessage}</p>}
     <ErrorText error={action.error instanceof ChannelActionError && action.error.stage === 'check' ? action.error : undefined} />
    </div>}
-   {provider === 'webhook' && <><Field label="Webhook URL" hint={saved?.has_secrets ? t('地址已加密保存，留空保留。', 'URL is encrypted; leave blank to retain.') : undefined}><Input type="password" autoComplete="off" value={cfg.endpoint} onChange={event => update('endpoint', event.target.value)} placeholder="https://…" /></Field><Field label={t('签名密钥（可选）', 'Signing key (optional)')}><Input type="password" autoComplete="new-password" value={signing} onChange={event => setSigning(event.target.value)} /></Field><Field label={t('Authorization（可选）', 'Authorization (optional)')}><Input type="password" autoComplete="new-password" value={authorization} onChange={event => setAuthorization(event.target.value)} /></Field><Check label={t('允许内部网络地址', 'Allow internal network destination')} checked={cfg.allow_private} onChange={value => update('allow_private', value)} /></>}
+   {provider === 'webhook' && <><Field label="Webhook URL" hint={saved?.has_secrets ? t('地址已加密保存，留空保留。', 'URL is encrypted; leave blank to retain.') : undefined}><InputGroup><InputGroupInput type={showWebhookURL ? 'url' : 'password'} autoComplete="off" aria-invalid={webhookURLInvalid} value={cfg.endpoint} onChange={event => update('endpoint', event.target.value)} placeholder="https://…" /><InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={showWebhookURL ? t('隐藏 Webhook URL', 'Hide Webhook URL') : t('显示 Webhook URL', 'Show Webhook URL')} onClick={() => setShowWebhookURL(value => !value)}>{showWebhookURL ? <EyeOff /> : <Eye />}</InputGroupButton></InputGroupAddon></InputGroup>{webhookURLInvalid && <p role="alert" className="text-xs text-destructive">{t('请输入有效的 http:// 或 https:// Webhook 地址。', 'Enter a valid http:// or https:// webhook URL.')}</p>}</Field><Field label={t('签名密钥（可选）', 'Signing key (optional)')}><Input type="password" autoComplete="new-password" value={signing} onChange={event => setSigning(event.target.value)} /></Field><Field label={t('Authorization（可选）', 'Authorization (optional)')}><Input type="password" autoComplete="new-password" value={authorization} onChange={event => setAuthorization(event.target.value)} /></Field><Check label={t('允许内部网络地址', 'Allow internal network destination')} checked={cfg.allow_private} onChange={value => update('allow_private', value)} /></>}
    {isFeishu && <>
     <div role="status" aria-label={t('连接状态', 'Connection status')} className="space-y-1 text-sm"><span>{t('长连接', 'Persistent connection')} · {identityChanged ? t('保存新的应用凭证后连接', 'Save the new application credentials to connect') : connection.data ? labels[connection.data.state] : t('保存凭证后连接', 'Save credentials to connect')}</span><ErrorText error={connection.data?.error || connection.error} /></div>
     {connection.data?.state === 'connected' && connection.data.message_count === 0 && <p role="status" className="text-xs text-muted-foreground">{t('连接已建立，但尚未收到消息事件。请在飞书发布包含权限和“接收消息”订阅的新版本，确认生效后重新发消息。', 'Connected, but no message event has arrived. Publish a Feishu version containing the permissions and receive-message subscription, then send a new message.')}</p>}

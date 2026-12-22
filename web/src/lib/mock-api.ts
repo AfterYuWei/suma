@@ -113,9 +113,9 @@ const volumes = [
 ]
 
 const tasks: TaskRecord[] = [
-  { id: 'task-release-184', scope: 'control_plane', type: 'delivery', name: 'Deploy gateway-prod release #184', status: 'success', progress: 100, message: 'Health gate passed on 2 nodes', created_at: '2026-08-29T08:14:00.000Z' },
-  { id: 'task-pull-183', scope: 'node', node_id: 'local', node_name: 'homelab-01', type: 'image_pull', name: 'Pull ghcr.io/afteryuwei/gateway:1.8.2', status: 'success', progress: 100, message: 'Image pulled', created_at: '2026-08-29T07:52:00.000Z' },
-  { id: 'task-prune-182', scope: 'node', node_id: 'local', node_name: 'homelab-01', type: 'system_prune', name: 'Docker system prune', status: 'success', progress: 100, message: 'Reclaimed 768 MB', created_at: '2026-08-28T22:30:00.000Z' },
+  { id: 'task-release-184', scope: 'control_plane', type: 'cd.deploy', name: 'Deploy gateway-prod release #184', status: 'success', progress: 100, message: 'Health gate passed on 2 nodes', triggered_by: 'webhook', params: { project: 'gateway-prod', release_id: 184 }, result: { project: 'gateway-prod', release_id: 184, record_id: 1184 }, created_at: '2026-08-29T08:14:00.000Z', finished_at: '2026-08-29T08:15:12.000Z' },
+  { id: 'task-pull-183', scope: 'node', node_id: 'local', node_name: 'homelab-01', type: 'image.pull', name: 'Pull ghcr.io/afteryuwei/gateway:1.8.2', status: 'success', progress: 100, message: 'Image pulled', triggered_by: 'manual', params: { reference: 'ghcr.io/afteryuwei/gateway:1.8.2' }, created_at: '2026-08-29T07:52:00.000Z', finished_at: '2026-08-29T07:52:40.000Z' },
+  { id: 'task-prune-182', scope: 'node', node_id: 'local', node_name: 'homelab-01', type: 'system.cleanup', name: 'Docker system prune', status: 'success', progress: 100, message: 'Reclaimed 768 MB', triggered_by: 'manual', created_at: '2026-08-28T22:30:00.000Z', finished_at: '2026-08-28T22:30:18.000Z' },
 ]
 const createdContainerIDs = new Map<string, string>()
 const createdContainerDetails = new Map<string, ContainerDetail>()
@@ -138,9 +138,9 @@ const deliveryEnvironments = new Map<string, Record<string, string>>()
 const cdConfiguration = (name: string): CDConfiguration => ({ configured: true, automation_enabled: true, repository: { clone_url: `https://github.com/example/${name}.git`, ref_type: 'branch', ref: name === 'gateway-prod' ? 'main' : 'stable', authentication: { source: 'center', credential_id: 1, summary: { name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo' } }, compose_files: ['compose.yml'], environment_file: '.env' }, reconcile_mode: name === 'gateway-prod' ? 'auto' : 'manual', sync_interval_seconds: 300, desired_commit: name === 'gateway-prod' ? '7a31f0c87aa1' : 'f4c9a82e10d2', observed_commit: name === 'gateway-prod' ? '7a31f0c87aa1' : 'f4c9a82e10d2', active_release_id: name === 'gateway-prod' ? 184 : 181, auto_rollback: true, deployment_timeout: 180, webhook_enabled: true, webhook_id: `demo-${name}`, webhook_secret: '', node_ids: name === 'gateway-prod' ? ['local', 'edge-hk'] : ['local', 'nas-prod'], registry_credential_ids: [1] })
 
 const releases: DeliveryRelease[] = [
-  { id: 184, project_id: 1, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', commit_sha: '7a31f0c87aa1', commit_message: 'feat: expose fleet overview', commit_author: 'Demo Maintainer', config_hash: 'cfg-184', image_references: JSON.stringify(['ghcr.io/afteryuwei/gateway:1.8.2']), task_id: 'task-release-184', status: 'succeeded', trigger_type: 'webhook', trigger_actor: 'github', previous_release_id: 183, compose_files: JSON.stringify(['compose.yml']), approved_by: 1, approved_by_name: user.username, approved_at: earlier, started_at: earlier, finished_at: now, health_summary: '2/2 targets healthy', created_at: earlier, updated_at: now, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 1, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: now, attempts: [{ id: 1, deployment_id: 1, operation: 'deploy', target_release_id: 184, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: now, created_at: earlier }] }, { id: 2, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: now }] },
-  { id: 183, project_id: 1, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', commit_sha: 'a81d3e90d4c2', commit_message: 'fix: retain proxy headers', commit_author: 'Demo Maintainer', config_hash: 'cfg-183', image_references: JSON.stringify(['ghcr.io/afteryuwei/gateway:1.8.1']), status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', compose_files: JSON.stringify(['compose.yml']), started_at: earlier, finished_at: earlier, health_summary: '2/2 targets healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] } },
-  { id: 181, project_id: 2, repository_url: 'https://github.com/example/media-stack.git', git_ref: 'stable', commit_sha: 'f4c9a82e10d2', commit_message: 'Demo media deployment', commit_author: 'Demo Maintainer', config_hash: 'cfg-181', image_references: JSON.stringify(['ghcr.io/immich-app/immich-server:v1.138.0']), status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', compose_files: JSON.stringify(['compose.yml']), started_at: earlier, finished_at: earlier, health_summary: 'Demo media services healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] } },
+  { id: 184, project_id: 1, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', commit_sha: '7a31f0c87aa1', commit_message: 'feat: expose fleet overview', commit_author: 'Demo Maintainer', config_hash: 'cfg-184', image_references: JSON.stringify(['ghcr.io/afteryuwei/gateway:1.8.2']), task_id: 'task-release-184', status: 'succeeded', trigger_type: 'webhook', trigger_actor: 'github', previous_release_id: 183, compose_files: JSON.stringify(['compose.yml']), approved_by: 1, approved_by_name: user.username, approved_at: now, started_at: now, finished_at: now, health_summary: '2/2 targets healthy', created_at: now, updated_at: now, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 1, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 1, deployment_id: 1, operation: 'deploy', target_release_id: 184, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }, { id: 2, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 2, deployment_id: 2, operation: 'deploy', target_release_id: 184, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }] },
+  { id: 183, project_id: 1, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', commit_sha: 'a81d3e90d4c2', commit_message: 'fix: retain proxy headers', commit_author: 'Demo Maintainer', config_hash: 'cfg-183', image_references: JSON.stringify(['ghcr.io/afteryuwei/gateway:1.8.1']), status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', compose_files: JSON.stringify(['compose.yml']), started_at: earlier, finished_at: earlier, health_summary: '2/2 targets healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 3, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 3, deployment_id: 3, operation: 'deploy', target_release_id: 183, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }, { id: 4, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 4, deployment_id: 4, operation: 'deploy', target_release_id: 183, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }] },
+  { id: 181, project_id: 2, repository_url: 'https://github.com/example/media-stack.git', git_ref: 'stable', commit_sha: 'f4c9a82e10d2', commit_message: 'Demo media deployment', commit_author: 'Demo Maintainer', config_hash: 'cfg-181', image_references: JSON.stringify(['ghcr.io/immich-app/immich-server:v1.138.0']), status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', compose_files: JSON.stringify(['compose.yml']), started_at: earlier, finished_at: earlier, health_summary: 'Demo media services healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 5, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 5, deployment_id: 5, operation: 'deploy', target_release_id: 181, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }, { id: 6, node_id: 'nas-prod', node_name: 'nas-prod', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 6, deployment_id: 6, operation: 'deploy', target_release_id: 181, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }] },
 ]
 
 const gitCredentials: GitCredential[] = [{ id: 1, name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo', fingerprint: 'sha256:3c92…7ab1', created_at: earlier, updated_at: now, last_used_at: now, used_by: 2, authorized_node_ids: ['local', 'edge-hk', 'nas-prod'] }]
@@ -332,7 +332,17 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     return clone(cleanupResult) as T
   }
 
-  if (pathname === '/account/profile' && method === 'PUT') return clone({ ...user, ...body }) as T
+  if (pathname === '/account/profile' && method === 'PUT') {
+    Object.assign(user, { username: String(body.username || user.username), nickname: String(body.nickname ?? user.nickname), email: String(body.email || user.email) })
+    return clone(user) as T
+  }
+  if (pathname === '/account/password' && method === 'PUT') {
+    if (body.current_password !== demoCredentials.password) throw new ApiError('当前密码无效', 11113, 403)
+    const nextPassword = String(body.new_password || '')
+    if (nextPassword.length < 8 || nextPassword.length > 128) throw new ApiError('新密码长度需为 8–128 个字符', 11114, 400)
+    if (nextPassword !== String(body.confirm_password || '')) throw new ApiError('两次输入的新密码不一致', 11114, 400)
+    return clone(user) as T
+  }
   if (pathname === '/account/passkeys' && method === 'GET') return [] as T
   if (pathname === '/account/two-factor' && method === 'GET') return clone({ enabled: user.two_factor_enabled, recovery_codes_remaining: demoRecoveryCodesRemaining }) as T
   if (pathname === '/account/two-factor/setup' && method === 'POST') {
@@ -405,7 +415,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     const existing = nodes.find((item) => item.id === body.node_id)
     const id = existing?.id ?? `${String(body.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${nodes.length + 1}`
     if (existing) existing.agent_enrollment = { node_id: id, expires_at: expiresAt }
-    else nodes.push({ id, name: String(body.name || id), connection_type: 'agent', endpoint: `agent://${id}`, tls_mode: 'disabled', enabled: false, status: 'pairing', created_at: now, updated_at: now, group_ids: Array.isArray(body.group_ids) ? body.group_ids.filter((value): value is number => typeof value === 'number') : [], agent_enrollment: { node_id: id, expires_at: expiresAt } })
+    else nodes.push({ id, name: String(body.name || id), connection_type: 'agent', endpoint: `agent://${id}`, tls_mode: 'disabled', enabled: true, status: 'pairing', created_at: now, updated_at: now, group_ids: Array.isArray(body.group_ids) ? body.group_ids.filter((value): value is number => typeof value === 'number') : [], agent_enrollment: { node_id: id, expires_at: expiresAt } })
     syncNodeGroupCounts()
     return clone({ node_id: id, token: 'a'.repeat(64), expires_at: expiresAt, public_url: 'https://suma.example.com' }) as T
   }
@@ -528,8 +538,21 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     const rows = scope === 'all' ? tasks : tasks.filter((item) => item.scope === scope)
     return clone(url.searchParams.get('view') === 'summary' ? rows.map(({ params: _params, result: _result, ...row }) => row) : rows) as T
   }
-  if (/^\/tasks\/[^/]+\/logs$/.test(pathname)) return clone([{ id: 1, level: 'info', message: 'Task accepted by SUMA task service', created_at: earlier }, { id: 2, level: 'info', message: 'Docker operation completed successfully', created_at: now }]) as T
-  if (/^\/tasks\/[^/]+\/steps$/.test(pathname)) return clone([{ id: 'download', status: 'success', current: 1, total: 1, progress: 100 }, { id: 'extract', status: 'success', current: 1, total: 1, progress: 100 }]) as T
+  if (/^\/tasks\/[^/]+\/logs$/.test(pathname)) {
+    const taskID = pathname.split('/')[2]
+    const task = tasks.find((item) => item.id === taskID)
+    const startedAt = task?.created_at ?? earlier
+    const finishedAt = task?.finished_at ?? task?.created_at ?? now
+    return clone([{ id: 1, level: 'info', message: `Task accepted: ${task?.name ?? taskID}`, created_at: startedAt }, { id: 2, level: 'info', message: task?.message || 'Operation completed successfully', created_at: finishedAt }]) as T
+  }
+  if (/^\/tasks\/[^/]+\/steps$/.test(pathname)) {
+    const taskID = pathname.split('/')[2]
+    const task = tasks.find((item) => item.id === taskID)
+    if (task?.type.startsWith('image.pull') || task?.type === 'image_pull') {
+      return clone([{ id: 'download', status: 'success', current: 1, total: 1, progress: 100 }, { id: 'extract', status: 'success', current: 1, total: 1, progress: 100 }]) as T
+    }
+    return clone([{ id: 'prepare', status: 'success', current: 1, total: 1, progress: 100 }, { id: 'execute', status: 'success', current: 1, total: 1, progress: 100 }]) as T
+  }
   if (/^\/tasks\/[^/]+\/cancel$/.test(pathname)) return {} as T
   if (pathname === '/audit-logs') {
     const scope = url.searchParams.get('scope') || 'all'
@@ -837,12 +860,24 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       const actions = ['create', 'start', 'health_status', 'restart', 'health_status']
       return clone({ source: 'docker', coverage: 'engine_retained', requested_since: url.searchParams.get('since'), requested_until: url.searchParams.get('until'), truncated: false, events: actions.map((action, i) => { const time = Date.now() - (actions.length - i) * 60_000; return { id: `demo-${row.id}-${i}`, node_id: nodeID, container_id: row.id, time: new Date(time).toISOString(), time_nano: String(BigInt(time) * 1000000n), action, exit_code: null, health_status: action === 'health_status' ? i === 2 ? 'unhealthy' : 'healthy' : undefined } }) }) as T
     }
-    const containerMatch = suffix.match(/^\/containers\/([^/]+)(?:\/(start|stop|restart|pause|unpause))?$/)
+    const containerMatch = suffix.match(/^\/containers\/([^/]+)(?:\/(start|stop|restart|pause|unpause|kill))?$/)
     if (containerMatch) {
-      const row = containers.find(item => item.id === containerMatch[1])
-      if (!row) throw new ApiError('Container not found', 20212, 404)
+      const idx = containers.findIndex(item => item.id === containerMatch[1])
+      if (idx < 0) throw new ApiError('Container not found', 20212, 404)
+      const row = containers[idx]
       const action = containerMatch[2]
-      if (action) { row.state = action === 'stop' ? 'exited' : action === 'pause' ? 'paused' : 'running'; row.status = row.state === 'running' ? 'Up a few seconds' : row.state }
+      const nodeName = nodes.find((item) => item.id === nodeID)?.name ?? nodeID
+      if (method === 'DELETE') {
+        if (row.state === 'running' && url.searchParams.get('force') !== 'true') throw new ApiError('Stop the container before removing it', 20215, 409)
+        containers.splice(idx, 1)
+        audits.unshift({ id: Math.max(...audits.map(item => item.id), 0) + 1, scope: 'node', node_id: nodeID, node_name: nodeName, user_id: 1, action: 'container.remove', resource_type: 'container', resource_name: row.id, ip: '127.0.0.1', result: 'success', created_at: new Date().toISOString() })
+        return {} as T
+      }
+      if (action) {
+        row.state = action === 'stop' || action === 'kill' ? 'exited' : action === 'pause' ? 'paused' : 'running'
+        row.status = row.state === 'running' ? 'Up a few seconds' : row.state
+        audits.unshift({ id: Math.max(...audits.map(item => item.id), 0) + 1, scope: 'node', node_id: nodeID, node_name: nodeName, user_id: 1, action: `container.${action}`, resource_type: 'container', resource_name: row.id, ip: '127.0.0.1', result: 'success', created_at: new Date().toISOString() })
+      }
       if (method === 'PATCH' && typeof body.name === 'string') row.name = body.name
       const detail: ContainerDetail = createdContainerDetails.get(nodeID + ':' + row.id) ?? { ...row, pid: row.state === 'running' ? 12984 : 0, entrypoint: ['/docker-entrypoint.sh'], working_directory: '/app', restart_policy: 'unless-stopped', read_only_rootfs: false, network_mode: 'bridge', environment: [{ key: 'APP_ENV', value: 'production', sensitive: false }, { key: 'DATABASE_PASSWORD', sensitive: true }], mounts: [{ type: 'volume', name: 'gateway-prod_data', source: '/var/lib/docker/volumes/gateway-prod_data/_data', destination: '/data', read_write: true }], networks: (row.networks ?? []).map(network => ({ ...network, ip_address: network.ip_address ?? '', gateway: '172.22.0.1', mac_address: '02:42:ac:16:00:03' })) }
       return clone(detail) as T
@@ -850,16 +885,59 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
 
     if (suffix === '/images' && method === 'GET') return clone(images) as T
     if (suffix === '/images/pull') {
-      const reference = String(body.reference ?? body.image ?? 'demo image')
-      return clone(completedDemoTask({ type: 'image.pull', name: `Pull ${reference}`, node_id: nodeID, params: { reference }, result: { reference } })) as T
+      const reference = String(body.reference ?? body.image ?? 'demo image').trim()
+      if (reference && !images.some((item) => item.tags.includes(reference))) {
+        images.unshift({ id: `sha256:${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`, tags: [reference], digests: [`sha256:${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`], size: 42_500_000, created: new Date().toISOString(), containers: 0, architecture: 'amd64', os: 'linux', author: 'SUMA Demo', docker_version: '28.3.3', layers: ['sha256:base', 'sha256:layer1'] })
+      }
+      const nodeName = nodes.find((item) => item.id === nodeID)?.name ?? nodeID
+      const task = completedDemoTask({ type: 'image.pull', name: `Pull ${reference}`, node_id: nodeID, params: { reference }, result: { reference } })
+      audits.unshift({ id: Math.max(...audits.map(item => item.id), 0) + 1, scope: 'node', node_id: nodeID, node_name: nodeName, user_id: 1, action: 'image.pull', resource_type: 'image', resource_name: reference, task_id: task.id, ip: '127.0.0.1', result: 'success', created_at: new Date().toISOString() })
+      return clone(task) as T
+    }
+    const imageTagMatch = suffix.match(/^\/images\/([^/]+)\/tag$/)
+    if (imageTagMatch && method === 'POST') {
+      const target = images.find((item) => item.id === imageTagMatch[1])
+      const ref = String(body.reference ?? '').trim()
+      if (target && ref && !target.tags.includes(ref)) target.tags.push(ref)
+      return {} as T
     }
     if (suffix.startsWith('/images/') && method === 'GET') return clone(images.find((item) => suffix.includes(item.id)) ?? images[0]) as T
+    if (suffix.startsWith('/images/') && method === 'DELETE') {
+      const targetID = suffix.slice('/images/'.length)
+      const idx = images.findIndex((item) => item.id === targetID)
+      if (idx >= 0 && images[idx].containers === 0) images.splice(idx, 1)
+      return {} as T
+    }
     if (suffix.startsWith('/images/')) return {} as T
 
     if (suffix === '/networks' && method === 'GET') return clone(networks) as T
+    if (suffix === '/networks' && method === 'POST') {
+      const name = String(body.name ?? '').trim()
+      const created = { id: `network-${crypto.randomUUID().slice(0, 8)}`, name, driver: String(body.driver || 'bridge'), scope: 'local', ipv6: Boolean(body.ipv6), internal: false, ipam: body.subnet || body.gateway ? [{ subnet: String(body.subnet || ''), gateway: String(body.gateway || '') }] : [{ subnet: '172.26.0.0/16', gateway: '172.26.0.1' }], containers: 0, attached_containers: [] }
+      networks.push(created)
+      return clone(created) as T
+    }
     if (suffix.startsWith('/networks/') && method === 'GET') return clone(networks.find((item) => item.id === suffix.slice('/networks/'.length)) ?? networks[0]) as T
+    if (suffix.startsWith('/networks/') && method === 'DELETE') {
+      const id = suffix.slice('/networks/'.length)
+      const idx = networks.findIndex((item) => item.id === id)
+      if (idx >= 0 && networks[idx].containers === 0) networks.splice(idx, 1)
+      return {} as T
+    }
     if (suffix.startsWith('/networks')) return {} as T
     if (suffix === '/volumes' && method === 'GET') return clone(volumes) as T
+    if (suffix === '/volumes' && method === 'POST') {
+      const name = String(body.name ?? '').trim()
+      const created = { name, driver: String(body.driver || 'local'), mountpoint: `/var/lib/docker/volumes/${name}/_data`, created_at: new Date().toISOString(), used_by: [], size: 0 }
+      volumes.push(created)
+      return clone(created) as T
+    }
+    if (suffix.startsWith('/volumes/') && method === 'DELETE') {
+      const name = suffix.slice('/volumes/'.length)
+      const idx = volumes.findIndex((item) => item.name === name)
+      if (idx >= 0 && volumes[idx].used_by.length === 0) volumes.splice(idx, 1)
+      return {} as T
+    }
     if (suffix.startsWith('/volumes')) return {} as T
 
     if (suffix === '/projects' && method === 'GET') return clone(projects.map((item) => ({ ...item, declared_service_names: projectConfigurations.get(`${nodeID}/${item.name}`)?.declared_service_names ?? item.declared_service_names, node_id: nodeID, scope: { kind: 'engine', id: nodeID }, ref: { ...item.ref, scope: { kind: 'engine', id: nodeID } } }))) as T
@@ -961,6 +1039,14 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       }
       if (rest === '/services') return clone(containers.filter((item) => item.labels['com.docker.compose.project'] === name)) as T
       if (rest === '/logs') return clone({ logs: 'gateway  | SUMA demo service ready\ngateway  | GET /health 200 1ms\ndatabase | checkpoint complete' }) as T
+      if (rest === '/takeover' && method === 'POST') {
+        row.managed = true
+        row.source = 'managed'
+        row.capabilities = projectCapabilities
+        const saved: Project = { ...projectDetail(row), managed: true, can_manage: true, source: 'managed', capabilities: projectCapabilities, compose: String(body.compose ?? detail.compose), environment: String(body.environment ?? detail.environment), revision: `demo-config-${++projectRevision}` }
+        projectConfigurations.set(configurationKey, saved)
+        return clone(saved) as T
+      }
       if (rest === '/takeover/preview' || rest === '/takeover/render') {
         const draft: ProjectTakeoverDraft = { project_name: name, backend: 'compose', source: 'runtime', confidence: 'high', fingerprint: 'demo-fingerprint', compose: projectDetail(row).compose, environment: 'APP_ENV=production\n', variables: [], warnings: ['演示数据：配置由 Docker 运行态重建。'], blockers: [], capabilities: projectCapabilities, observation: { name, services: [], one_off_containers: [], orphan_containers: [], fingerprint: 'demo-fingerprint' } }
         return clone(draft) as T
@@ -983,7 +1069,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 function demoContainerDiagnostics(row: ContainerSummary): ContainerDiagnostics {
-  const now = new Date().toISOString(), started = new Date(Date.now() - 3600_000).toISOString()
+  const now = new Date().toISOString(), started = earlier
   const unhealthy = row.name === 'immich-server', configured = unhealthy || row.name === 'gateway'
   return { runtime: { id: row.id, state: row.state, health_status: configured ? unhealthy ? 'unhealthy' : 'healthy' : 'none', restart_count: unhealthy ? 3 : 0, memory_limit_bytes: 2 ** 30, started_at: started, finished_at: row.state === 'exited' ? now : null, exit_code: row.state === 'exited' ? 0 : null, oom_killed: false, state_error: '', observed_at: now }, restart_policy: 'unless-stopped', health: { configured, failing_streak: unhealthy ? 3 : 0, last_checked_at: configured ? now : null, command: configured ? 'CMD curl -f http://localhost/health' : null, interval_ms: 30000, timeout_ms: 3000, start_period_ms: 10000, start_interval_ms: 5000, retries: 3, logs: configured ? [{ started_at: new Date(Date.now() - 120).toISOString(), finished_at: now, exit_code: unhealthy ? 1 : 0, output: unhealthy ? 'Connection refused; token=[REDACTED]' : 'HTTP 200', output_redacted: unhealthy, output_truncated: false }] : [] } }
 }

@@ -36,24 +36,36 @@ export function AuditLogsPage() {
   const zh = language === 'zh-CN'
   const [scope, setScope] = useState<'current' | 'control_plane' | 'all'>('all')
   const [resultFilter, setResultFilter] = useState<'all' | 'success' | 'failed'>('all')
+  const [timeWindow, setTimeWindow] = useState<'all' | '24h' | '7d' | '30d'>('all')
   const [filter, setFilter] = useState('')
   const session = useQuery({ queryKey: ['session'], queryFn: () => api<User>('/auth/session') })
+  const containersQuery = useQuery({ queryKey: ['containers', nodeID], queryFn: () => api<{ id: string; name: string }[]>(nodePath(nodeID, '/containers')) })
+  const containerNames = new Map((containersQuery.data ?? []).map((item) => [item.id, item.name]))
   const query = useQuery({ queryKey: ['audit-logs', scope, nodeID], queryFn: () => api<Audit[]>(scope === 'current' ? nodePath(nodeID, '/audit-logs') : `/audit-logs?scope=${scope}`), refetchInterval: 5000 })
   const allRows = query.data ?? []
   const term = filter.trim().toLowerCase()
+  const cutoff = timeWindow === 'all' ? 0 : Date.now() - ({ '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 }[timeWindow])
   const rows = allRows.filter((row) => {
     if (resultFilter === 'success' && row.result !== 'success') return false
     if (resultFilter === 'failed' && row.result === 'success') return false
+    if (cutoff > 0 && Date.parse(row.created_at) < cutoff) return false
     if (!term) return true
     const actor = row.username || (row.user_id && session.data?.id === row.user_id ? (session.data.nickname || session.data.username) : '')
-    return `${row.action} ${row.resource_type} ${row.resource_name} ${row.node_name ?? ''} ${row.node_id ?? ''} ${row.ip ?? ''} ${row.details ?? ''} ${actor}`.toLowerCase().includes(term)
+    const resolvedContainer = row.resource_type === 'container' ? (containerNames.get(row.resource_name) ?? '') : ''
+    return `${row.action} ${row.resource_type} ${row.resource_name} ${resolvedContainer} ${row.node_name ?? ''} ${row.node_id ?? ''} ${row.ip ?? ''} ${row.details ?? ''} ${actor}`.toLowerCase().includes(term)
   })
-  const pagination = useListPagination(rows, `${scope}:${resultFilter}:${term}`)
+  const pagination = useListPagination(rows, `${scope}:${resultFilter}:${timeWindow}:${term}`)
 
   const scopeItems = [
     { value: 'all', label: zh ? '全部范围' : 'All scopes' },
     { value: 'current', label: zh ? '当前节点' : 'Current node' },
     { value: 'control_plane', label: zh ? '控制平面' : 'Control plane' },
+  ]
+  const timeWindowItems = [
+    { value: 'all', label: zh ? '全部时间' : 'All time' },
+    { value: '24h', label: zh ? '最近 24 小时' : 'Last 24h' },
+    { value: '7d', label: zh ? '最近 7 天' : 'Last 7 days' },
+    { value: '30d', label: zh ? '最近 30 天' : 'Last 30 days' },
   ]
 
   const toolbar = <div className="flex w-full flex-wrap items-center gap-2">
@@ -63,6 +75,12 @@ export function AuditLogsPage() {
       ))}
     </div>
     <div className="ml-auto flex flex-wrap items-center gap-2">
+      <Select items={timeWindowItems} value={timeWindow} onValueChange={(value) => { if (value) setTimeWindow(value as typeof timeWindow) }}>
+        <SelectTrigger size="sm" className="w-32" aria-label={zh ? '时间范围' : 'Time range'}><SelectValue /></SelectTrigger>
+        <SelectContent align="end">
+          {timeWindowItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
       <Select items={scopeItems} value={scope} onValueChange={(value) => { if (value) setScope(value as typeof scope) }}>
         <SelectTrigger size="sm" className="w-32" aria-label={zh ? '审计范围' : 'Audit scope'}><SelectValue /></SelectTrigger>
         <SelectContent align="end">
@@ -108,7 +126,7 @@ export function AuditLogsPage() {
                           <TableCell className="text-muted-foreground tabular-nums">{formatDateTime(row.created_at)}</TableCell>
                           {scope !== 'current' && <TableCell><div>{row.scope === 'control_plane' ? (zh ? '控制平面' : 'Control plane') : (zh ? '节点' : 'Node')}</div>{row.node_id && <div className="text-xs text-muted-foreground">{row.node_name || row.node_id}</div>}</TableCell>}
                           <TableCell><div className="font-mono text-xs font-medium">{row.action}</div><div className="text-xs text-muted-foreground">{row.source || 'site'} · {actor}</div></TableCell>
-                          <TableCell className="max-w-md break-words"><div>{`${row.resource_type} · `}<span className="font-mono text-xs">{row.resource_type === 'container' ? displayDockerId(row.resource_name) : row.resource_name}</span></div>{row.task_id && <Link to="/tasks" hash={row.task_id} className="text-xs underline">{zh ? '查看任务' : 'View task'}</Link>}{row.details && <details className="mt-1 text-xs"><summary className="cursor-pointer text-muted-foreground">{zh ? '审计详情' : 'Audit details'}</summary><p className="mt-1 whitespace-pre-wrap break-all font-mono">{row.details}</p></details>}</TableCell>
+                          <TableCell className="max-w-md break-words"><div>{`${row.resource_type} · `}<span className="font-mono text-xs">{row.resource_type === 'container' ? (containerNames.get(row.resource_name) ? `${containerNames.get(row.resource_name)} (${displayDockerId(row.resource_name)})` : displayDockerId(row.resource_name)) : row.resource_name}</span></div>{row.task_id && <Link to="/tasks" hash={row.task_id} className="text-xs underline">{zh ? '查看任务' : 'View task'}</Link>}{row.details && <details className="mt-1 text-xs"><summary className="cursor-pointer text-muted-foreground">{zh ? '审计详情' : 'Audit details'}</summary><p className="mt-1 whitespace-pre-wrap break-all font-mono">{row.details}</p></details>}</TableCell>
                           <TableCell>
                             <StatusBadge tone={row.result === 'success' ? 'success' : row.result === 'failed' || row.result === 'denied' ? 'critical' : 'neutral'}>{auditResultLabel(row.result, zh)}</StatusBadge>
                           </TableCell>

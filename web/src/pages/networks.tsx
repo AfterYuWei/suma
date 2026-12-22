@@ -18,6 +18,7 @@ import { ListPagination } from '../components/ui/list-pagination'
 import { useListPagination } from '../components/ui/use-list-pagination'
 import { LoadingState } from '../components/ui/loading-state'
 import { ResourceFrame } from '../components/ui/resource-frame'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Spinner } from '../components/ui/spinner'
 import { Switch } from '../components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
@@ -33,6 +34,10 @@ interface Network { id: string; name: string; driver: string; scope: string; ipv
 interface NetworkValues { name: string; driver: string; subnet: string; gateway: string; ipv6: boolean }
 
 const emptyNetwork: NetworkValues = { name: '', driver: 'bridge', subnet: '', gateway: '', ipv6: false }
+const networkDriverOptions = ['bridge', 'overlay', 'macvlan', 'ipvlan', 'host', 'none'] as const
+const networkNamePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/
+const cidrPattern = /^(?:\d{1,3}\.){3}\d{1,3}\/\d{1,2}$|^[0-9a-fA-F:]+\/\d{1,3}$/
+const ipPattern = /^(?:\d{1,3}\.){3}\d{1,3}$|^[0-9a-fA-F:]+$/
 
 const systemNetworkNames = new Set(['bridge', 'host', 'none'])
 const isRemovableNetwork = (row: Network) => !systemNetworkNames.has(row.name) && row.containers === 0
@@ -46,6 +51,7 @@ export function NetworksPage() {
   const [creating, setCreating] = useState(false)
   const [filter, setFilter] = useState('')
   const [values, setValues] = useState<NetworkValues>(emptyNetwork)
+  const [createError, setCreateError] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [operationError, setOperationError] = useState('')
@@ -107,9 +113,33 @@ export function NetworksPage() {
     if (!await confirmDialog({ title: zh ? `删除选中的 ${selectedRows.length} 个网络？` : `Remove ${selectedRows.length} selected networks?`, description: zh ? `${names}${selectedRows.length > 3 ? ' 等' : ''}。系统网络或使用中的网络将跳过。` : `${names}${selectedRows.length > 3 ? ' and others' : ''}. System or attached networks are skipped.`, confirmLabel: zh ? '批量删除' : 'Remove selected', danger: true })) return
     batchRemove.mutate(selectedRows.map((row) => row.id))
   }
-  const openCreate = () => { create.reset(); setValues(emptyNetwork); setCreating(true) }
-  const submitCreate = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); create.mutate(values) }
-  const field = (key: keyof Omit<NetworkValues, 'ipv6'>) => ({ value: values[key], onChange: (event: ChangeEvent<HTMLInputElement>) => setValues({ ...values, [key]: event.target.value }) })
+  const openCreate = () => { create.reset(); setCreateError(''); setValues(emptyNetwork); setCreating(true) }
+  const submitCreate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const name = values.name.trim()
+    const driver = values.driver.trim()
+    const subnet = values.subnet.trim()
+    const gateway = values.gateway.trim()
+    if (!networkNamePattern.test(name)) {
+      setCreateError(zh ? '网络名称需以字母或数字开头，仅支持字母、数字、点、下划线和连字符。' : 'Network name must start with a letter or number and use only letters, numbers, dots, underscores, or hyphens.')
+      return
+    }
+    if (!networkDriverOptions.includes(driver as (typeof networkDriverOptions)[number])) {
+      setCreateError(zh ? '请选择有效的网络驱动。' : 'Select a valid network driver.')
+      return
+    }
+    if (subnet && !cidrPattern.test(subnet)) {
+      setCreateError(zh ? '子网格式无效，请使用 CIDR 格式（如 172.24.0.0/16）。' : 'Enter a valid CIDR subnet (for example, 172.24.0.0/16).')
+      return
+    }
+    if (gateway && !ipPattern.test(gateway)) {
+      setCreateError(zh ? '网关格式无效，请输入合法的 IP 地址。' : 'Enter a valid IP address for the gateway.')
+      return
+    }
+    setCreateError('')
+    create.mutate({ ...values, name, driver, subnet, gateway })
+  }
+  const field = (key: keyof Omit<NetworkValues, 'ipv6'>) => ({ value: values[key], onChange: (event: ChangeEvent<HTMLInputElement>) => { setCreateError(''); setValues({ ...values, [key]: event.target.value }) } })
 
   const action = <div className="flex flex-wrap items-center gap-2">
     {!!selectedRows.length && <><Badge variant="secondary">{selectedRows.length} {zh ? '已选' : 'selected'}</Badge><Button size="sm" variant="destructive" disabled={batchRemove.isPending} onClick={() => void removeSelected()}>{batchRemove.isPending ? <Spinner /> : <Trash2 />}{zh ? '删除' : 'Remove'}</Button></>}
@@ -154,7 +184,12 @@ export function NetworksPage() {
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="network-driver">{zh ? '驱动' : 'Driver'}</Label>
-              <Input id="network-driver" {...field('driver')} />
+              <Select value={values.driver} modal={false} onValueChange={(next) => { if (next) { setCreateError(''); setValues({ ...values, driver: String(next) }) } }}>
+                <SelectTrigger id="network-driver" className="w-full" aria-label={zh ? '驱动' : 'Driver'}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {networkDriverOptions.map((driver) => <SelectItem key={driver} value={driver}>{driver}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="network-subnet">{zh ? '子网（可选）' : 'Subnet (optional)'}</Label>
@@ -166,7 +201,7 @@ export function NetworksPage() {
             </div>
           </div>
           <Label htmlFor="network-ipv6" className="w-fit cursor-pointer"><Switch id="network-ipv6" checked={values.ipv6} onCheckedChange={(checked) => setValues({ ...values, ipv6: checked === true })} />IPv6</Label>
-          {create.isError && <ErrorState description={create.error.message} />}
+          {(createError || create.isError) && <ErrorState description={createError || create.error?.message || ''} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setCreating(false)}>{zh ? '取消' : 'Cancel'}</Button>
             <Button type="submit" disabled={create.isPending}>{create.isPending && <Spinner className="size-4" />}{t('create')}</Button>

@@ -19,6 +19,13 @@ import { triggerSourceLabel } from './history-labels'
 import type { TaskLog, TaskStep, TaskRecord } from './types'
 
 const statusTone = (status: string) => status === 'success' ? 'success' : status === 'failed' ? 'critical' : status === 'running' ? 'warning' : 'neutral'
+const statusLabel = (status: string, zh: boolean) => ({
+  pending: zh ? '等待中' : 'Pending',
+  running: zh ? '执行中' : 'Running',
+  success: zh ? '成功' : 'Succeeded',
+  failed: zh ? '失败' : 'Failed',
+  canceled: zh ? '已取消' : 'Canceled',
+}[status] ?? status)
 
 // TaskRecordDetail is the record inspector: summary, recorded input
 // parameters, structured output, per-service steps and the full log.
@@ -62,7 +69,7 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
         <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
           <DialogTitle ref={titleRef} tabIndex={-1} className="flex flex-wrap items-center gap-2 leading-snug outline-none">
             <span className="min-w-0 [overflow-wrap:anywhere]">{task?.name ?? (zh ? '任务详情' : 'Task details')}</span>
-            {task && <StatusBadge tone={statusTone(task.status)}>{task.status}</StatusBadge>}
+            {task && <StatusBadge tone={statusTone(task.status)}>{statusLabel(task.status, zh)}</StatusBadge>}
           </DialogTitle>
         </DialogHeader>
         <div key={id} className="min-h-0 min-w-0 space-y-5 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
@@ -70,7 +77,7 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
             <div className="space-y-3 rounded-lg bg-surface p-3">
               <FactGrid columns={4} entries={[
                 { label: zh ? '作用域' : 'Scope', value: task.scope === 'node' ? `${zh ? '节点' : 'Node'} · ${task.node_name || task.node_id}` : (zh ? '控制平面' : 'Control plane') },
-                { label: zh ? '任务类型' : 'Task type', value: kind ? `${kind.label(zh)} · ${task.type}` : task.type },
+                { label: zh ? '任务类型' : 'Task type', value: kind ? kind.label(zh) : task.type },
                 { label: zh ? '触发来源' : 'Trigger source', value: `${triggerSourceLabel(task.triggered_by, zh)}${task.run_id ? ` · #${task.run_id}` : ''}${task.schedule_id ? ` · ${zh ? '规则' : 'Rule'} #${task.schedule_id}${task.schedule_name ? ` ${task.schedule_name}` : ''}` : ''}` },
                 { label: zh ? '执行时间' : 'Timing', value: task.finished_at ? `${formatDateTime(task.created_at)} → ${formatTime(task.finished_at)}` : formatDateTime(task.created_at) },
               ]} />
@@ -88,7 +95,7 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
             </div>
             {cancel.isError && <ErrorState description={cancel.error.message} />}
             {children.isError && <ErrorState title={zh ? '无法加载关联执行' : 'Unable to load child tasks'} description={children.error.message} />}
-            {!!children.data?.length && <RecordSection title={zh ? '关联子任务' : 'Child tasks'}><div className="flex flex-col items-start gap-1">{children.data.map(child => <Button key={child.id} size="sm" variant="ghost" className="h-auto max-w-full whitespace-normal text-left" onClick={() => setID(child.id)}>{child.node_name || child.node_id} · {child.name} · {child.status}</Button>)}</div></RecordSection>}
+            {!!children.data?.length && <RecordSection title={zh ? '关联子任务' : 'Child tasks'}><div className="flex flex-col items-start gap-1">{children.data.map(child => <Button key={child.id} size="sm" variant="ghost" className="h-auto max-w-full whitespace-normal text-left" onClick={() => setID(child.id)}>{child.node_name || child.node_id} · {child.name} · {statusLabel(child.status, zh)}</Button>)}</div></RecordSection>}
             {task.params != null && (
               <RecordSection title={zh ? '入参' : 'Input parameters'}>
                 <details><summary className="cursor-pointer text-xs text-muted-foreground">{zh ? '展开原始入参' : 'Show recorded input'}</summary><JSONView value={task.params} /></details>

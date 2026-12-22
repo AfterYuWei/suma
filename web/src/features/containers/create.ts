@@ -18,10 +18,18 @@ export function containerCreateRequest(draft: ContainerCreateDraft, zh: boolean)
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(draft.name.trim())) fail('容器名称只能包含字母、数字、点、下划线和连字符。', 'Use letters, numbers, dots, underscores and hyphens for the container name.')
   if (!draft.image.trim() || /\s|:\/\//.test(draft.image.trim())) fail('请填写有效的镜像引用。', 'Enter a valid image reference.')
   if (['host', 'none'].includes(draft.network) && draft.ports.length) fail('host／none 网络不能发布端口，请移除端口映射或更换网络。', 'Host/none networks cannot publish ports. Remove the mappings or change the network.')
+  const validHostIP = (value: string) => {
+    const trimmed = value.trim()
+    if (!trimmed) return false
+    const ipv4 = trimmed.split('.')
+    if (ipv4.length === 4) return ipv4.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
+    return trimmed.includes(':') && /^[0-9a-fA-F:]+$/.test(trimmed)
+  }
   const bindings = new Set<string>()
   for (const port of draft.ports) {
-    if (!Number.isInteger(port.container_port) || port.container_port < 1 || port.container_port > 65535 || !Number.isInteger(port.host_port) || port.host_port < 0 || port.host_port > 65535 || !port.host_ip.trim()) fail('端口必须在 1–65535 范围内；宿主机端口为 0 表示自动分配。', 'Ports must be 1–65535; host port 0 assigns an available port.')
-    const binding = `${port.host_ip}:${port.host_port}/${port.protocol}`
+    if (!Number.isInteger(port.container_port) || port.container_port < 1 || port.container_port > 65535 || !Number.isInteger(port.host_port) || port.host_port < 0 || port.host_port > 65535) fail('端口必须在 1–65535 范围内；宿主机端口为 0 表示自动分配。', 'Ports must be 1–65535; host port 0 assigns an available port.')
+    if (!validHostIP(port.host_ip)) fail('宿主机 IP 格式无效，请填写有效的 IPv4 或 IPv6 地址（如 127.0.0.1 或 0.0.0.0）。', 'Enter a valid IPv4 or IPv6 host bind IP (for example, 127.0.0.1 or 0.0.0.0).')
+    const binding = `${port.host_ip.trim()}:${port.host_port}/${port.protocol}`
     if (port.host_port && bindings.has(binding)) fail('宿主机端口映射重复。', 'A host port mapping is duplicated.')
     bindings.add(binding)
   }

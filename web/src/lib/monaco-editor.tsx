@@ -23,6 +23,17 @@ type MonacoGlobal = typeof globalThis & {
   MonacoEnvironment?: {
     getWorker: (_moduleId: string, label: string) => Worker
   }
+  __sumaMonacoCancelGuard?: boolean
+}
+
+if (typeof window !== 'undefined' && !(globalThis as MonacoGlobal).__sumaMonacoCancelGuard) {
+  ;(globalThis as MonacoGlobal).__sumaMonacoCancelGuard = true
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason as { name?: string; message?: string } | undefined
+    if (reason?.name === 'Canceled' || reason?.message === 'Canceled') {
+      event.preventDefault()
+    }
+  })
 }
 
 ;(globalThis as MonacoGlobal).MonacoEnvironment = {
@@ -60,6 +71,7 @@ export default function MonacoEditor({ language, theme, value, onChange, options
     const subscription = editor.onDidChangeModelContent(() => onChangeRef.current?.(editor.getValue()))
     return () => {
       subscription.dispose()
+      editor.setModel(null)
       editor.dispose()
       model.dispose()
       editorRef.current = null
@@ -97,7 +109,12 @@ export function MonacoDiffEditor({ original, modified, language, theme }: { orig
     const after = monaco.editor.createModel(modified, language)
     const editor = monaco.editor.createDiffEditor(element.current, { theme, readOnly: true, automaticLayout: true, minimap: { enabled: false }, renderSideBySide: true, occurrencesHighlight: 'off' })
     editor.setModel({ original: before, modified: after })
-    return () => { editor.dispose(); before.dispose(); after.dispose() }
+    return () => {
+      editor.setModel(null)
+      editor.dispose()
+      before.dispose()
+      after.dispose()
+    }
   }, [original, modified, language, theme])
   return <div ref={element} className="h-full w-full" />
 }

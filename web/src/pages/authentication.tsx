@@ -38,9 +38,9 @@ const emptyTLS = (): TLSInput => ({ name: '', ca: '', certificate: '', private_k
 export function AuthenticationPage() {
   const { language } = useI18n(); const zh = language === 'zh-CN'
   const client = useQueryClient(); const [tab, setTab] = useState<Tab>('git'); const [search, setSearch] = useState('')
-  const [editingGit, setEditingGit] = useState<GitCredential | null>(null); const [gitInput, setGitInput] = useState<GitCredentialInput>(emptyGit); const [gitOpen, setGitOpen] = useState(false)
-  const [editingRegistry, setEditingRegistry] = useState<RegistryCredential | null>(null); const [registryInput, setRegistryInput] = useState<RegistryInput>(emptyRegistry); const [registryOpen, setRegistryOpen] = useState(false)
-  const [editingTLS, setEditingTLS] = useState<TLSCredential | null>(null); const [tlsInput, setTLSInput] = useState<TLSInput>(emptyTLS); const [tlsOpen, setTLSOpen] = useState(false)
+  const [editingGit, setEditingGit] = useState<GitCredential | null>(null); const [gitInput, setGitInput] = useState<GitCredentialInput>(emptyGit); const [gitOpen, setGitOpen] = useState(false); const [gitValidationError, setGitValidationError] = useState('')
+  const [editingRegistry, setEditingRegistry] = useState<RegistryCredential | null>(null); const [registryInput, setRegistryInput] = useState<RegistryInput>(emptyRegistry); const [registryOpen, setRegistryOpen] = useState(false); const [registryValidationError, setRegistryValidationError] = useState('')
+  const [editingTLS, setEditingTLS] = useState<TLSCredential | null>(null); const [tlsInput, setTLSInput] = useState<TLSInput>(emptyTLS); const [tlsOpen, setTLSOpen] = useState(false); const [tlsValidationError, setTLSValidationError] = useState('')
   const git = useQuery({ queryKey: ['git-credentials'], queryFn: () => api<GitCredential[]>('/credentials/git') })
   const registries = useQuery({ queryKey: ['registry-credentials'], queryFn: () => api<RegistryCredential[]>('/credentials/registries') })
   const tls = useQuery({ queryKey: ['docker-tls-credentials'], queryFn: () => api<TLSCredential[]>('/credentials/docker-tls') })
@@ -52,10 +52,60 @@ export function AuthenticationPage() {
   const filteredGit = useMemo(() => git.data?.filter((row) => `${row.name} ${row.auth_type} ${row.username || ''} ${row.fingerprint || ''}`.toLowerCase().includes(term)) || [], [git.data, term])
   const filteredRegistries = useMemo(() => registries.data?.filter((row) => `${row.name} ${row.server_address} ${row.auth_type} ${row.username || ''}`.toLowerCase().includes(term)) || [], [registries.data, term])
   const filteredTLS = useMemo(() => tls.data?.filter((row) => `${row.name} ${row.fingerprint}`.toLowerCase().includes(term)) || [], [tls.data, term])
-  const create = () => tab === 'git' ? (setEditingGit(null), setGitInput(emptyGit()), setGitOpen(true)) : tab === 'registries' ? (setEditingRegistry(null), setRegistryInput(emptyRegistry()), setRegistryOpen(true)) : (setEditingTLS(null), setTLSInput(emptyTLS()), setTLSOpen(true))
-  const removeGit = async (row: GitCredential) => { if (row.used_by) { await confirmDialog({ title: zh ? '凭据正在使用' : 'Credential in use', description: zh ? `“${row.name}”正被 ${row.used_by} 个项目使用，请先在项目中更换认证来源。` : `“${row.name}” is used by ${row.used_by} project(s). Change those projects first.`, confirmLabel: zh ? '知道了' : 'Got it' }); return } if (!await confirmDialog({ title: zh ? '删除 Git 凭据？' : 'Delete Git credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/git/${row.id}`, { method: 'DELETE' }); toast.success(zh ? 'Git 凭据已删除' : 'Git credential deleted'); await client.invalidateQueries({ queryKey: ['git-credentials'] }) }
-  const removeRegistry = async (row: RegistryCredential) => { if (!await confirmDialog({ title: zh ? '删除镜像仓库凭据？' : 'Delete registry credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/registries/${row.id}`, { method: 'DELETE' }); toast.success(zh ? '镜像仓库凭据已删除' : 'Registry credential deleted'); await client.invalidateQueries({ queryKey: ['registry-credentials'] }) }
-  const removeTLS = async (row: TLSCredential) => { if (!await confirmDialog({ title: zh ? '删除 Docker TLS 凭据？' : 'Delete Docker TLS credential?', description: zh ? '请先取消节点引用和全部授权。' : 'Detach node references and grants first.', confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; await api(`/credentials/docker-tls/${row.id}`, { method: 'DELETE' }); toast.success(zh ? 'TLS 凭据已删除' : 'TLS credential deleted'); await client.invalidateQueries({ queryKey: ['docker-tls-credentials'] }) }
+  const create = () => tab === 'git' ? (setEditingGit(null), setGitInput(emptyGit()), setGitValidationError(''), saveGit.reset(), setGitOpen(true)) : tab === 'registries' ? (setEditingRegistry(null), setRegistryInput(emptyRegistry()), setRegistryValidationError(''), saveRegistry.reset(), setRegistryOpen(true)) : (setEditingTLS(null), setTLSInput(emptyTLS()), setTLSValidationError(''), saveTLS.reset(), setTLSOpen(true))
+  const removeGit = async (row: GitCredential) => { if (row.used_by) { await confirmDialog({ title: zh ? '凭据正在使用' : 'Credential in use', description: zh ? `“${row.name}”正被 ${row.used_by} 个项目使用，请先在项目中更换认证来源。` : `“${row.name}” is used by ${row.used_by} project(s). Change those projects first.`, confirmLabel: zh ? '知道了' : 'Got it' }); return } if (!await confirmDialog({ title: zh ? '删除 Git 凭据？' : 'Delete Git credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; try { await api(`/credentials/git/${row.id}`, { method: 'DELETE' }); toast.success(zh ? 'Git 凭据已删除' : 'Git credential deleted'); await client.invalidateQueries({ queryKey: ['git-credentials'] }) } catch (error) { toast.error(zh ? '删除凭据失败' : 'Failed to delete credential', error instanceof Error ? error.message : String(error)) } }
+  const removeRegistry = async (row: RegistryCredential) => { if (!await confirmDialog({ title: zh ? '删除镜像仓库凭据？' : 'Delete registry credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return; try { await api(`/credentials/registries/${row.id}`, { method: 'DELETE' }); toast.success(zh ? '镜像仓库凭据已删除' : 'Registry credential deleted'); await client.invalidateQueries({ queryKey: ['registry-credentials'] }) } catch (error) { toast.error(zh ? '删除凭据失败' : 'Failed to delete credential', error instanceof Error ? error.message : String(error)) } }
+  const removeTLS = async (row: TLSCredential) => {
+    const referencedNodes = (nodes.data ?? []).filter((node) => node.tls_credential_id === row.id)
+    if (referencedNodes.length > 0 || row.authorized_node_ids.length > 0) {
+      await confirmDialog({
+        title: zh ? '凭据正在使用' : 'Credential in use',
+        description: referencedNodes.length > 0
+          ? (zh ? `“${row.name}”正被节点（${referencedNodes.map((n) => n.name).join('、')}）引用，请先取消节点引用和全部授权。` : `“${row.name}” is referenced by node(s) (${referencedNodes.map((n) => n.name).join(', ')}). Detach node references and grants first.`)
+          : (zh ? `“${row.name}”已授权给 ${row.authorized_node_ids.length} 个节点，请先编辑凭据取消全部节点授权后再删除。` : `“${row.name}” is granted to ${row.authorized_node_ids.length} node(s). Revoke all node grants before deleting.`),
+        confirmLabel: zh ? '知道了' : 'Got it',
+      })
+      return
+    }
+    if (!await confirmDialog({ title: zh ? '删除 Docker TLS 凭据？' : 'Delete Docker TLS credential?', description: zh ? `将永久删除“${row.name}”。` : `Permanently delete “${row.name}”.`, confirmLabel: zh ? '删除' : 'Delete', danger: true })) return
+    try {
+      await api(`/credentials/docker-tls/${row.id}`, { method: 'DELETE' })
+      toast.success(zh ? 'TLS 凭据已删除' : 'TLS credential deleted')
+      await client.invalidateQueries({ queryKey: ['docker-tls-credentials'] })
+    } catch (error) {
+      toast.error(zh ? '删除凭据失败' : 'Failed to delete credential', error instanceof Error ? error.message : String(error))
+    }
+  }
+  const hasPEM = (value: string) => /-----BEGIN [A-Z0-9 ]+-----[\s\S]+-----END [A-Z0-9 ]+-----/.test(value.trim())
+  const submitGit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!gitInput.name.trim()) { setGitValidationError(zh ? '请填写凭据名称。' : 'Enter a credential name.'); return }
+    if (!editingGit && (gitInput.auth_type === 'http_token' || gitInput.auth_type === 'http_basic') && !gitInput.secret?.trim()) { setGitValidationError(zh ? '请填写访问令牌或密码。' : 'Enter a token or password.'); return }
+    if (!editingGit && gitInput.auth_type === 'ssh_key' && !gitInput.private_key?.trim()) { setGitValidationError(zh ? '请填写 SSH 私钥。' : 'Enter an SSH private key.'); return }
+    if (gitInput.custom_ca?.trim() && !hasPEM(gitInput.custom_ca)) { setGitValidationError(zh ? '自定义 CA 需为有效的 PEM 证书格式。' : 'Custom CA must be valid PEM format.'); return }
+    setGitValidationError('')
+    saveGit.mutate({ ...gitInput, name: gitInput.name.trim() })
+  }
+  const submitRegistry = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!registryInput.name.trim()) { setRegistryValidationError(zh ? '请填写凭据名称。' : 'Enter a credential name.'); return }
+    if (!registryInput.server_address.trim()) { setRegistryValidationError(zh ? '请填写镜像仓库地址。' : 'Enter a registry server address.'); return }
+    if (!editingRegistry && !registryInput.secret.trim()) { setRegistryValidationError(zh ? '请填写密码或访问令牌。' : 'Enter a password or access token.'); return }
+    setRegistryValidationError('')
+    saveRegistry.mutate({ ...registryInput, name: registryInput.name.trim(), server_address: registryInput.server_address.trim() })
+  }
+  const submitTLS = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!tlsInput.name.trim()) { setTLSValidationError(zh ? '请填写凭据名称。' : 'Enter a credential name.'); return }
+    const anyPEMEntered = Boolean(tlsInput.ca.trim() || tlsInput.certificate.trim() || tlsInput.private_key.trim())
+    if (!editingTLS || anyPEMEntered) {
+      if (!hasPEM(tlsInput.ca)) { setTLSValidationError(zh ? 'CA PEM 格式无效，需包含 BEGIN/END PEM 块。' : 'CA must be a valid PEM block.'); return }
+      if (!hasPEM(tlsInput.certificate)) { setTLSValidationError(zh ? '客户端证书 PEM 格式无效，需包含 BEGIN/END PEM 块。' : 'Client certificate must be a valid PEM block.'); return }
+      if (!hasPEM(tlsInput.private_key)) { setTLSValidationError(zh ? '客户端私钥 PEM 格式无效，需包含 BEGIN/END PEM 块。' : 'Client private key must be a valid PEM block.'); return }
+    }
+    setTLSValidationError('')
+    saveTLS.mutate({ ...tlsInput, name: tlsInput.name.trim() })
+  }
 
   return <ResourceFrame title={zh ? '认证中心' : 'Authentication Center'} action={<Button onClick={create}><Plus data-icon="inline-start" />{zh ? '新增凭据' : 'New credential'}</Button>}>
     <div className="flex w-full flex-col gap-5">
@@ -73,12 +123,12 @@ export function AuthenticationPage() {
           {search && <Button variant="ghost" size="icon-xs" aria-label={zh ? '清除搜索' : 'Clear search'} className="absolute top-1/2 right-0.5 -translate-y-1/2 text-muted-foreground" onClick={() => setSearch('')}><X className="size-3.5" /></Button>}
         </div>
       </div>
-      {tab === 'git' && <CredentialList empty={filteredGit.length === 0} zh={zh}>{filteredGit.map((row) => <CredentialRow key={row.id} icon={<KeyRound className="size-[18px]" />} title={row.name} detail={`${gitAuthLabel(row.auth_type, zh)}${row.username ? ` · ${row.username}` : ''}${row.fingerprint ? ` · ${row.fingerprint}` : ''}`} meta={zh ? `授权 ${row.authorized_node_ids?.length || 0} 个节点` : `${row.authorized_node_ids?.length || 0} node grants`} onEdit={() => { setEditingGit(row); setGitInput({ ...emptyGit(), name: row.name, auth_type: row.auth_type, username: row.username || '', authorized_node_ids: row.authorized_node_ids || [] }); setGitOpen(true) }} onRemove={() => void removeGit(row)} />)}</CredentialList>}
-      {tab === 'registries' && <CredentialList empty={filteredRegistries.length === 0} zh={zh}>{filteredRegistries.map((row) => <CredentialRow key={row.id} icon={<Server className="size-[18px]" />} title={row.name} detail={`${row.server_address} · ${row.auth_type === 'basic' ? (zh ? '账号密码' : 'Username/password') : 'Token'}`} meta={zh ? `授权 ${row.authorized_node_ids?.length || 0} 个节点` : `${row.authorized_node_ids?.length || 0} node grants`} onEdit={() => { setEditingRegistry(row); setRegistryInput({ ...emptyRegistry(), name: row.name, server_address: row.server_address, auth_type: row.auth_type, username: row.username || '', authorized_node_ids: row.authorized_node_ids || [] }); setRegistryOpen(true) }} onRemove={() => void removeRegistry(row)} />)}</CredentialList>}
-      {tab === 'docker-tls' && <CredentialList empty={filteredTLS.length === 0} zh={zh}>{filteredTLS.map((row) => <CredentialRow key={row.id} icon={<ShieldCheck className="size-[18px]" />} title={row.name} detail={row.fingerprint} meta={zh ? `授权 ${row.authorized_node_ids.length} 个节点` : `${row.authorized_node_ids.length} node grants`} onEdit={() => { setEditingTLS(row); setTLSInput({ ...emptyTLS(), name: row.name, authorized_node_ids: row.authorized_node_ids }); setTLSOpen(true) }} onRemove={() => void removeTLS(row)} />)}</CredentialList>}
-      {gitOpen && <GitEditor zh={zh} nodes={nodes.data || []} editing={editingGit} input={gitInput} setInput={setGitInput} close={() => setGitOpen(false)} submit={(event) => { event.preventDefault(); saveGit.mutate(gitInput) }} error={saveGit.error?.message} pending={saveGit.isPending} />}
-      {registryOpen && <RegistryEditor zh={zh} nodes={nodes.data || []} editing={editingRegistry} input={registryInput} setInput={setRegistryInput} close={() => setRegistryOpen(false)} submit={(event) => { event.preventDefault(); saveRegistry.mutate(registryInput) }} error={saveRegistry.error?.message} pending={saveRegistry.isPending} />}
-      {tlsOpen && <TLSEditor zh={zh} nodes={nodes.data || []} editing={editingTLS} input={tlsInput} setInput={setTLSInput} close={() => setTLSOpen(false)} submit={(event) => { event.preventDefault(); saveTLS.mutate(tlsInput) }} error={saveTLS.error?.message} pending={saveTLS.isPending} />}
+      {tab === 'git' && <CredentialList empty={filteredGit.length === 0} zh={zh}>{filteredGit.map((row) => <CredentialRow key={row.id} zh={zh} icon={<KeyRound className="size-[18px]" />} title={row.name} detail={`${gitAuthLabel(row.auth_type, zh)}${row.username ? ` · ${row.username}` : ''}${row.fingerprint ? ` · ${row.fingerprint}` : ''}`} meta={zh ? `授权 ${row.authorized_node_ids?.length || 0} 个节点` : `${row.authorized_node_ids?.length || 0} node grants`} onEdit={() => { setEditingGit(row); setGitInput({ ...emptyGit(), name: row.name, auth_type: row.auth_type, username: row.username || '', authorized_node_ids: row.authorized_node_ids || [] }); setGitValidationError(''); saveGit.reset(); setGitOpen(true) }} onRemove={() => void removeGit(row)} />)}</CredentialList>}
+      {tab === 'registries' && <CredentialList empty={filteredRegistries.length === 0} zh={zh}>{filteredRegistries.map((row) => <CredentialRow key={row.id} zh={zh} icon={<Server className="size-[18px]" />} title={row.name} detail={`${row.server_address} · ${row.auth_type === 'basic' ? (zh ? '账号密码' : 'Username/password') : 'Token'}`} meta={zh ? `授权 ${row.authorized_node_ids?.length || 0} 个节点` : `${row.authorized_node_ids?.length || 0} node grants`} onEdit={() => { setEditingRegistry(row); setRegistryInput({ ...emptyRegistry(), name: row.name, server_address: row.server_address, auth_type: row.auth_type, username: row.username || '', authorized_node_ids: row.authorized_node_ids || [] }); setRegistryValidationError(''); saveRegistry.reset(); setRegistryOpen(true) }} onRemove={() => void removeRegistry(row)} />)}</CredentialList>}
+      {tab === 'docker-tls' && <CredentialList empty={filteredTLS.length === 0} zh={zh}>{filteredTLS.map((row) => <CredentialRow key={row.id} zh={zh} icon={<ShieldCheck className="size-[18px]" />} title={row.name} detail={row.fingerprint} meta={zh ? `授权 ${row.authorized_node_ids.length} 个节点` : `${row.authorized_node_ids.length} node grants`} onEdit={() => { setEditingTLS(row); setTLSInput({ ...emptyTLS(), name: row.name, authorized_node_ids: row.authorized_node_ids }); setTLSValidationError(''); saveTLS.reset(); setTLSOpen(true) }} onRemove={() => void removeTLS(row)} />)}</CredentialList>}
+      {gitOpen && <GitEditor zh={zh} nodes={nodes.data || []} editing={editingGit} input={gitInput} setInput={(next) => { setGitValidationError(''); setGitInput(next) }} close={() => setGitOpen(false)} submit={submitGit} error={gitValidationError || saveGit.error?.message} pending={saveGit.isPending} />}
+      {registryOpen && <RegistryEditor zh={zh} nodes={nodes.data || []} editing={editingRegistry} input={registryInput} setInput={(next) => { setRegistryValidationError(''); setRegistryInput(next) }} close={() => setRegistryOpen(false)} submit={submitRegistry} error={registryValidationError || saveRegistry.error?.message} pending={saveRegistry.isPending} />}
+      {tlsOpen && <TLSEditor zh={zh} nodes={nodes.data || []} editing={editingTLS} input={tlsInput} setInput={(next) => { setTLSValidationError(''); setTLSInput(next) }} close={() => setTLSOpen(false)} submit={submitTLS} error={tlsValidationError || saveTLS.error?.message} pending={saveTLS.isPending} />}
     </div>
   </ResourceFrame>
 }
@@ -88,7 +138,7 @@ function CredentialList({ empty, zh, children }: { empty: boolean; zh: boolean; 
   return empty ? <EmptyHint icon={<ShieldCheck className="size-6" />} title={zh ? '暂无匹配的凭据' : 'No matching credentials'} /> : <><ListShell><ul className="flex w-full flex-col space-y-1 text-sm">{pagination.items}</ul></ListShell><ListPagination {...pagination} zh={zh} /></>
 }
 function EmptyHint({ icon, title }: { icon: ReactNode; title: string }) { return <div className="flex w-full flex-col items-center gap-1.5 rounded-lg bg-surface py-10 text-center"><span className="text-muted-foreground">{icon}</span><p className="text-sm font-medium">{title}</p></div> }
-function CredentialRow({ icon, title, detail, meta, onEdit, onRemove }: { icon: ReactNode; title: string; detail: string; meta: string; onEdit: () => void; onRemove: () => void }) {
+function CredentialRow({ zh, icon, title, detail, meta, onEdit, onRemove }: { zh: boolean; icon: ReactNode; title: string; detail: string; meta: string; onEdit: () => void; onRemove: () => void }) {
   return <li className="flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-surface/80">
     <span className="shrink-0 text-muted-foreground">{icon}</span>
     <div className="min-w-0 flex-1">
@@ -96,8 +146,8 @@ function CredentialRow({ icon, title, detail, meta, onEdit, onRemove }: { icon: 
       <p className="truncate text-xs text-muted-foreground">{detail}</p>
     </div>
     <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{meta}</span>
-    <Button variant="ghost" size="icon-sm" aria-label="Edit" onClick={onEdit}><Pencil /></Button>
-    <Button variant="ghost" size="icon-sm" aria-label="Remove" className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={onRemove}><Trash2 /></Button>
+    <Button variant="ghost" size="icon-sm" aria-label={zh ? '编辑' : 'Edit'} onClick={onEdit}><Pencil /></Button>
+    <Button variant="ghost" size="icon-sm" aria-label={zh ? '删除' : 'Remove'} className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={onRemove}><Trash2 /></Button>
   </li>
 }
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -110,19 +160,22 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   </div>
 }
 function EditorShell({ title, close, submit, error, pending, children }: { title: string; close: () => void; submit: (event: FormEvent<HTMLFormElement>) => void; error?: string; pending: boolean; children: ReactNode }) {
-  const saveLabel = /[\u4e00-\u9fff]/.test(title) ? '保存' : 'Save'
+  const isZh = /[\u4e00-\u9fff]/.test(title)
+  const saveLabel = isZh ? '保存' : 'Save'
+  const cancelLabel = isZh ? '取消' : 'Cancel'
   return <Sheet open onOpenChange={(open) => { if (!open) close() }}>
     <SheetContent side="right" className="sm:max-w-[520px]">
       <SheetHeader className="pr-12">
         <SheetTitle>{title}</SheetTitle>
       </SheetHeader>
-      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+      <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
           {children}
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>
-        <SheetFooter className="bg-surface">
-          <Button type="submit" disabled={pending} className="w-full">{pending && <Spinner />}{saveLabel}</Button>
+        <SheetFooter className="flex-row justify-end gap-2 bg-surface">
+          <Button type="button" variant="outline" disabled={pending} onClick={close}>{cancelLabel}</Button>
+          <Button type="submit" disabled={pending}>{pending && <Spinner />}{saveLabel}</Button>
         </SheetFooter>
       </form>
     </SheetContent>

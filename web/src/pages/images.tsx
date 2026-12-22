@@ -92,7 +92,7 @@ export function ImagesPage() {
   })
   const tag = async (row: Image) => { const value = await promptDialog({ title: t('newImageTag'), description: t('tagDescription'), confirmLabel: t('tag'), input: { label: t('newImageTag'), initialValue: row.tags?.[0] || 'repository:tag' } }); if (!value) return; try { await api(nodePath(nodeID, `/images/${encodeURIComponent(row.id)}/tag`), { method: 'POST', body: JSON.stringify({ reference: value }) }); toast.success(zh ? '标签已添加' : 'Tag added'); await client.invalidateQueries({ queryKey: ['images', nodeID] }) } catch (error) { toast.error(zh ? '添加标签失败' : 'Failed to add tag', error instanceof Error ? error.message : String(error)) } }
   const removeImage = async (row: Image) => { if (row.containers !== 0) return; const name = row.tags?.[0] || row.id; if (await confirmDialog({ title: t('removeImage'), description: t('removeImageDescription', { name }), confirmLabel: t('remove'), danger: true })) remove.mutate(row.id) }
-  const size = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  const size = (bytes: number) => bytes > 0 ? formatBytes(bytes) : '—'
   const credentialOptions = [{ value: '', label: zh ? '不使用凭据（公开镜像）' : 'No credential (public image)' }, ...(credentials.data || []).filter((row) => row.authorized_node_ids?.includes(nodeID)).map((row) => ({ value: String(row.id), label: `${row.name} · ${row.server_address}` }))]
   const rows = (query.data ?? []).filter((row) => `${row.id} ${(row.tags ?? []).join(' ')} ${(row.digests ?? []).join(' ')}`.toLowerCase().includes(filter.toLowerCase()))
   const pagination = useListPagination(rows, filter)
@@ -266,7 +266,7 @@ export function ImagesPage() {
             <section className="rounded-lg bg-surface p-3">
               <FactRowList entries={[
                 { label: 'ID', value: <CopyValue value={detail.data.id} /> },
-                { label: zh ? '标签' : 'Tags', value: detail.data.tags?.length ? <span className="flex flex-wrap gap-1">{detail.data.tags.map(tag => <Badge key={tag} variant="secondary" className="max-w-full font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">{tag}</Badge>)}</span> : '—' },
+                { label: zh ? '标签' : 'Tags', value: detail.data.tags?.length ? <span className="flex flex-wrap gap-1">{detail.data.tags.map(tag => <Badge key={tag} variant="secondary" className="h-auto max-w-full py-0.5 font-mono text-xs [overflow-wrap:anywhere] whitespace-normal">{tag}</Badge>)}</span> : '—' },
                 ...(detail.data.digests?.length ? [{ label: 'Digest', value: <span className="flex flex-col gap-1">{detail.data.digests.map(digest => <CopyValue key={digest} value={digest} />)}</span> }] : []),
                 { label: zh ? '创建时间' : 'Created', value: detail.data.created ? formatDateTime(detail.data.created) : '—' },
               ]} />

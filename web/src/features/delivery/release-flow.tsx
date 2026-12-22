@@ -97,7 +97,13 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
   const errors = [restore.error, prepare.error, task.error, plan.error, confirm.error, cancel.error].filter(Boolean)
   const description = preparationFailed
     ? (zh ? '处理下方问题后，可重新准备发布。' : 'Resolve the issue below, then prepare the release again.')
-    : (zh ? '确认前不改变容器。本次固定版本、配置、镜像和目标。' : 'Preparation leaves containers unchanged. Version, configuration, images and targets are frozen.')
+    : ui.phase === 'running'
+      ? (zh ? '正在按固定方案执行发布，可收起到后台继续查看进度。' : 'Executing the frozen release plan. You can continue in the background.')
+      : ui.phase === 'result'
+        ? (task.data?.status === 'success'
+          ? (zh ? '本次发布已完成，可核对各节点执行结果与日志。' : 'Release completed. Review per-node outcomes and logs below.')
+          : (zh ? '本次发布已结束，请核对各节点状态与失败原因。' : 'Release finished. Review node status and failure details below.'))
+        : (zh ? '确认前不改变容器。本次固定版本、配置、镜像和目标。' : 'Preparation leaves containers unchanged. Version, configuration, images and targets are frozen.')
   const close = () => update(base, {open: false})
   const content = <>
       {errors.map((error, index) => <InlineStatus key={index} tone="error">{error?.message}</InlineStatus>)}
@@ -117,7 +123,7 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
           <div className="flex flex-wrap items-start justify-between gap-3"><label className="flex min-w-0 items-start gap-2 text-sm">{!singleNode && <Checkbox checked={ui.selected.includes(node.node_id)} onCheckedChange={checked => update(base, {selected: checked ? [...ui.selected, node.node_id] : ui.selected.filter(id => id !== node.node_id)})} />}<span className="break-all">{node.node_name || node.node_id}<span className="mt-1 block text-xs text-muted-foreground">{node.previous_record_id ? `#${node.previous_record_id} · ${node.previous_commit.slice(0, 8)} → ${node.target_commit?.slice(0, 8) || plan.data?.commit_sha.slice(0, 8)}` : (zh ? '尚无成功发布基线' : 'No successful publication baseline')}</span></span></label><span className="text-xs text-muted-foreground">{node.changed ? (zh ? '有变更' : 'Changes') : (zh ? '无变更' : 'Unchanged')}</span></div>
           <div className="mt-3 space-y-2">{node.images.map(image => <div key={image.service} className="min-w-0 text-xs"><span className="font-medium">{image.service}</span><span className="ml-2 break-all text-muted-foreground">{image.declared}</span><p className="mt-1 break-all font-mono">{image.previous ? image.previous.split('@').at(-1)?.slice(0, 19) : (zh ? '旧镜像未记录' : 'Previous image not recorded')} → {image.reference.split('@').at(-1)?.slice(0, 19)}</p><span className="text-muted-foreground">{image.platform} · {image.changed ? (zh ? '镜像变更' : 'Image changed') : (zh ? '镜像不变' : 'Image unchanged')}</span></div>)}</div>
           {!!node.images.length && <details className="mt-3 text-xs"><summary className="cursor-pointer text-muted-foreground">{zh ? '完整镜像标识' : 'Full image references'}</summary><div className="mt-2 space-y-3">{node.images.map(image => <div key={image.service} className="min-w-0"><p className="font-medium">{image.service} · {image.platform}</p><p className="mt-1 break-all font-mono">{image.previous || (zh ? '旧镜像未记录' : 'Previous image not recorded')} → {image.reference}</p></div>)}</div></details>}
-          <details className="mt-3 text-xs"><summary className="cursor-pointer text-muted-foreground">{zh ? '比较配置（敏感值隐藏）' : 'Compare configuration (sensitive values hidden)'}</summary><div className="mt-3 space-y-3">{node.compose_before && <div><p className="mb-1 text-muted-foreground">{zh ? '最近成功配置' : 'Last successful configuration'}</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3">{node.compose_before}</pre></div>}<div><p className="mb-1 text-muted-foreground">{zh ? '本次配置' : 'This configuration'}</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3">{node.compose_after}</pre></div></div></details>
+          <details className="mt-3 text-xs"><summary className="cursor-pointer text-muted-foreground">{zh ? '比较配置（敏感值隐藏）' : 'Compare configuration (sensitive values hidden)'}</summary><div className="mt-3 space-y-3">{node.compose_before && <div><p className="mb-1 text-muted-foreground">{zh ? '最近成功配置' : 'Last successful configuration'}</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 font-mono">{formatConfigSnapshot(node.compose_before)}</pre></div>}<div><p className="mb-1 text-muted-foreground">{zh ? '本次配置' : 'This configuration'}</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 font-mono">{formatConfigSnapshot(node.compose_after)}</pre></div></div></details>
           {!!node.environment.length && <p className="mt-3 break-words text-xs text-muted-foreground">{zh ? '变量变更（值隐藏）：' : 'Variable changes (values hidden): '}{node.environment.map(variable => `${variable.name} · ${actionLabel(variable.action, zh)}`).join('，')}</p>}
           <details className="mt-3 text-xs"><summary className="cursor-pointer text-muted-foreground">{zh ? '服务影响与恢复基线' : 'Service impact and recovery baseline'}</summary><div className="mt-2 space-y-1">{node.services.map(service => <p key={service.name}>{service.name} · {actionLabel(service.action, zh)}</p>)}<p className="text-muted-foreground">{node.can_restore ? (zh ? '已记录上次成功发布的固定镜像与配置。' : 'Pinned images and configuration from the previous successful publication are recorded.') : (zh ? '此节点尚无可靠恢复基线，失败后不能保证自动恢复。' : 'This node has no reliable recovery baseline.')}</p><p className="text-muted-foreground">{zh ? '服务更新可能中断访问；数据卷保留。' : 'Service replacement may interrupt availability. Data volumes remain.'}</p></div></details>
         </div>)}</section>
@@ -157,6 +163,18 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
     </DialogContent>
   </Dialog>
   return {start, panel, pending, isOpen: ui.open, close, initialRequested: ui.autoPrepare, hasTask: !!ui.taskID, ready: ui.phase === 'review' && !!ui.planID && !expired || activity.data?.phase === 'review', open: () => { if (restore.isPending || prepare.isPending) { update(base, {open: true}); return }; if (ui.taskID && (pending || ui.phase === 'review' && !expired)) update(base, {open: true}); else restore.mutate() }, reopen: () => update(base, {open: true}), resume: (taskID: string) => { restore.reset(); prepare.reset(); confirm.reset(); setShowLogs(false); update(base, {open: true, taskID, phase: 'running', planID: ''}) }}
+}
+
+function formatConfigSnapshot(raw: string) {
+  const trimmed = raw.trim()
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2)
+    } catch {
+      return raw
+    }
+  }
+  return raw
 }
 
 function actionLabel(action: string, zh: boolean) {

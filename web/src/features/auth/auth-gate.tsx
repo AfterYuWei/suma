@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Copy, Fingerprint, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Copy, Eye, EyeOff, Fingerprint, Languages, ShieldCheck } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { Alert, AlertDescription } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../../components/ui/input-group'
 import { Label } from '../../components/ui/label'
 import { LogoMark } from '../../components/ui/logo-mark'
 import { Spinner } from '../../components/ui/spinner'
@@ -12,6 +13,7 @@ import { ThemeToggle } from '../../components/ui/theme-toggle'
 import { api, ApiError, demoMode, getDemoCredentials, type DemoCredentials } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
 import { getPasskey, passkeysAvailable } from '../../lib/passkeys'
+import { useUIStore } from '../../stores/ui'
 import type { User } from './types'
 
 interface Status { needs_setup: boolean }
@@ -22,8 +24,23 @@ interface PasskeyOptions { ceremony_token: string; options: unknown }
 const setupKeyCommand = String.raw`docker logs suma 2>&1 | sed -n 's/.*"msg":"SUMA initialization key".*"setup_token":"\([^"]*\)".*/\1/p' | tail -n 1`
 
 function AuthFrame({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  const { language, setLanguage } = useUIStore()
+  const zh = language === 'zh-CN'
   return <main className="grid min-h-screen place-items-center p-6">
-    <div className="fixed top-6 right-6"><ThemeToggle /></div>
+    <div className="fixed top-6 right-6 flex items-center gap-1.5">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="text-muted-foreground"
+        aria-label={zh ? '切换为英文' : 'Switch to Chinese'}
+        onClick={() => setLanguage(zh ? 'en-US' : 'zh-CN')}
+      >
+        <Languages className="size-4" />
+        <span>{zh ? 'EN' : '中文'}</span>
+      </Button>
+      <ThemeToggle />
+    </div>
     <Card className="w-full max-w-[420px] rounded-xl bg-card ring-1 ring-foreground/10">
       <CardContent className="flex flex-col items-start gap-6">
         <div className="flex items-center gap-2.5">
@@ -40,7 +57,7 @@ function AuthFrame({ title, description, children }: { title: string; descriptio
   </main>
 }
 
-function AuthForm({ setup, pending, error, initialValues, onSubmit }: { setup: boolean; pending: boolean; error: string; initialValues?: DemoCredentials | null; onSubmit: (values: AuthValues) => void }) {
+function AuthForm({ setup, pending, error, initialValues, onClearError, onSubmit }: { setup: boolean; pending: boolean; error: string; initialValues?: DemoCredentials | null; onClearError: () => void; onSubmit: (values: AuthValues) => void }) {
   const { language } = useI18n()
   const zh = language === 'zh-CN'
   const [username, setUsername] = useState('')
@@ -49,6 +66,8 @@ function AuthForm({ setup, pending, error, initialValues, onSubmit }: { setup: b
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [setupToken, setSetupToken] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [validationError, setValidationError] = useState('')
   const [commandCopied, setCommandCopied] = useState(false)
   useEffect(() => {
     if (!setup && initialValues) {
@@ -56,12 +75,42 @@ function AuthForm({ setup, pending, error, initialValues, onSubmit }: { setup: b
       setPassword(initialValues.password)
     }
   }, [initialValues, setup])
+  const clearErrors = () => {
+    if (validationError) setValidationError('')
+    if (error) onClearError()
+  }
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (pending) return
-    onSubmit({ username, password, ...(setup ? { nickname, email, confirm_password: confirmPassword, setup_token: setupToken.trim() } : {}) })
+    if (!username.trim()) {
+      setValidationError(setup ? (zh ? '请输入用户名。' : 'Enter a username.') : (zh ? '请输入用户名或邮箱。' : 'Enter your username or email.'))
+      return
+    }
+    if (setup && !setupToken.trim()) {
+      setValidationError(zh ? '请输入初始化密钥。' : 'Enter the initialization key.')
+      return
+    }
+    if (setup && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setValidationError(zh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.')
+      return
+    }
+    if (!password) {
+      setValidationError(zh ? '请输入密码。' : 'Enter your password.')
+      return
+    }
+    if (setup && (password.length < 8 || password.length > 128)) {
+      setValidationError(zh ? '密码长度需在 8 到 128 个字符之间。' : 'Password must be 8–128 characters.')
+      return
+    }
+    if (setup && password !== confirmPassword) {
+      setValidationError(zh ? '两次输入的密码不一致。' : 'Passwords do not match.')
+      return
+    }
+    setValidationError('')
+    onSubmit({ username: username.trim(), password, ...(setup ? { nickname: nickname.trim(), email: email.trim(), confirm_password: confirmPassword, setup_token: setupToken.trim() } : {}) })
   }
-  return <form onSubmit={submit} autoComplete="on" className="flex w-full flex-col gap-4">
+  const visibleError = validationError || error
+  return <form onSubmit={submit} noValidate autoComplete="on" className="flex w-full flex-col gap-4">
     {setup && <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-xs">
       <p className="text-muted-foreground">{zh ? '在部署主机运行以下指令获取初始化密钥（30 分钟有效；自定义容器名请替换 suma）：' : 'Run this on the host to print the initialization key (valid 30 min; replace suma if renamed):'}</p>
       <code className="select-all whitespace-pre-wrap break-all rounded bg-background p-2 font-mono text-[11px]">{setupKeyCommand}</code>
@@ -73,31 +122,42 @@ function AuthForm({ setup, pending, error, initialValues, onSubmit }: { setup: b
     </div>}
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="auth-username">{setup ? (zh ? '用户名' : 'Username') : (zh ? '用户名或邮箱' : 'Username or email')}</Label>
-      <Input id="auth-username" name="username" required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} />
+      <Input id="auth-username" name="username" required autoComplete="username" value={username} onChange={(event) => { clearErrors(); setUsername(event.target.value) }} />
     </div>
     {setup && <>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="auth-setup-token">{zh ? '初始化密钥' : 'Initialization key'}</Label>
-        <Input id="auth-setup-token" name="setup_token" type="password" required autoComplete="off" spellCheck={false} autoCapitalize="off" value={setupToken} onChange={(event) => setSetupToken(event.target.value)} />
+        <Input id="auth-setup-token" name="setup_token" type="password" required autoComplete="off" spellCheck={false} autoCapitalize="off" value={setupToken} onChange={(event) => { clearErrors(); setSetupToken(event.target.value) }} />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="auth-nickname">{zh ? '昵称（可选）' : 'Nickname (optional)'}</Label>
-        <Input id="auth-nickname" name="nickname" maxLength={64} autoComplete="name" value={nickname} onChange={(event) => setNickname(event.target.value)} />
+        <Input id="auth-nickname" name="nickname" maxLength={64} autoComplete="name" value={nickname} onChange={(event) => { clearErrors(); setNickname(event.target.value) }} />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="auth-email">{zh ? '邮箱' : 'Email'}</Label>
-        <Input id="auth-email" name="email" type="email" required maxLength={254} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <Input id="auth-email" name="email" type="email" required maxLength={254} autoComplete="email" value={email} onChange={(event) => { clearErrors(); setEmail(event.target.value) }} />
       </div>
     </>}
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="auth-password">{zh ? '密码' : 'Password'}</Label>
-      <Input id="auth-password" name="password" type="password" required autoComplete={setup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} />
+      <InputGroup>
+        <InputGroupInput id="auth-password" name="password" type={showPassword ? 'text' : 'password'} required autoComplete={setup ? 'new-password' : 'current-password'} value={password} onChange={(event) => { clearErrors(); setPassword(event.target.value) }} />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            aria-label={showPassword ? (zh ? '隐藏密码' : 'Hide password') : (zh ? '显示密码' : 'Show password')}
+            onClick={() => setShowPassword((value) => !value)}
+          >
+            {showPassword ? <EyeOff /> : <Eye />}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
     </div>
     {setup && <div className="flex flex-col gap-1.5">
       <Label htmlFor="auth-confirm-password">{zh ? '确认密码' : 'Confirm password'}</Label>
-      <Input id="auth-confirm-password" name="confirm_password" type="password" required autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
+      <Input id="auth-confirm-password" name="confirm_password" type={showPassword ? 'text' : 'password'} required autoComplete="new-password" value={confirmPassword} onChange={(event) => { clearErrors(); setConfirmPassword(event.target.value) }} />
     </div>}
-    {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+    {visibleError && <Alert variant="destructive"><AlertDescription>{visibleError}</AlertDescription></Alert>}
     <Button type="submit" size="lg" disabled={pending}>{pending && <Spinner />}<span>{setup ? (zh ? '创建管理员' : 'Create administrator') : (zh ? '登录' : 'Sign in')}</span><ArrowRight /></Button>
   </form>
 }
@@ -178,7 +238,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
   if (status.data?.needs_setup) {
     return <AuthFrame title={zh ? '创建管理员' : 'Create administrator'}>
-      <AuthForm setup pending={initialize.isPending} error={error} onSubmit={(values) => initialize.mutate(values)} />
+      <AuthForm setup pending={initialize.isPending} error={error} onClearError={() => setError('')} onSubmit={(values) => initialize.mutate(values)} />
     </AuthFrame>
   }
   if (!session.data) {
@@ -188,7 +248,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </AuthFrame>
     }
     return <AuthFrame title={zh ? '登录 SUMA' : 'Sign in to SUMA'}>
-      <AuthForm setup={false} pending={login.isPending} error={error} initialValues={credentials.data} onSubmit={(values) => login.mutate(values)} />
+      <AuthForm setup={false} pending={login.isPending} error={error} initialValues={credentials.data} onClearError={() => setError('')} onSubmit={(values) => login.mutate(values)} />
       {!demoMode && passkeysAvailable() && <div className="flex w-full flex-col gap-4">
         <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" /><span>{zh ? '或' : 'or'}</span><span className="h-px flex-1 bg-border" /></div>
         <Button type="button" variant="outline" size="lg" className="w-full" disabled={passkeyLogin.isPending || login.isPending} onClick={() => passkeyLogin.mutate()}>{passkeyLogin.isPending ? <Spinner /> : <Fingerprint />}{zh ? '使用 Passkey 登录' : 'Sign in with a passkey'}</Button>

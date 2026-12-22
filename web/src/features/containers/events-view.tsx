@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { InlineHelp } from '../../components/ui/inline-help'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { api, demoMode } from '../../lib/api'
 import { nodePath } from '../../lib/nodes'
 import { useI18n } from '../../lib/i18n'
@@ -43,7 +44,12 @@ function EventTimeline({ nodeID, containerId }: { nodeID: string; containerId: s
         {zh ? '仅显示 Docker 保留的近期事件，所选时间范围可能不完整。' : 'Shows recent events retained by Docker. The selected time range may be incomplete.'}
         {displayLimitReached && (zh ? ' 已达到显示条数上限。' : ' Display limit reached.')}
       </InlineHelp>
-      <select aria-label={zh ? '事件类型' : 'Event type'} value={kind} onChange={e => setKind(e.target.value)} className="h-8 rounded-sm border bg-background px-2 text-xs">{[['', zh ? '全部事件' : 'All events'], ['lifecycle', zh ? '生命周期' : 'Lifecycle'], ['health', zh ? '健康' : 'Health'], ['abnormal', zh ? '异常' : 'Abnormal']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <Select value={kind || 'all'} modal={false} onValueChange={value => setKind(value === 'all' || !value ? '' : String(value))}>
+        <SelectTrigger size="sm" className="w-32 text-xs" aria-label={zh ? '事件类型' : 'Event type'}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {[['all', zh ? '全部事件' : 'All events'], ['lifecycle', zh ? '生命周期' : 'Lifecycle'], ['health', zh ? '健康' : 'Health'], ['abnormal', zh ? '异常' : 'Abnormal']].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+        </SelectContent>
+      </Select>
       <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>{zh ? '刷新' : 'Refresh'}</Button>
       <span className="text-xs text-muted-foreground">{demoMode ? zh ? '演示实时事件' : 'Demo live events' : ({ connecting: zh ? '连接中' : 'Connecting', live: zh ? '实时监听中' : 'Live', offline: zh ? '连接中断，正在重试' : 'Disconnected; retrying', paused: zh ? '后台暂停' : 'Paused in background' }[status])}</span>
     </div>

@@ -19,6 +19,7 @@ import { Spinner } from '../components/ui/spinner'
 import { StatusBadge } from '../components/ui/status-badge'
 import { TooltipHint } from '../components/ui/tooltip-hint'
 import { ProjectServices, ProjectResourceSummary } from '../components/docker/project-services'
+import { ContainerPortTag } from '../components/docker/container-ports'
 import { ContainerWorkspaceDialog } from '../components/docker/container-workspace-dialog'
 import { confirmExternalProjectCleanup } from '../features/compose/external-project-cleanup'
 import { ImageUpdateSettingsDialog } from '../features/task-center/image-update-settings'
@@ -30,11 +31,14 @@ import type { ProjectCapability, ProjectSummary } from '../features/compose/type
 import { projectDisplayName } from '../features/compose/types'
 import { aggregate, defaultProjectView, groupServices, projectStatus, selectProjects, type ProjectView } from '../features/compose/observation'
 import { useProjectObservation } from '../features/compose/use-project-observation'
+import { isAbnormal } from '../features/containers/observation'
+import { fullPortLabel, portLabel } from '../features/containers/ports'
 import type { ContainerSummary } from '../features/containers/types'
 import { useFreshness } from '../features/containers/use-freshness'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
 import { nodePath } from '../lib/nodes'
+import { useDateTime } from '../lib/time-zone'
 import { confirmDialog } from '../stores/dialog'
 import { useProjectViewStore } from '../stores/project-view'
 import { ResourceFrame } from './images'
@@ -42,6 +46,25 @@ import { ResourceFrame } from './images'
 const ProjectLogs = lazy(() => import('../features/project-logs/project-logs').then(module => ({ default: module.ProjectLogs })))
 
 const statusLabel = (status: string, zh: boolean) => ({ running: zh ? '运行中' : 'Running', degraded: zh ? '部分运行' : 'Partially running', stopped: zh ? '已停止' : 'Stopped', paused: zh ? '已暂停' : 'Paused', not_created: zh ? '未创建' : 'Not created' }[status] ?? status)
+function splitImageRef(image: string) {
+  const withoutDigest = image.split('@')[0]
+  const cleaned = withoutDigest.replace(/^(?:docker\.io\/)?(?:library\/)?/, '').replace(/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?\//i, '')
+  const lastSlash = cleaned.lastIndexOf('/')
+  const tagIndex = cleaned.lastIndexOf(':')
+  if (tagIndex > lastSlash) {
+    return { repo: cleaned.slice(0, tagIndex), tag: cleaned.slice(tagIndex) }
+  }
+  return { repo: cleaned, tag: '' }
+}
+function formatUptime(seconds: number, zh: boolean) {
+  if (seconds <= 0) return ''
+  const days = Math.floor(seconds / 86_400)
+  const hours = Math.floor((seconds % 86_400) / 3_600)
+  const minutes = Math.floor((seconds % 3_600) / 60)
+  if (days > 0) return zh ? `${days}天${hours > 0 ? `${hours}h` : ''}` : `${days}d${hours > 0 ? ` ${hours}h` : ''}`
+  if (hours > 0) return `${hours}h${minutes > 0 ? `${minutes}m` : ''}`
+  return `${Math.max(1, minutes)}m`
+}
 interface ProjectTask { id: string; status: string; message: string }
 type ProjectFeedback =
   | { kind: 'pending'; projectName: string; action: string }
@@ -67,6 +90,7 @@ export function ComposePage() {
   const updateCounts = new Map((imageUpdates.data ?? []).map(row => [row.project, (row.last_result?.services ?? []).filter(service => service.status === 'update_available').length]))
   const [serviceOverlay, setServiceOverlay] = useState(false)
   const { t, language } = useI18n(), zh = language === 'zh-CN'
+  const { formatDateTime } = useDateTime()
   const workspace = useContainerWorkspace(nodeID, zh)
   const view = useProjectViewStore(state => state.views[nodeID]) ?? defaultProjectView
   const updateView = useProjectViewStore(state => state.update)
@@ -124,26 +148,106 @@ export function ComposePage() {
     </InputGroup>
     <Button onClick={() => void navigate({ to: '/projects/new', search: { node: nodeID } })}><Plus />{t('newProject')}</Button>
   </div>
-  const grid = 'grid grid-cols-[3.5rem_minmax(0,1fr)_minmax(5.5rem,auto)] items-center gap-x-3 gap-y-2 lg:grid-cols-[3.5rem_minmax(0,2fr)_minmax(8rem,1fr)_minmax(7rem,0.9fr)_7rem]'
-  return <ResourceFrame compact title={zh ? '项目' : 'Projects'} detail={zh ? `${visible.length} / ${rows.length} 个项目` : `${visible.length} / ${rows.length} projects`} action={toolbar}>
+  const runningProjects = entries.filter(entry => projectStatus(entry) === 'running' || projectStatus(entry) === 'degraded').length
+  const totalAbnormal = entries.reduce((sum, entry) => sum + entry.summary.abnormal, 0)
+  const totalRunningContainers = entries.reduce((sum, entry) => sum + entry.summary.running, 0)
+  const totalContainers = entries.reduce((sum, entry) => sum + entry.summary.total, 0)
+  const summaryLead = rows.length > 0 && <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />{runningProjects} {zh ? '运行中' : 'running'}</span>
+    {available && totalContainers > 0 && <span>{totalRunningContainers}/{totalContainers} {zh ? '容器' : 'containers'}</span>}
+    {totalAbnormal > 0 && <span className="text-destructive">{totalAbnormal} {zh ? '异常' : 'unhealthy'}</span>}
+  </div>
+  const grid = 'grid grid-cols-[3.5rem_minmax(0,1fr)_minmax(5.5rem,auto)] items-center gap-x-3 gap-y-2 lg:grid-cols-[3.5rem_minmax(0,1.65fr)_minmax(10.5rem,1fr)_minmax(9rem,0.95fr)_minmax(7.5rem,0.8fr)_7.5rem] xl:grid-cols-[3.5rem_minmax(0,1.55fr)_minmax(10.5rem,1fr)_minmax(9rem,0.95fr)_minmax(13.5rem,1.45fr)_minmax(7.5rem,0.75fr)_7.5rem]'
+  return <ResourceFrame compact title={zh ? '项目' : 'Projects'} detail={zh ? `${visible.length} / ${rows.length} 个项目` : `${visible.length} / ${rows.length} projects`} lead={summaryLead} action={toolbar}>
     <div className="flex w-full min-w-0 flex-col gap-3">
       {feedbackView && <InlineStatus className="w-full" tone={feedbackView.error ? 'error' : feedbackView.pending ? 'pending' : 'success'}>{feedbackView.message}{feedback?.kind === 'task' && <> <Link className="underline underline-offset-2" to="/tasks">{zh ? '查看任务' : 'View task'}</Link></>}</InlineStatus>}
       {!!selectedRows.length && <div className="flex flex-wrap items-center gap-2"><span className="text-sm">{selectedRows.length} {zh ? '已选' : 'selected'}</span>{[['up', Play], ['stop', Square], ['restart', RefreshCw], ['down', PowerOff]].map(([name, Icon]) => <Button key={String(name)} variant={name === 'down' ? 'destructive' : 'outline'} size="sm" disabled={batch.isPending} onClick={() => void runBatch(String(name))}><Icon />{actionLabel(String(name), zh)}</Button>)}</div>}
       {batch.isError && <ErrorState description={batch.error.message} />}
       {(containers.isError || !fresh) && <p role="alert" className="text-xs text-muted-foreground">{zh ? '容器运行信息暂不可用。' : 'Container runtime information unavailable.'}<Button variant="ghost" size="sm" onClick={() => void containers.refetch()}>{zh ? '重试' : 'Retry'}</Button></p>}
       {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载项目' : 'Loading projects'} /> : query.isError ? <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} /> : <>
-        <div className={`${grid} rounded-md bg-surface px-3 py-2 text-xs text-muted-foreground`}><Checkbox checked={allSelected} indeterminate={someSelected} onCheckedChange={value => toggleAll(value === true)} aria-label={zh ? '选择本页托管项目' : 'Select managed projects on this page'} /><span>{zh ? '项目' : 'Project'}</span><span className="hidden lg:block">{zh ? '运行' : 'Runtime'}</span><span className="hidden lg:block">{zh ? '资源' : 'Resources'}</span><span className="text-right">{zh ? '操作' : 'Actions'}</span></div>
+        <div className={`${grid} rounded-md bg-surface px-3 py-2 text-xs text-muted-foreground`}><Checkbox checked={allSelected} indeterminate={someSelected} onCheckedChange={value => toggleAll(value === true)} aria-label={zh ? '选择本页托管项目' : 'Select managed projects on this page'} /><span>{zh ? '项目 / 服务' : 'Project / services'}</span><span className="hidden lg:block">{zh ? '运行' : 'Runtime'}</span><span className="hidden lg:block">{zh ? '端口 / 网络' : 'Ports / networks'}</span><span className="hidden xl:block">{zh ? '镜像' : 'Images'}</span><span className="hidden lg:block">{zh ? '资源' : 'Resources'}</span><span className="text-right">{zh ? '操作' : 'Actions'}</span></div>
         {!visible.length && <p className="rounded-lg bg-surface p-8 text-center text-sm text-muted-foreground">{rows.length ? zh ? '没有符合条件的项目。' : 'No matching projects.' : zh ? '未发现项目。' : 'No projects discovered.'}</p>}
         <div className="space-y-0.5">{pagination.items.map(entry => {
           const row = entry.project, status = projectStatus(entry), open = expanded.has(row.name)
-          const serviceCount = available ? groupServices(entry.containers, row.declared_service_names ?? []).length : row.service_count
-          return <Fragment key={row.name}><div className={`${grid} cursor-pointer rounded-lg px-3 py-[7px] hover:bg-muted/25`} data-testid="project-row" data-project={row.name} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest('a, button, input, [data-slot="checkbox"]')) toggleExpanded(row.name) }}>
+          const serviceGroups = available ? groupServices(entry.containers, row.declared_service_names ?? []) : []
+          const serviceCount = available ? serviceGroups.length : row.service_count
+          const publishedPorts = [...new Map(entry.containers.flatMap(container => container.ports).filter(port => port.public_port).map(port => [portLabel(port), port])).values()]
+          const internalPortCount = new Set(entry.containers.flatMap(container => container.ports).filter(port => !port.public_port).map(port => portLabel(port))).size
+          const networkNames = [...new Set(entry.containers.flatMap(container => (container.networks ?? []).map(network => network.name)).filter(Boolean))]
+          const imageRefs = [...new Set(entry.containers.map(container => container.image).filter(Boolean))]
+          const longestUptime = entry.containers.reduce((max, container) => Math.max(max, container.uptime_seconds ?? 0), 0)
+          const uptimeText = longestUptime > 0 ? formatUptime(longestUptime, zh) : ''
+          return <Fragment key={row.name}><div className={`${grid} cursor-pointer rounded-lg px-3 py-2 hover:bg-muted/25`} data-testid="project-row" data-project={row.name} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest('a, button, input, [data-slot="checkbox"]')) toggleExpanded(row.name) }}>
             <div className="flex items-center gap-3">
               <Checkbox disabled={!row.managed} checked={selected.has(row.name)} onCheckedChange={value => toggleRow(row.name, value === true)} aria-label={projectDisplayName(row)} />
               <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-label={`${zh ? '展开服务' : 'Expand services'} · ${projectDisplayName(row)}`} onClick={() => toggleExpanded(row.name)}><ChevronRight className={`transition-transform ${open ? 'rotate-90' : ''}`} /></Button>
             </div>
-            <div className="min-w-0"><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><TooltipHint content={row.delivery_project_name && row.delivery_project_name !== row.name ? `${zh ? 'Compose 项目名' : 'Compose project name'}: ${row.name}` : undefined}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }} className="max-w-full truncate text-sm font-medium hover:underline">{projectDisplayName(row)}</Link></TooltipHint><StatusBadge tone={row.managed ? 'outline' : 'neutral'}>{row.delivery_project_name || row.deployment_mode === 'cd' ? 'CD' : row.managed ? zh ? '托管' : 'Managed' : zh ? '外部' : 'External'}</StatusBadge>{(() => { const count = updateCounts.get(row.name) ?? 0; return count > 0 ? <button type="button" className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning/25" onClick={event => { event.stopPropagation(); setUpdatesProject(row.name) }}><ArrowUpCircle className="size-3" />{zh ? `${count} 个服务可更新` : `${count} update${count > 1 ? 's' : ''}`}</button> : null })()}</div><p className="mt-1 text-xs text-muted-foreground">{serviceCount} {zh ? '服务' : 'services'}{row.managed && !row.declared_service_names && ` · ${zh ? '声明不可用' : 'Declarations unavailable'}`}</p></div>
-            <div className="col-start-2 flex flex-col items-start gap-1 lg:col-start-auto lg:row-start-auto"><StatusBadge tone={status === 'running' ? 'success' : status === 'degraded' ? 'warning' : 'neutral'}>{statusLabel(status, zh)}</StatusBadge><span className="text-xs text-muted-foreground">{available ? `${entry.summary.running}/${entry.summary.total}` : '—'} {zh ? '容器运行中' : 'containers running'}{entry.summary.abnormal > 0 && <span className="ml-2 text-destructive">{entry.summary.abnormal} {zh ? '异常' : 'abnormal'}</span>}{available && entry.summary.unknown > 0 && <span className="ml-2">{entry.summary.unknown} {zh ? '健康未知' : 'health unknown'}</span>}</span></div>
+            <div className="min-w-0">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <TooltipHint content={row.delivery_project_name && row.delivery_project_name !== row.name ? `${zh ? 'Compose 项目名' : 'Compose project name'}: ${row.name}` : undefined}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }} className="max-w-full truncate text-sm font-medium hover:underline">{projectDisplayName(row)}</Link></TooltipHint>
+                <StatusBadge tone={row.managed ? 'outline' : 'neutral'}>{row.delivery_project_name || row.deployment_mode === 'cd' ? 'CD' : row.managed ? zh ? '托管' : 'Managed' : zh ? '外部' : 'External'}</StatusBadge>
+                {(() => { const count = updateCounts.get(row.name) ?? 0; return count > 0 ? <button type="button" className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning/25" onClick={event => { event.stopPropagation(); setUpdatesProject(row.name) }}><ArrowUpCircle className="size-3" />{zh ? `${count} 个服务可更新` : `${count} update${count > 1 ? 's' : ''}`}</button> : null })()}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <span className="shrink-0">{serviceCount} {zh ? '服务' : 'services'}</span>
+                {serviceGroups.length > 0 && <TooltipHint content={serviceGroups.map(group => `${group.name} (${group.containers.filter(item => item.state === 'running').length}/${group.containers.length})`).join('\n')}>
+                  <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
+                    {serviceGroups.slice(0, 3).map(group => {
+                      const hasAbnormal = group.containers.some(container => isAbnormal(container, observation.runtime.get(container.id)))
+                      const hasRunning = group.containers.some(container => container.state === 'running')
+                      return <span key={group.name} className="inline-flex max-w-28 items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] text-foreground/85"><span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${hasAbnormal ? 'bg-destructive' : hasRunning ? 'bg-emerald-500' : 'bg-muted-foreground/50'}`} /><span className="truncate">{group.name}</span></span>
+                    })}
+                    {serviceGroups.length > 3 && <span className="text-[11px]">+{serviceGroups.length - 3}</span>}
+                  </span>
+                </TooltipHint>}
+                {row.managed && !row.declared_service_names && <span>· {zh ? '声明不可用' : 'Declarations unavailable'}</span>}
+              </div>
+            </div>
+            <div className="col-start-2 flex flex-col items-start gap-1 lg:col-start-auto lg:row-start-auto">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <StatusBadge tone={status === 'running' ? 'success' : status === 'degraded' ? 'warning' : 'neutral'}>{statusLabel(status, zh)}</StatusBadge>
+                {entry.summary.abnormal > 0 && <span className="text-xs font-medium text-destructive">{entry.summary.abnormal} {zh ? '异常' : 'unhealthy'}</span>}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                <span className="whitespace-nowrap">{available ? `${entry.summary.running}/${entry.summary.total}` : '—'} {zh ? '容器运行中' : 'containers running'}</span>
+                {uptimeText ? <span className="whitespace-nowrap">· {zh ? '运行' : 'up'} {uptimeText}</span> : row.updated_at ? <span className="whitespace-nowrap">· {formatDateTime(row.updated_at)}</span> : null}
+                {available && entry.summary.unknown > 0 && <span className="whitespace-nowrap">{entry.summary.unknown} {zh ? '健康未知' : 'health unknown'}</span>}
+              </div>
+            </div>
+            <div className="hidden min-w-0 flex-col items-start gap-1 lg:flex">
+              {publishedPorts.length > 0 ? (
+                <TooltipHint content={publishedPorts.map(fullPortLabel).join('\n')}>
+                  <div className="flex max-w-full flex-wrap items-center gap-1">
+                    {publishedPorts.slice(0, 2).map(port => <ContainerPortTag key={portLabel(port)} port={port} className="text-[11px] font-normal" />)}
+                    {publishedPorts.length > 2 && <span className="font-mono text-[11px] text-muted-foreground">+{publishedPorts.length - 2}</span>}
+                  </div>
+                </TooltipHint>
+              ) : (
+                <span className="text-xs text-muted-foreground">{internalPortCount > 0 ? (zh ? `仅内部端口 (${internalPortCount})` : `Internal only (${internalPortCount})`) : '—'}</span>
+              )}
+              {networkNames.length > 0 && (
+                <TooltipHint content={networkNames.join('\n')}>
+                  <span className="max-w-full truncate font-mono text-[11px] text-muted-foreground">
+                    {networkNames[0]}{networkNames.length > 1 ? ` +${networkNames.length - 1}` : ''}
+                  </span>
+                </TooltipHint>
+              )}
+            </div>
+            <div className="hidden min-w-0 flex-col items-start gap-0.5 xl:flex">
+              {imageRefs.length > 0 ? (
+                <TooltipHint content={imageRefs.join('\n')}>
+                  <div className="flex w-full min-w-0 flex-col gap-0.5">
+                    {imageRefs.slice(0, 2).map(ref => {
+                      const { repo, tag } = splitImageRef(ref)
+                      return <span key={ref} className="flex w-full min-w-0 items-baseline font-mono text-xs"><span className="min-w-0 truncate text-muted-foreground">{repo}</span>{tag && <span className="shrink-0 text-foreground/80">{tag}</span>}</span>
+                    })}
+                    {imageRefs.length > 2 && <span className="font-mono text-[11px] text-muted-foreground/80">+{imageRefs.length - 2} {zh ? '个镜像' : 'more'}</span>}
+                  </div>
+                </TooltipHint>
+              ) : (
+                <span className="text-xs text-muted-foreground">{zh ? '未创建实例' : 'No instances'}</span>
+              )}
+            </div>
             <div className="col-start-3 row-start-2 lg:col-start-auto lg:row-start-auto"><ProjectResourceSummary summary={entry.summary} zh={zh} /></div>
             <div className="col-start-3 row-start-1 lg:col-start-auto lg:row-start-auto"><ProjectActions row={{ ...row, status }} zh={zh} onLogs={opener => { logOpener.current = opener; setLogProject(row) }} onTakeover={() => setTakeoverName(row.name)} onFeedback={setFeedback} onMenuChange={setMenuOpen} updateCount={row.managed ? updateCounts.get(row.name) ?? 0 : 0} onUpdates={() => setUpdatesProject(row.name)} /></div>
           </div>{open && <div className="p-3 lg:ml-[4.25rem]"><ProjectServices key={`${nodeID}/${row.name}`} nodeID={nodeID} projectName={row.name} rows={entry.containers} declared={row.declared_service_names ?? []} declarationUnavailable={row.managed && !row.declared_service_names} loading={containers.isPending} error={!available && !containers.isPending ? zh ? '运行信息暂不可用' : 'Runtime information unavailable' : undefined} observation={observation} onOverlayChange={setServiceOverlay} zh={zh} onOpenContainer={(row, tab, opener) => void workspace.open(row, tab, opener)} /></div>}</Fragment>
@@ -221,8 +325,8 @@ function ProjectActions({ row, zh, onLogs, onTakeover, onFeedback, onMenuChange,
     <ActionIcon label={`${zh ? '查看项目日志' : 'View project logs'} · ${projectDisplayName(row)}`} onClick={event => onLogs(event.currentTarget)}><Logs /></ActionIcon>
     <ActionIcon label={row.managed && row.deployment_mode !== 'cd' ? (zh ? '编辑项目' : 'Edit Project') : (zh ? '查看项目' : 'View Project')}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }}>{row.managed ? <Pencil /> : <Eye />}</Link></ActionIcon>
     {row.managed && supported(primaryAction === 'stop' ? 'stop' : primaryAction === 'start' ? 'start' : 'deploy') && <ActionIcon label={actionLabel(primaryAction, zh)} disabled={busy} onClick={() => void run(primaryAction)}>{action.isPending ? <Spinner /> : primaryAction === 'stop' ? <Square /> : <Play />}</ActionIcon>}
-    <DropdownMenu onOpenChange={onMenuChange}><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={zh ? '更多项目操作' : 'More project actions'}><MoreHorizontal /></Button>} /><DropdownMenuContent align="end">
-      {row.managed ? <>{supported('restart') && <DropdownMenuItem onClick={onUpdates}>{updateCount > 0 ? <ArrowUpCircle /> : <RefreshCw />}{zh ? '镜像更新设置' : 'Image update settings'}{updateCount > 0 && <span className="ml-auto text-xs text-warning">{updateCount}</span>}</DropdownMenuItem>}{supported('restart') && <DropdownMenuItem onClick={() => void run('restart')}><RefreshCw />{actionLabel('restart', zh)}</DropdownMenuItem>}{supported('deploy') && <DropdownMenuItem variant="destructive" onClick={() => void run('down')}><PowerOff />{actionLabel('down', zh)}</DropdownMenuItem>}{supported('delete') && <DropdownMenuItem variant="destructive" onClick={() => void removeProject()}><Trash2 />{zh ? '删除项目' : 'Remove Project'}</DropdownMenuItem>}</> : <>{supported('takeover') && <DropdownMenuItem onClick={onTakeover}><Download />{zh ? '接管项目' : 'Take over Project'}</DropdownMenuItem>}{supported('cleanup') && <DropdownMenuItem variant="destructive" onClick={() => void cleanupProject()}><Trash2 />{zh ? '删除并清理项目' : 'Delete and clean Project'}</DropdownMenuItem>}</>}
+    <DropdownMenu onOpenChange={onMenuChange}><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={zh ? '更多项目操作' : 'More project actions'}><MoreHorizontal /></Button>} /><DropdownMenuContent align="end" className="min-w-44">
+      {row.managed ? <>{supported('restart') && <DropdownMenuItem className="whitespace-nowrap" onClick={onUpdates}>{updateCount > 0 ? <ArrowUpCircle /> : <RefreshCw />}{zh ? '镜像更新设置' : 'Image update settings'}{updateCount > 0 && <span className="ml-auto text-xs text-warning">{updateCount}</span>}</DropdownMenuItem>}{supported('restart') && <DropdownMenuItem className="whitespace-nowrap" onClick={() => void run('restart')}><RefreshCw />{actionLabel('restart', zh)}</DropdownMenuItem>}{supported('deploy') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void run('down')}><PowerOff />{actionLabel('down', zh)}</DropdownMenuItem>}{supported('delete') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void removeProject()}><Trash2 />{zh ? '删除项目' : 'Remove Project'}</DropdownMenuItem>}</> : <>{supported('takeover') && <DropdownMenuItem className="whitespace-nowrap" onClick={onTakeover}><Download />{zh ? '接管项目' : 'Take over Project'}</DropdownMenuItem>}{supported('cleanup') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void cleanupProject()}><Trash2 />{zh ? '删除并清理项目' : 'Delete and clean Project'}</DropdownMenuItem>}</>}
     </DropdownMenuContent></DropdownMenu>
   </div>
 }

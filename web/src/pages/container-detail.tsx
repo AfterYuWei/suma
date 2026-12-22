@@ -2,11 +2,12 @@ import { useResourceNode } from '../lib/node-resource-context'
 import { NodeResourceError } from '../components/shell/node-resource-route'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBlocker, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
-import { ChevronLeft, MoreHorizontal, OctagonX, Pause, Pencil, Play, RefreshCw, Square, Trash2 } from 'lucide-react'
-import { lazy, useEffect, useRef, useState } from 'react'
+import { Check, ChevronLeft, Copy, MoreHorizontal, OctagonX, Pause, Pencil, Play, RefreshCw, Search, Square, Trash2, X } from 'lucide-react'
+import { lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../components/ui/button'
 import { FactHeader, MetaStrip } from '../components/ui/detail-facts'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../components/ui/input-group'
 import { LoadingState } from '../components/ui/loading-state'
 import { ListPagination } from '../components/ui/list-pagination'
 import { useListPagination } from '../components/ui/use-list-pagination'
@@ -43,6 +44,8 @@ export function ContainerDetailPage() {
   useEffect(() => { if (hash.toLowerCase() === 'stats') void navigate({ to: '/containers/$containerId', params: { containerId }, search: { node: nodeID }, hash: 'monitoring', replace: true, resetScroll: false }) }, [hash, containerId, navigate, nodeID])
   const tab = tabs.find((name) => name.toLowerCase() === (hash.toLowerCase() === 'stats' ? 'monitoring' : hash.toLowerCase())) ?? 'Overview'
   const [filesDirty, setFilesDirty] = useState(false)
+  const [inspectSearch, setInspectSearch] = useState('')
+  const [inspectCopied, setInspectCopied] = useState(false)
   const bypassNavigationPrompt = useRef(false)
   useBlocker({
     disabled: !filesDirty,
@@ -51,6 +54,12 @@ export function ContainerDetailPage() {
   })
   const query = useQuery({ queryKey: ['container', nodeID, containerId], queryFn: ({ signal }) => api<ContainerDetail>(containerPath, { signal }), refetchInterval: 10_000 })
   const environmentPagination = useListPagination(query.data?.environment ?? [])
+  const inspectText = useMemo(() => query.data ? JSON.stringify(query.data, null, 2) : '', [query.data])
+  const filteredInspectText = useMemo(() => {
+    const term = inspectSearch.trim().toLowerCase()
+    if (!term) return inspectText
+    return inspectText.split('\n').filter((line) => line.toLowerCase().includes(term)).join('\n')
+  }, [inspectText, inspectSearch])
   const action = useMutation({
     mutationFn: (name: string) => api(`${containerPath}/${name}`, { method: 'POST' }),
     onSuccess: (_data, name) => {
@@ -95,8 +104,8 @@ export function ContainerDetailPage() {
       <Button variant="ghost" size="sm" className="-ml-1 text-muted-foreground hover:text-foreground" onClick={() => void navigate({ to: '/containers', search: { node: nodeID } })}><ChevronLeft />{t('containers')}</Button>
     </div>
     <ResourceFrame title={row.name} detail={`${row.image} · ${row.status}`} action={actions}>
-    <Tabs value={tab} onValueChange={(name) => { const next = String(name).toLowerCase(); if (next !== hash.toLowerCase()) void navigate({ to: '/containers/$containerId', params: { containerId }, search: { node: nodeID }, hash: next, resetScroll: false, hashScrollIntoView: false }) }}>
-      <TabsList className="max-w-full justify-start gap-1 overflow-x-auto">
+    <Tabs className="w-full min-w-0" value={tab} onValueChange={(name) => { const next = String(name).toLowerCase(); if (next !== hash.toLowerCase()) void navigate({ to: '/containers/$containerId', params: { containerId }, search: { node: nodeID }, hash: next, resetScroll: false, hashScrollIntoView: false }) }}>
+      <TabsList className="w-full max-w-full justify-start gap-1 overflow-x-auto">
         {tabs.map((name) => <TabsTrigger key={name} value={name} className="flex-none px-3">{label(name)}</TabsTrigger>)}
       </TabsList>
     </Tabs>
@@ -132,12 +141,37 @@ export function ContainerDetailPage() {
       </div>}
       {tab === 'Logs' && <LogViewer nodeID={nodeID} containerId={row.id} />}
       {tab === 'Files' && <FileManager nodeID={nodeID} container={row} onDirtyChange={setFilesDirty} />}
-      {tab === 'Terminal' && <TerminalView nodeID={nodeID} containerId={row.id} />}
+      {tab === 'Terminal' && <TerminalView nodeID={nodeID} nodeName={node.name} containerId={row.id} containerName={row.name} />}
       {tab === 'Monitoring' && <MonitoringView nodeID={nodeID} containerID={row.id} name={row.name} />}
       {tab === 'Events' && <EventsView nodeID={nodeID} containerId={row.id} />}
       {tab === 'Inspect' && (
-        <section className="section-surface">
-          <pre className="max-h-[60vh] overflow-auto overscroll-contain rounded-lg bg-background/40 p-3 text-xs leading-relaxed"><code>{JSON.stringify(row, null, 2)}</code></pre>
+        <section className="section-surface space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="w-full sm:w-72">
+              <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
+              <InputGroupInput value={inspectSearch} onChange={(event) => setInspectSearch(event.target.value)} placeholder={zh ? '过滤 JSON 行…' : 'Filter JSON lines…'} aria-label={zh ? '搜索检查内容' : 'Search inspect output'} />
+              {!!inspectSearch && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={zh ? '清空搜索' : 'Clear search'} onClick={() => setInspectSearch('')}><X /></InputGroupButton></InputGroupAddon>}
+            </InputGroup>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="ml-auto"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(inspectText)
+                  setInspectCopied(true)
+                  setTimeout(() => setInspectCopied(false), 1800)
+                } catch {
+                  toast.error(zh ? '复制失败' : 'Copy failed')
+                }
+              }}
+            >
+              {inspectCopied ? <Check /> : <Copy />}
+              {inspectCopied ? (zh ? '已复制' : 'Copied') : (zh ? '复制 JSON' : 'Copy JSON')}
+            </Button>
+          </div>
+          <pre className="max-h-[60vh] overflow-auto overscroll-contain rounded-lg bg-background/40 p-3 text-xs leading-relaxed"><code>{filteredInspectText || (zh ? '没有匹配的字段。' : 'No matching lines.')}</code></pre>
         </section>
       )}
     </div>

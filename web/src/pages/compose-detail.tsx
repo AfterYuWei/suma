@@ -828,7 +828,7 @@ export function ComposeDetailPage() {
               {zh ? '审阅部署配置' : 'Review deployment'}
             </DialogTitle>
             <DialogDescription>
-              {projectName} · {nodeID} ·{' '}
+              {projectName} · {node.name} ·{' '}
               {review?.action === 'up'
                 ? zh
                   ? '应用当前配置'

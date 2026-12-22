@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { CheckCheck } from 'lucide-react'
+import { CheckCheck, Search, X } from 'lucide-react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
 import { Badge } from '../../components/ui/badge'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../../components/ui/input-group'
 import { ListPagination } from '../../components/ui/list-pagination'
 import { LoadingState } from '../../components/ui/loading-state'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Spinner } from '../../components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { ResourceFrame } from '../../pages/images'
@@ -29,6 +31,8 @@ export function NotificationInbox() {
   const { language } = useI18n()
   const eventID = useLocation({ select: location => location.hash })
   const [filter, setFilter] = useState<InboxFilter>('all')
+  const [category, setCategory] = useState<string>('all')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState<ListPageSize>(20)
   const query = useQuery({
@@ -64,6 +68,23 @@ export function NotificationInbox() {
   }, [eventID, linkedAvailable])
 
   const filterLabels: Record<InboxFilter, string> = { all: t('全部', 'All'), unread: t('未读', 'Unread'), ongoing: t('持续异常', 'Ongoing faults') }
+  const categoryItems = [
+    { value: 'all', label: t('全部类别', 'All categories') },
+    { value: 'container', label: t('容器', 'Containers') },
+    { value: 'node', label: t('节点与 Agent', 'Nodes & Agent') },
+    { value: 'delivery', label: t('持续交付', 'Delivery') },
+    { value: 'image', label: t('镜像更新', 'Image updates') },
+  ]
+  const searchTerm = search.trim().toLowerCase()
+  const visibleItems = (query.data?.items ?? []).filter((item) => {
+    if (category === 'container' && !item.type.startsWith('container.')) return false
+    if (category === 'node' && !(item.type.startsWith('node.') || item.type.startsWith('agent.'))) return false
+    if (category === 'delivery' && !(item.type.startsWith('cd.') || item.type.startsWith('delivery.'))) return false
+    if (category === 'image' && !item.type.startsWith('image.')) return false
+    if (!searchTerm) return true
+    const display = presentNotification(item, language)
+    return `${display.title} ${display.subject} ${display.summary} ${item.title} ${item.message} ${item.node_name ?? ''} ${item.resource_id ?? ''}`.toLowerCase().includes(searchTerm)
+  })
   const renderMessage = (event: NotificationEvent) => <InboxMessage key={event.id} event={event} marking={read.isPending} markRead={() => read.mutate(event.id)} />
   return <ResourceFrame title={t('站内消息', 'Inbox')} detail={query.data ? `${query.data.unread} ${t('条未读', 'unread')}` : ''} action={<div className="flex flex-wrap items-center gap-2">
     <Button variant="outline" aria-busy={read.isPending && read.variables === undefined} disabled={!query.data?.unread || read.isPending} onClick={() => read.mutate(undefined)}>{read.isPending && read.variables === undefined ? <Spinner aria-hidden="true" /> : <CheckCheck />}{t('全部已读', 'Mark all read')}</Button>
@@ -76,12 +97,27 @@ export function NotificationInbox() {
           : linked.isError ? <p role="alert" className="rounded-md bg-surface p-3 text-sm">{linked.error instanceof ApiError && linked.error.status === 404 ? t('找不到这条消息。', 'This message was not found.') : linked.error.message}</p>
           : renderMessage(linked.data)}
       </section>}
-      <Tabs value={filter} onValueChange={value => { const next = filters.find(item => item === value); if (next) { setFilter(next); setPage(0) } }}>
-        <TabsList>{filters.map(value => <TabsTrigger key={value} value={value}>{filterLabels[value]}</TabsTrigger>)}</TabsList>
-      </Tabs>
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs value={filter} onValueChange={value => { const next = filters.find(item => item === value); if (next) { setFilter(next); setPage(0) } }}>
+          <TabsList>{filters.map(value => <TabsTrigger key={value} value={value}>{filterLabels[value]}</TabsTrigger>)}</TabsList>
+        </Tabs>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Select items={categoryItems} value={category} onValueChange={(value) => { if (value) setCategory(String(value)) }}>
+            <SelectTrigger size="sm" className="w-36" aria-label={t('消息类别', 'Message category')}><SelectValue /></SelectTrigger>
+            <SelectContent align="end">
+              {categoryItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <InputGroup className="w-52 sm:w-64">
+            <InputGroupAddon align="inline-start"><Search /></InputGroupAddon>
+            <InputGroupInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('搜索消息、节点或资源…', 'Search messages, nodes, or resources…')} aria-label={t('搜索站内消息', 'Search inbox')} />
+            {!!search && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label={t('清空搜索', 'Clear search')} onClick={() => setSearch('')}><X /></InputGroupButton></InputGroupAddon>}
+          </InputGroup>
+        </div>
+      </div>
       {query.isPending ? <LoadingState label={t('正在加载消息', 'Loading messages')} rows={3} embedded /> : query.data && <>
-        {query.data.items.map(renderMessage)}
-        {!query.data.items.length && <p className="py-10 text-center text-sm text-muted-foreground">{filter === 'all' ? t('暂无消息', 'Your inbox is empty') : filter === 'unread' ? t('没有未读消息', 'No unread messages') : t('没有持续异常', 'No ongoing faults')}</p>}
+        {visibleItems.map(renderMessage)}
+        {!visibleItems.length && <p className="py-10 text-center text-sm text-muted-foreground">{searchTerm || category !== 'all' ? t('没有匹配的消息', 'No matching messages') : filter === 'all' ? t('暂无消息', 'Your inbox is empty') : filter === 'unread' ? t('没有未读消息', 'No unread messages') : t('没有持续异常', 'No ongoing faults')}</p>}
         {total > 0 && <ListPagination total={total} page={page} pageCount={pageCount} pageSize={pageSize} setPage={setPage} setPageSize={size => { setPageSize(size); setPage(0) }} zh={language === 'zh-CN'} />}
       </>}
     </div>

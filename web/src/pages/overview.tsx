@@ -52,8 +52,11 @@ export function OverviewPage() {
   const cd = useQuery({ queryKey: ['cd-overview'], queryFn: ({ signal }) => api<CDOverview>('/cd/overview', { signal }), refetchInterval: fleetRefreshInterval })
 
   const nodes = filterNodesByGroup(allNodes.data ?? [], currentGroupFilter)
+  const visibleNodeIDs = new Set(nodes.map((node) => node.id))
   const nodeNames = new Map((allNodes.data ?? []).map((node) => [node.id, node.name]))
-  const deliveries = (cd.data?.projects ?? []).map(project => {
+  const deliveries = (cd.data?.projects ?? [])
+    .filter((project) => currentGroupFilter === 'all' || project.node_ids.length === 0 || project.node_ids.some((id) => visibleNodeIDs.has(id)))
+    .map(project => {
     const runtime = project.runtime ?? { total: project.node_ids.length, known: 0, healthy: 0, unpublished: 0, degraded: false }
     const releasing = project.releasing || publicationRunning(project.latest_publication?.status)
     const awaiting = project.configured && project.awaiting_approval && project.reconcile_mode !== 'observe' && !releasing
@@ -110,7 +113,7 @@ export function OverviewPage() {
             <CardAction className="flex flex-wrap items-center justify-end gap-2">
               {attentionCount > 0 && <StatusBadge tone="warning">{zh ? `${attentionCount} 项待处理` : `${attentionCount} need attention`}</StatusBadge>}
               {runningCount > 0 && <StatusBadge tone="neutral">{zh ? `${runningCount} 项执行中` : `${runningCount} in progress`}</StatusBadge>}
-              <Button variant="ghost" size="icon-sm" aria-label={zh ? '查看持续交付' : 'View continuous delivery'} onClick={() => void navigate({ to: '/continuous-delivery' })}><ArrowUpRight /></Button>
+              <Button variant="ghost" size="sm" className="text-muted-foreground" aria-label={zh ? '查看持续交付' : 'View continuous delivery'} onClick={() => void navigate({ to: '/continuous-delivery' })}><ArrowUpRight className="size-4" />{zh ? '管理交付' : 'Manage delivery'}</Button>
             </CardAction>
           </CardHeader>
           <CardContent>
@@ -137,7 +140,7 @@ export function OverviewPage() {
                             {runtime.degraded && <TooltipHint content={project.drift_reason}><Link to="/continuous-delivery/$projectName" params={{ projectName: project.name }} className="mt-1 inline-block"><StatusBadge tone="warning">{project.drifted ? (zh ? '偏移' : 'Drift') : (zh ? '运行异常' : 'Runtime issue')}</StatusBadge></Link></TooltipHint>}
                           </div>
                           <div className="text-xs">
-                            <p className="mb-0.5 text-muted-foreground">{zh ? '最近发布' : 'Latest publication'}</p>
+                            <p className="mb-0.5 text-muted-foreground">{zh ? '最近发布' : 'Latest release'}</p>
                             <LatestPublication projectName={project.name} record={project.latest_publication} releasing={releasing} zh={zh} />
                             <div className="mt-1 flex flex-wrap gap-1">
                               {awaiting && <Link to="/continuous-delivery/$projectName" params={{ projectName: project.name }}><StatusBadge tone="warning">{zh ? '待发布' : 'Ready to publish'}</StatusBadge></Link>}

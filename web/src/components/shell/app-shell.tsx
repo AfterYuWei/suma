@@ -65,7 +65,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isOverviewRoute = pathname === '/'
   const isNodesRoute = pathname === '/nodes'
   const isNodeScopedRoute = /^\/(?:containers|projects|images|networks|volumes)(?:\/|$)/.test(pathname)
-    || (pathname === '/settings' && location.hash.startsWith('cleanup'))
     || pathname === '/tasks'
     || pathname === '/audit-logs'
   const showGroupFilter = isOverviewRoute || isNodesRoute || isNodeScopedRoute
@@ -141,6 +140,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     try {
       await api('/auth/logout', { method: 'POST' })
       queryClient.setQueryData(['session'], null)
+      void navigate({ to: '/', replace: true })
     } catch (error) {
       toast.error(zh ? '退出登录失败' : 'Failed to sign out', error instanceof Error ? error.message : String(error))
     }
@@ -235,17 +235,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             <PanelLeftOpen />
           </Button>
 
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             {showGroupFilter && (
               <Select<NodeGroupFilter> value={currentGroupFilter} onValueChange={(value) => value && setCurrentGroupFilter(value)}>
-                <SelectTrigger aria-label={zh ? '节点分组筛选' : 'Node group filter'} className="w-9 px-2 [&>svg:last-child]:hidden sm:w-40 sm:pl-2.5 sm:[&>svg:last-child]:block">
-                  <FolderTree className="text-muted-foreground" />
+                <SelectTrigger aria-label={zh ? '节点分组筛选' : 'Node group filter'} className="w-9 shrink-0 px-2 [&>svg:last-child]:hidden sm:w-44 sm:pl-2.5 sm:[&>svg:last-child]:block">
+                  <FolderTree className="shrink-0 text-muted-foreground" />
                   <SelectValue className="hidden sm:flex">
                     <span className="truncate">{currentGroupFilter === 'all' ? (zh ? '全部分组' : 'All groups') : selectedGroup?.name ?? (zh ? '加载中' : 'Loading')}</span>
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="min-w-36">
-                  <SelectItem value="all">{zh ? '全部分组' : 'All groups'}</SelectItem>
+                <SelectContent className="min-w-40">
+                  <SelectGroup>
+                    <SelectLabel>{zh ? '节点分组筛选' : 'Node group filter'}</SelectLabel>
+                    <SelectItem value="all">{zh ? '全部分组' : 'All groups'}</SelectItem>
+                  </SelectGroup>
                   {(groups.data ?? []).length > 0 && <SelectSeparator />}
                   {(groups.data ?? []).map((group) => <SelectItem key={group.id} value={`group:${group.id}`}>{`${group.name} · ${group.node_count}`}</SelectItem>)}
                 </SelectContent>
@@ -253,14 +256,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
             {showNodeSelector && (
               <Select value={effectiveNodeID} onValueChange={value => { if (value) selectNode(String(value)) }}>
-                <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="w-40 sm:w-56">
+                <SelectTrigger aria-label={zh ? '当前 Docker 节点' : 'Current Docker node'} className="min-w-0 max-w-40 flex-1 sm:w-56 sm:max-w-none sm:flex-none">
                   <SelectValue>
                     {currentNode && (
-                      <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                         <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full bg-current', latencyTone(currentNode).dot)} />
                         <span className="truncate">{currentNode.name}</span>
                         {currentOutsideFilter && <span className="hidden shrink-0 text-[10px] text-amber-600 sm:inline dark:text-amber-400">{zh ? '筛选外' : 'outside'}</span>}
-                        <span className={cn('ml-auto shrink-0 font-mono text-xs leading-none tabular-nums', latencyTone(currentNode).text)}>
+                        <span className={cn('ml-auto hidden shrink-0 font-mono text-xs leading-none tabular-nums sm:inline', latencyTone(currentNode).text)}>
                           {currentNode.status === 'online' && currentNode.last_latency_ms != null ? `${currentNode.last_latency_ms}ms` : zh ? '离线' : 'offline'}
                         </span>
                       </span>
@@ -297,18 +300,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             {isGlobalRoute && <Badge variant="secondary" className="shrink-0 font-normal text-muted-foreground">{zh ? '全局视图' : 'Global view'}</Badge>}
           </div>
 
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
             {demoMode && <Badge variant="secondary" className="hidden sm:inline-flex">{zh ? '演示模式' : 'Demo mode'}</Badge>}
-            <TooltipHint content={`${t('searchCommand')} (Ctrl+K)`}><Button
+            <TooltipHint content={`${t('searchCommand')} (⌘K / Ctrl+K)`}><Button
               variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground"
+              size="sm"
+              className="h-8 gap-1.5 px-2 text-muted-foreground"
               aria-label={t('searchCommand')}
               onClick={() => setCommandOpen(true)}
             >
-              <Search />
+              <Search className="size-4" />
+              <kbd className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground md:inline-block">⌘K</kbd>
             </Button></TooltipHint>
-            <Button size="icon-sm" variant="ghost" aria-label={zh ? '站内消息' : 'Inbox'} nativeButton={false} render={<Link to="/notifications" />} className="relative"><Bell />{!!inbox.data?.unread && <span className="absolute -top-1 -right-1 rounded bg-foreground px-1 text-[10px] text-background">{inbox.data.unread}</span>}</Button><ThemeToggle />
+            <TooltipHint content={zh ? (inbox.data?.unread ? `站内消息（${inbox.data.unread} 条未读）` : '站内消息') : (inbox.data?.unread ? `Inbox (${inbox.data.unread} unread)` : 'Inbox')}>
+              <Button size="icon-sm" variant="ghost" aria-label={zh ? '站内消息' : 'Inbox'} nativeButton={false} render={<Link to="/notifications" />} className="relative"><Bell />{!!inbox.data?.unread && <span className="absolute -top-1 -right-1 rounded bg-foreground px-1 text-[10px] text-background">{inbox.data.unread}</span>}</Button>
+            </TooltipHint>
+            <ThemeToggle />
             {session.data && <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-9 gap-2 px-1.5 sm:px-2" aria-label={zh ? '用户菜单' : 'User menu'} />}>
                 <UserAvatar user={session.data} className="size-7" />

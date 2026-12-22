@@ -10,6 +10,7 @@ import {ListPagination} from '../../components/ui/list-pagination'
 import {LoadingState} from '../../components/ui/loading-state'
 import {ErrorState} from '../../components/ui/error-state'
 import {api} from '../../lib/api'
+import type {DockerNode} from '../../lib/nodes'
 import {useDateTime} from '../../lib/time-zone'
 import type {ListPageSize} from '../../stores/ui'
 import {ReleaseStatus} from './releases'
@@ -23,6 +24,8 @@ export function DeliveryHistory({zh, taskID}: {zh: boolean; taskID?: string}) {
   const [page, setPage] = useState(0), [pageSize, setPageSize] = useState<ListPageSize>(20)
   const {formatDateTime} = useDateTime()
   const navigate = useNavigate()
+  const nodesQuery = useQuery({queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes')})
+  const nodeNames = new Map((nodesQuery.data ?? []).map(node => [node.id, node.name]))
   const sources = [{value: 'all', label: zh ? '全部来源' : 'All sources'}, {value: 'continuous_delivery', label: zh ? '批量交付' : 'Batch delivery'}, {value: 'project_cd', label: zh ? '节点项目 CD' : 'Node project CD'}]
   const operationItems = [{value: 'all', label: zh ? '全部操作' : 'All operations'}, ...operations.map(value => ({value, label: recordOperationLabel(value, zh)}))]
   const statusItems = [{value: 'all', label: zh ? '全部状态' : 'All statuses'}, ...statuses.map(value => ({value, label: <ReleaseStatus status={value} zh={zh}/>}))]
@@ -69,7 +72,7 @@ export function DeliveryHistory({zh, taskID}: {zh: boolean; taskID?: string}) {
           {record.failure_reason && <FactNotice tone="critical">{record.failure_reason}</FactNotice>}
           <div className="rounded-lg bg-background/40 p-3">
             <FactGrid columns={3} entries={[
-              {label: zh ? '节点' : 'Nodes', value: record.node_ids.join(', ')},
+              {label: zh ? '节点' : 'Nodes', value: record.node_ids.map(id => nodeNames.get(id) ?? id).join(', ')},
               {label: zh ? '执行人' : 'Actor', value: record.actor_name},
               {label: 'Commit', value: record.commit_sha ? <CopyValue value={record.commit_sha} label={shortCommit(record.commit_sha)}/> : '—'},
               ...(record.config_hash ? [{label: zh ? '配置 Hash' : 'Configuration hash', value: <CopyValue value={record.config_hash} label={record.config_hash.length > 16 ? record.config_hash.slice(0, 12) : record.config_hash}/>}] : []),

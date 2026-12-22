@@ -35,8 +35,11 @@ export function AccountPage() {
   const session = useQuery({ queryKey: ['session'], queryFn: () => api<User>('/auth/session') })
   const [profile, setProfile] = useState<ProfileValues>({ username: '', nickname: '', email: '', current_password: '' })
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', confirm_password: '' })
+  const [profileError, setProfileError] = useState('')
+  const [passwordError, setPasswordError] = useState('')
   const [crop, setCrop] = useState<CropSource | null>(null)
   const [fileError, setFileError] = useState('')
+  const avatarInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!session.data) return
@@ -96,8 +99,42 @@ export function AccountPage() {
     if (confirmed) deleteAvatar.mutate()
   }
 
-  const submitProfile = (event: FormEvent) => { event.preventDefault(); if (profileChanged) updateProfile.mutate() }
-  const submitPassword = (event: FormEvent) => { event.preventDefault(); changePassword.mutate() }
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email.trim())
+  const submitProfile = (event: FormEvent) => {
+    event.preventDefault()
+    if (!profileChanged) return
+    if (profile.username.trim().length < 3) {
+      setProfileError(zh ? '用户名至少需要 3 个字符。' : 'Username must be at least 3 characters.')
+      return
+    }
+    if (!emailValid) {
+      setProfileError(zh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.')
+      return
+    }
+    if (identityChanged && !profile.current_password) {
+      setProfileError(zh ? '修改用户名或邮箱前请验证当前密码。' : 'Enter your current password to confirm username or email changes.')
+      return
+    }
+    setProfileError('')
+    updateProfile.mutate()
+  }
+  const submitPassword = (event: FormEvent) => {
+    event.preventDefault()
+    if (!passwords.current_password) {
+      setPasswordError(zh ? '请输入当前密码。' : 'Enter your current password.')
+      return
+    }
+    if (passwords.new_password.length < 8 || passwords.new_password.length > 128) {
+      setPasswordError(zh ? '新密码长度需为 8–128 个字符。' : 'New password must be 8–128 characters.')
+      return
+    }
+    if (passwords.new_password !== passwords.confirm_password) {
+      setPasswordError(zh ? '两次输入的新密码不一致。' : 'New passwords do not match.')
+      return
+    }
+    setPasswordError('')
+    changePassword.mutate()
+  }
   const user = session.data
 
   return <ResourceFrame title={zh ? '账户设置' : 'Account settings'}>
@@ -112,7 +149,8 @@ export function AccountPage() {
           <p className="mt-1 truncate text-sm text-muted-foreground">{user.email || (zh ? '尚未设置邮箱' : 'No email address')}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button variant="outline" nativeButton={false} render={<label />}><Camera />{user.has_avatar ? (zh ? '更换头像' : 'Replace avatar') : (zh ? '上传头像' : 'Upload avatar')}<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void selectAvatar(event.target.files?.[0]); event.target.value = '' }} /></Button>
+          <input ref={avatarInputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void selectAvatar(event.target.files?.[0]); event.target.value = '' }} />
+          <Button type="button" variant="outline" onClick={() => avatarInputRef.current?.click()}><Camera />{user.has_avatar ? (zh ? '更换头像' : 'Replace avatar') : (zh ? '上传头像' : 'Upload avatar')}</Button>
           <InlineHelp label={zh ? '头像上传' : 'avatar uploads'}>{zh ? 'JPEG、PNG 或 WebP，最大 2 MB。上传后可裁剪。' : 'JPEG, PNG, or WebP up to 2 MB. You can crop the image after selecting it.'}</InlineHelp>
           {user.has_avatar && <Button variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={deleteAvatar.isPending} onClick={() => void removeAvatar()}>{deleteAvatar.isPending ? <Spinner /> : <Trash2 />}{zh ? '移除' : 'Remove'}</Button>}
         </div>
@@ -121,30 +159,30 @@ export function AccountPage() {
 
       <section className="section-surface grid gap-6 px-5 py-7 sm:px-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         <SectionHeading icon={<UserRound />} title={zh ? '个人资料' : 'Profile'} />
-        <form className="flex min-w-0 max-w-2xl flex-col gap-5" onSubmit={submitProfile}>
+        <form className="flex min-w-0 max-w-2xl flex-col gap-5" noValidate onSubmit={submitProfile}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={zh ? '昵称' : 'Nickname'} htmlFor="account-nickname"><Input id="account-nickname" maxLength={64} autoComplete="name" value={profile.nickname} onChange={(event) => setProfile({ ...profile, nickname: event.target.value })} /></Field>
-            <Field label={zh ? '用户名' : 'Username'} htmlFor="account-username"><Input id="account-username" required minLength={3} maxLength={64} autoComplete="username" value={profile.username} onChange={(event) => setProfile({ ...profile, username: event.target.value })} /></Field>
-            <div className="sm:col-span-2"><Field label={zh ? '邮箱' : 'Email'} htmlFor="account-email"><Input id="account-email" required type="email" maxLength={254} autoComplete="email" value={profile.email} onChange={(event) => setProfile({ ...profile, email: event.target.value })} /></Field></div>
-            {identityChanged && <div className="sm:col-span-2"><Field label={zh ? '验证当前密码' : 'Verify current password'} htmlFor="profile-password" hint={zh ? '用户名或邮箱发生变更' : 'Username or email changed'}><Input id="profile-password" required type="password" autoComplete="current-password" value={profile.current_password} onChange={(event) => setProfile({ ...profile, current_password: event.target.value })} /></Field></div>}
+            <Field label={zh ? '昵称' : 'Nickname'} htmlFor="account-nickname"><Input id="account-nickname" maxLength={64} autoComplete="name" value={profile.nickname} onChange={(event) => { setProfileError(''); updateProfile.reset(); setProfile({ ...profile, nickname: event.target.value }) }} /></Field>
+            <Field label={zh ? '用户名' : 'Username'} htmlFor="account-username"><Input id="account-username" required minLength={3} maxLength={64} autoComplete="username" value={profile.username} onChange={(event) => { setProfileError(''); updateProfile.reset(); setProfile({ ...profile, username: event.target.value }) }} /></Field>
+            <div className="sm:col-span-2"><Field label={zh ? '邮箱' : 'Email'} htmlFor="account-email"><Input id="account-email" required type="email" maxLength={254} autoComplete="email" aria-invalid={profile.email.trim().length > 0 && !emailValid} value={profile.email} onChange={(event) => { setProfileError(''); updateProfile.reset(); setProfile({ ...profile, email: event.target.value }) }} /></Field></div>
+            {identityChanged && emailValid && <div className="sm:col-span-2"><Field label={zh ? '验证当前密码' : 'Verify current password'} htmlFor="profile-password" hint={zh ? '用户名或邮箱发生变更' : 'Username or email changed'}><Input id="profile-password" required type="password" autoComplete="current-password" value={profile.current_password} onChange={(event) => { setProfileError(''); updateProfile.reset(); setProfile({ ...profile, current_password: event.target.value }) }} /></Field></div>}
           </div>
-          {updateProfile.isError && <InlineError message={updateProfile.error.message} />}
+          {(profileError || updateProfile.isError) && <InlineError message={profileError || updateProfile.error?.message || ''} />}
           <div className="flex min-h-8 flex-wrap items-center justify-end gap-3">
             {updateProfile.isSuccess && <Success message={zh ? '个人资料已保存。' : 'Profile saved.'} />}
-            <Button type="submit" disabled={!profileChanged || updateProfile.isPending}>{updateProfile.isPending ? <Spinner /> : <Save />}{zh ? '保存更改' : 'Save changes'}</Button>
+            <Button type="submit" disabled={!profileChanged || !emailValid || updateProfile.isPending}>{updateProfile.isPending ? <Spinner /> : <Save />}{zh ? '保存更改' : 'Save changes'}</Button>
           </div>
         </form>
       </section>
 
       <section className="section-surface grid gap-6 px-5 py-7 sm:px-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         <SectionHeading icon={<ShieldCheck />} title={zh ? '登录安全' : 'Sign-in security'} />
-        <form className="flex min-w-0 max-w-2xl flex-col gap-5" onSubmit={submitPassword}>
+        <form className="flex min-w-0 max-w-2xl flex-col gap-5" noValidate onSubmit={submitPassword}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2"><Field label={zh ? '当前密码' : 'Current password'} htmlFor="password-current"><Input id="password-current" required type="password" autoComplete="current-password" value={passwords.current_password} onChange={(event) => setPasswords({ ...passwords, current_password: event.target.value })} /></Field></div>
-            <Field label={zh ? '新密码' : 'New password'} htmlFor="password-new" hint={zh ? '8–128 个字符' : '8–128 characters'}><Input id="password-new" required minLength={8} maxLength={128} type="password" autoComplete="new-password" value={passwords.new_password} onChange={(event) => setPasswords({ ...passwords, new_password: event.target.value })} /></Field>
-            <Field label={zh ? '确认新密码' : 'Confirm new password'} htmlFor="password-confirm"><Input id="password-confirm" required minLength={8} maxLength={128} type="password" autoComplete="new-password" value={passwords.confirm_password} onChange={(event) => setPasswords({ ...passwords, confirm_password: event.target.value })} /></Field>
+            <div className="sm:col-span-2"><Field label={zh ? '当前密码' : 'Current password'} htmlFor="password-current"><Input id="password-current" required type="password" autoComplete="current-password" value={passwords.current_password} onChange={(event) => { setPasswordError(''); changePassword.reset(); setPasswords({ ...passwords, current_password: event.target.value }) }} /></Field></div>
+            <Field label={zh ? '新密码' : 'New password'} htmlFor="password-new" hint={zh ? '8–128 个字符' : '8–128 characters'}><Input id="password-new" required minLength={8} maxLength={128} type="password" autoComplete="new-password" value={passwords.new_password} onChange={(event) => { setPasswordError(''); changePassword.reset(); setPasswords({ ...passwords, new_password: event.target.value }) }} /></Field>
+            <Field label={zh ? '确认新密码' : 'Confirm new password'} htmlFor="password-confirm"><Input id="password-confirm" required minLength={8} maxLength={128} type="password" autoComplete="new-password" value={passwords.confirm_password} onChange={(event) => { setPasswordError(''); changePassword.reset(); setPasswords({ ...passwords, confirm_password: event.target.value }) }} /></Field>
           </div>
-          {changePassword.isError && <InlineError message={changePassword.error.message} />}
+          {(passwordError || changePassword.isError) && <InlineError message={passwordError || changePassword.error?.message || ''} />}
           <p className="text-xs text-muted-foreground">{zh ? '更新密码会退出其他设备上的会话。' : 'Updating your password signs out other devices.'}</p>
           <div className="flex min-h-8 flex-wrap items-center justify-end gap-3">
             {changePassword.isSuccess && <Success message={zh ? '密码已更新，其他登录会话已退出。' : 'Password updated and other sessions signed out.'} />}
@@ -178,7 +216,7 @@ function SectionHeading({ icon, title, description }: { icon: React.ReactNode; t
 }
 
 function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: React.ReactNode }) {
-  return <div className="flex flex-col gap-1.5"><div className="flex items-center gap-1"><Label htmlFor={htmlFor}>{label}</Label>{hint && <InlineHelp label={label}>{hint}</InlineHelp>}</div>{children}</div>
+  return <div className="flex flex-col gap-1.5"><div className="flex min-h-6 items-center gap-1"><Label htmlFor={htmlFor}>{label}</Label>{hint && <InlineHelp label={label}>{hint}</InlineHelp>}</div>{children}</div>
 }
 
 function InlineError({ message }: { message: string }) { return <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert> }

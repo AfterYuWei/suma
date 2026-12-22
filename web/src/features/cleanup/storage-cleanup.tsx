@@ -60,7 +60,9 @@ import {
   confirmDialog,
   promptDialog,
   promptWithCheckboxDialog,
+  useDialogStore,
 } from '../../stores/dialog'
+import { toast } from '../../stores/toast'
 import {
   bytes,
   configuration,
@@ -397,6 +399,7 @@ export function CleanupNodeSheet({
       setPreview(null)
       setTab('history')
       setNotice(zh ? '清理任务已启动。' : 'Cleanup task started.')
+      toast.success(zh ? '存储清理任务已启动' : 'Storage cleanup task started')
       await refresh()
     },
   })
@@ -428,11 +431,10 @@ export function CleanupNodeSheet({
         ]),
       ),
     }
+    const expandingScope = expands(configuration(saved), normalized)
     const needsAuthorization =
-      normalized.enabled &&
-      (!saved.enabled ||
-        !saved.authorized_at ||
-        expands(configuration(saved), normalized))
+      (normalized.enabled && (!saved.enabled || !saved.authorized_at || expandingScope)) ||
+      expandingScope
     let confirmation: { confirmation_name?: string; authorize?: boolean } = {}
     if (needsAuthorization) {
       const answer = await promptWithCheckboxDialog({
@@ -504,8 +506,9 @@ export function CleanupNodeSheet({
   return (
     <Sheet
       open={open}
+      disablePointerDismissal
       onOpenChange={(next) => {
-        if (!next) void close()
+        if (!next && !useDialogStore.getState().request) void close()
       }}
     >
       <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:w-[780px] data-[side=right]:sm:max-w-[calc(100vw-2rem)]">

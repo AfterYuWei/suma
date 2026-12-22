@@ -1,8 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Outlet, RouterProvider, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
+import { Link, Outlet, RouterProvider, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
+import { Compass } from 'lucide-react'
 import { lazy, Suspense, type ComponentType } from 'react'
 import { AppShell } from './components/shell/app-shell'
 import { NodeResourceRoute } from './components/shell/node-resource-route'
+import { Button } from './components/ui/button'
+import { EmptyState } from './components/ui/empty-state'
+import { ApiError } from './lib/api'
 import { useI18n } from './lib/i18n'
 import { routeNodeSearch } from './lib/nodes'
 import { TimeZoneProvider } from './features/settings/time-zone-provider'
@@ -76,8 +80,29 @@ const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/set
 const authenticationRoute = createRoute({ getParentRoute: () => rootRoute, path: '/authentication', component: AuthenticationPage })
 const nodesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nodes', component: NodesPage, validateSearch: routeNodeSearch })
 const accountRoute = createRoute({ getParentRoute: () => rootRoute, path: '/account', component: AccountPage })
-const router = createRouter({ routeTree: rootRoute.addChildren([overviewRoute, containersRoute, monitoringHistoryRoute, monitoringHistoryDetailRoute, legacyMonitoringHistoryRoute, containerCreateRoute, containerDetailRoute, imagesRoute, networksRoute, volumesRoute, tasksRoute, auditRoute, projectsRoute, projectCreateRoute, projectDetailRoute, projectTakeoverRoute, composeRoute, composeDetailRoute, continuousDeliveryRoute, continuousDeliveryCreateRoute, continuousDeliveryDetailRoute, authenticationRoute, nodesRoute, settingsRoute, accountRoute, notificationsRoute]) })
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } })
+function NotFoundPage() {
+  const { language } = useI18n()
+  const zh = language === 'zh-CN'
+  return <EmptyState
+    icon={<Compass className="size-5" />}
+    title={zh ? '页面不存在' : 'Page not found'}
+    detail={zh ? '你访问的地址无效或已被移除。' : 'The page you requested does not exist or has moved.'}
+    action={<Button nativeButton={false} render={<Link to="/" />}>{zh ? '返回概览' : 'Back to overview'}</Button>}
+  />
+}
+
+const router = createRouter({
+  routeTree: rootRoute.addChildren([overviewRoute, containersRoute, monitoringHistoryRoute, monitoringHistoryDetailRoute, legacyMonitoringHistoryRoute, containerCreateRoute, containerDetailRoute, imagesRoute, networksRoute, volumesRoute, tasksRoute, auditRoute, projectsRoute, projectCreateRoute, projectDetailRoute, projectTakeoverRoute, composeRoute, composeDetailRoute, continuousDeliveryRoute, continuousDeliveryCreateRoute, continuousDeliveryDetailRoute, authenticationRoute, nodesRoute, settingsRoute, accountRoute, notificationsRoute]),
+  defaultNotFoundComponent: NotFoundPage,
+})
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5_000,
+      retry: (failureCount, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failureCount < 1,
+    },
+  },
+})
 
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 

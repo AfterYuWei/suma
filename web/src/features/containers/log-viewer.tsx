@@ -1,4 +1,4 @@
-import { Download, Pause, Play, Search } from 'lucide-react'
+import { Download, Pause, Play, Search, WrapText } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -13,6 +13,7 @@ export function LogViewer({ nodeID, containerId }: { nodeID: string; containerId
   const { language } = useI18n(); const zh = language === 'zh-CN'
   const [lines, setLines] = useState<string[]>([])
   const [paused, setPaused] = useState(false)
+  const [wrap, setWrap] = useState(true)
   const [search, setSearch] = useState('')
   const [connected, setConnected] = useState(false)
   const backlog = useRef<string[]>([])
@@ -31,7 +32,7 @@ export function LogViewer({ nodeID, containerId }: { nodeID: string; containerId
       let disposed = false
       let cleanup: () => void = () => undefined
       setConnected(true)
-      void subscribeDemoStream('logs', consume).then((next) => { if (disposed) next(); else cleanup = next })
+      void subscribeDemoStream('logs', (payload) => { if (!disposed) consume(payload) }).then((next) => { if (disposed) next(); else cleanup = next })
       return () => { disposed = true; cleanup(); setConnected(false) }
     }
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -64,11 +65,12 @@ export function LogViewer({ nodeID, containerId }: { nodeID: string; containerId
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={zh ? '搜索日志…' : 'Search logs…'} className="pl-8" />
       </div>
+      <Button variant={wrap ? 'secondary' : 'outline'} size="icon" aria-label={wrap ? (zh ? '取消自动换行' : 'Disable line wrap') : (zh ? '开启自动换行' : 'Enable line wrap')} aria-pressed={wrap} onClick={() => setWrap((value) => !value)}><WrapText /></Button>
       <Button variant="outline" size="icon" aria-label={paused ? (zh ? '继续' : 'Continue') : (zh ? '暂停' : 'Pause')} onClick={toggle}>{paused ? <Play /> : <Pause />}</Button>
       <Button variant="outline" size="icon" aria-label={zh ? '下载' : 'Download'} onClick={download}><Download /></Button>
     </div>
     <div ref={viewportRef} onScroll={onScroll} className="h-[56vh] w-full overflow-auto overscroll-contain rounded-md bg-surface p-3 font-mono text-xs">
-      {visible.map((line, index) => <div key={`${index}-${line.slice(0, 12)}`} className={cn('whitespace-pre-wrap break-all leading-relaxed', line.includes('ERROR') ? 'text-red-500 dark:text-red-400' : line.includes('WARN') ? 'text-amber-500 dark:text-amber-400' : 'text-foreground/80')}>{line}</div>)}
+      {visible.map((line, index) => <div key={`${index}-${line.slice(0, 12)}`} className={cn(wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre', 'leading-relaxed', line.includes('ERROR') ? 'text-red-500 dark:text-red-400' : line.includes('WARN') ? 'text-amber-500 dark:text-amber-400' : 'text-foreground/80')}>{line}</div>)}
       {visible.length === 0 && <p className="text-muted-foreground">{zh ? '等待输出…' : 'Waiting for output…'}</p>}
     </div>
   </div>

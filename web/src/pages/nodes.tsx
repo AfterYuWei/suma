@@ -88,6 +88,7 @@ export function NodesPage() {
   const [editingGroup, setEditingGroup] = useState<NodeGroup | null>(null)
   const [groupValues, setGroupValues] = useState({ name: '', description: '' })
   const [agentActionError, setAgentActionError] = useState('')
+  const [formError, setFormError] = useState('')
   const [reissuing, setReissuing] = useState(false)
   const [replacementNode, setReplacementNode] = useState<DockerNode | null>(null)
   const [replacementEngineID, setReplacementEngineID] = useState('')
@@ -136,7 +137,7 @@ export function NodesPage() {
     onSuccess: () => { toast.success(zh ? '节点连接正常' : 'Node connection succeeded'); void client.invalidateQueries({ queryKey: ['nodes'] }) },
     onError: (error) => { toast.error(zh ? '节点连接失败' : 'Node connection failed', error.message); void client.invalidateQueries({ queryKey: ['nodes'] }) },
   })
-  const edit = (node: DockerNode) => { setEditing(node); setValues({ name: node.name, connection_type: node.connection_type, endpoint: node.endpoint, tls_mode: node.tls_mode, tls_credential_id: node.tls_credential_id, enabled: node.enabled, group_ids: node.group_ids }); setOpen(true) }
+  const edit = (node: DockerNode) => { setEditing(node); setFormError(''); save.reset(); enroll.reset(); setValues({ name: node.name, connection_type: node.connection_type, endpoint: node.endpoint, tls_mode: node.tls_mode, tls_credential_id: node.tls_credential_id, enabled: node.enabled, group_ids: node.group_ids }); setOpen(true) }
   const remove = useMutation({
     mutationFn: (id: string) => api(`/nodes/${encodeURIComponent(id)}?revoke_grants=true`, { method: 'DELETE' }),
     onSuccess: async () => {
@@ -157,22 +158,43 @@ export function NodesPage() {
   const reissue = async (nodeID: string) => {
     if (reissuing) return
     const node = query.data?.find((item) => item.id === nodeID)
-    if ((node?.agent_connected_at || node?.agent_enrollment?.consumed_at) && !await confirmDialog({ title: zh ? '刷新配对令牌？' : 'Refresh pairing token?', description: zh ? '旧 Agent 凭据将立即失效并断开，需用新令牌重新部署。' : 'The old Agent credential is revoked immediately; redeploy with the new token.', confirmLabel: zh ? '刷新并重新配对' : 'Refresh and pair again', danger: true })) return
+    const hasActiveToken = Boolean(node?.agent_enrollment && !node.agent_enrollment.consumed_at && !tokenExpired(node.agent_enrollment.expires_at, now))
+    if (node?.agent_connected_at || node?.agent_enrollment?.consumed_at) {
+      if (!await confirmDialog({ title: zh ? '刷新配对令牌？' : 'Refresh pairing token?', description: zh ? '旧 Agent 凭据将立即失效并断开，需用新令牌重新部署。' : 'The old Agent credential is revoked immediately; redeploy with the new token.', confirmLabel: zh ? '刷新并重新配对' : 'Refresh and pair again', danger: true })) return
+    } else if (hasActiveToken) {
+      if (!await confirmDialog({ title: zh ? '轮换当前配对令牌？' : 'Rotate current pairing token?', description: zh ? '当前尚未过期的配对令牌将立即作废并生成新令牌。' : 'The current unexpired pairing token will be invalidated and replaced.', confirmLabel: zh ? '生成新令牌' : 'Generate new token' })) return
+    }
     try { setReissuing(true); setAgentActionError(''); const value = await api<AgentEnrollment>(`/agent-enrollments/${nodeID}/reissue`, { method: 'POST' }); setPairing(value); setNow(Date.now()); await client.invalidateQueries({ queryKey: ['nodes'] }) } catch (error) { setAgentActionError(error instanceof ApiError && error.code === 20501 ? agentURLHelp : error instanceof Error ? error.message : String(error)) } finally { setReissuing(false) } }
   const revoke = async (node: DockerNode) => { if (!await confirmDialog({ title: zh ? `撤销 ${node.name} 的 Agent 凭据？` : `Revoke Agent for ${node.name}?`, description: zh ? 'Agent 将立即断开，重新接入需生成新令牌。' : 'The Agent disconnects immediately and requires a new token to pair again.', confirmLabel: zh ? '撤销凭据' : 'Revoke credential', danger: true })) return; try { setAgentActionError(''); await api(`/nodes/${node.id}/agent/revoke`, { method: 'POST' }); toast.success(zh ? 'Agent 凭据已撤销' : 'Agent credential revoked'); await client.invalidateQueries({ queryKey: ['nodes'] }) } catch (error) { setAgentActionError(error instanceof Error ? error.message : String(error)) } }
   const submitNode = async () => {
-    if (values.connection_type === 'agent' && editing?.connection_type !== 'agent') {
-      enroll.mutate(editing ? { name: editing.name, node_id: editing.id } : { name: values.name, group_ids: values.group_ids })
+    setFormError('')
+    const trimmedName = values.name.trim()
+    const trimmedEndpoint = values.endpoint.trim()
+    if (!trimmedName) {
+      setFormError(zh ? '请输入节点名称。' : 'Enter a node name.')
       return
     }
+    if (values.connection_type === 'unix' && !/^unix:\/\/\/.+/.test(trimmedEndpoint)) {
+      setFormError(zh ? 'Unix Socket 地址必须以 unix:/// 开头（例如 unix:///var/run/docker.sock）。' : 'Unix socket endpoint must start with unix:/// (e.g. unix:///var/run/docker.sock).')
+      return
+    }
+    if (values.connection_type === 'tcp' && !/^tcp:\/\/.+:\d+$/.test(trimmedEndpoint)) {
+      setFormError(zh ? 'Docker TCP 地址格式无效（例如 tcp://10.20.0.8:2376）。' : 'Invalid Docker TCP endpoint (e.g. tcp://10.20.0.8:2376).')
+      return
+    }
+    if (values.connection_type === 'agent' && editing?.connection_type !== 'agent') {
+      enroll.mutate(editing ? { name: editing.name, node_id: editing.id } : { name: trimmedName, group_ids: values.group_ids })
+      return
+    }
+    const normalizedValues = { ...values, name: trimmedName, endpoint: trimmedEndpoint }
     if (values.connection_type !== 'tcp' || values.tls_mode !== 'disabled') {
-      save.mutate(values)
+      save.mutate(normalizedValues)
       return
     }
     let host = ''
-    try { host = new URL(values.endpoint).hostname.replace(/^\[|\]$/g, '') } catch { /* The server returns the canonical endpoint validation error. */ }
+    try { host = new URL(trimmedEndpoint).hostname.replace(/^\[|\]$/g, '') } catch { /* The server returns the canonical endpoint validation error. */ }
     if (!host) {
-      save.mutate(values)
+      save.mutate(normalizedValues)
       return
     }
     const confirmation = await promptDialog({
@@ -184,9 +206,9 @@ export function NodesPage() {
       danger: true,
       input: { label: zh ? `输入 IP ${host} 确认` : `Type IP ${host} to confirm`, requiredValue: host },
     })
-    if (confirmation === host) save.mutate({ ...values, plaintext_confirmation: host })
+    if (confirmation === host) save.mutate({ ...normalizedValues, plaintext_confirmation: host })
   }
-  const createNode = () => { setEditing(null); setValues(blank(groupFilterID(currentGroupFilter) ?? undefined)); setOpen(true) }
+  const createNode = () => { setEditing(null); setFormError(''); save.reset(); enroll.reset(); setValues(blank(groupFilterID(currentGroupFilter) ?? undefined)); setOpen(true) }
   const createGroup = () => { saveGroup.reset(); setEditingGroup(null); setGroupValues({ name: '', description: '' }); setGroupOpen(true) }
   const editGroup = (group: NodeGroup) => { saveGroup.reset(); setEditingGroup(group); setGroupValues({ name: group.name, description: group.description }); setGroupOpen(true) }
   const removeGroup = async (group: NodeGroup) => {
@@ -196,7 +218,7 @@ export function NodesPage() {
     toast.success(zh ? '分组已删除' : 'Group deleted')
     await Promise.all([client.invalidateQueries({ queryKey: ['node-groups'] }), client.invalidateQueries({ queryKey: ['nodes'] })])
   }
-  const update = (patch: Partial<NodeFormValues>) => setValues((previous) => ({ ...previous, ...patch }))
+  const update = (patch: Partial<NodeFormValues>) => { setFormError(''); setValues((previous) => ({ ...previous, ...patch })) }
   const tcp = values.connection_type === 'tcp'
   const pairingExpired = pairing !== null && tokenExpired(pairing.expires_at, now)
   const pairingNode = pairing && query.data?.find((node) => node.id === pairing.node_id)
@@ -220,9 +242,11 @@ export function NodesPage() {
       <div className="flex flex-wrap gap-1.5">
         <Button variant={currentGroupFilter === 'all' ? 'secondary' : 'ghost'} size="sm" onClick={() => setCurrentGroupFilter('all')}>{zh ? '全部' : 'All'} · {(query.data ?? []).length}</Button>
         {(groups.data ?? []).map((group) => <div key={group.id} className="flex items-center rounded-md bg-card">
-          <Button variant={currentGroupFilter === `group:${group.id}` ? 'secondary' : 'ghost'} size="sm" className="rounded-r-none" onClick={() => setCurrentGroupFilter(`group:${group.id}`)}>{group.name} · {group.node_count}</Button>
-          <TooltipHint content={zh ? '编辑分组' : 'Edit group'}><Button variant="ghost" size="icon-sm" className="rounded-none text-muted-foreground hover:text-foreground" aria-label={zh ? '编辑分组' : 'Edit group'} onClick={() => editGroup(group)}><Pencil /></Button></TooltipHint>
-          <TooltipHint content={zh ? '删除分组' : 'Delete group'}><Button variant="ghost" size="icon-sm" className="rounded-l-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={zh ? '删除分组' : 'Delete group'} onClick={() => void removeGroup(group)}><Trash2 /></Button></TooltipHint>
+          <Button variant={currentGroupFilter === `group:${group.id}` ? 'secondary' : 'ghost'} size="sm" className={group.is_default ? undefined : 'rounded-r-none'} onClick={() => setCurrentGroupFilter(`group:${group.id}`)}>{group.name} · {group.node_count}</Button>
+          {!group.is_default && <>
+            <TooltipHint content={zh ? '编辑分组' : 'Edit group'}><Button variant="ghost" size="icon-sm" className="rounded-none text-muted-foreground hover:text-foreground" aria-label={zh ? '编辑分组' : 'Edit group'} onClick={() => editGroup(group)}><Pencil /></Button></TooltipHint>
+            <TooltipHint content={zh ? '删除分组' : 'Delete group'}><Button variant="ghost" size="icon-sm" className="rounded-l-none text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={zh ? '删除分组' : 'Delete group'} onClick={() => void removeGroup(group)}><Trash2 /></Button></TooltipHint>
+          </>}
         </div>)}
       </div>
     </section>
@@ -382,7 +406,7 @@ export function NodesPage() {
             <Checkbox checked={values.enabled} onCheckedChange={(checked) => update({ enabled: Boolean(checked) })} />
             {zh ? '启用节点' : 'Enable node'}
           </label>
-          {(save.isError || enroll.isError) && <Alert variant="destructive"><AlertDescription>{enroll.error instanceof ApiError && enroll.error.code === 20501 ? agentURLHelp : save.error?.message ?? enroll.error?.message}</AlertDescription></Alert>}
+          {(formError || save.isError || enroll.isError) && <Alert variant="destructive"><AlertDescription>{formError || (enroll.error instanceof ApiError && enroll.error.code === 20501 ? agentURLHelp : save.error?.message ?? enroll.error?.message)}</AlertDescription></Alert>}
           <div className="mt-auto flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{zh ? '取消' : 'Cancel'}</Button>
             <Button type="submit" disabled={save.isPending || enroll.isPending}>{(save.isPending || enroll.isPending) && <Spinner className="size-4" />}{values.connection_type === 'agent' && editing?.connection_type !== 'agent' ? (zh ? '生成配对令牌' : 'Create pairing token') : (zh ? '保存节点' : 'Save node')}</Button>
@@ -443,6 +467,8 @@ export function NodesPage() {
                 <FactRowList entries={[
                   { label: zh ? '连接方式' : 'Connection type', value: connectionLabels[detailNode.connection_type] },
                   { label: zh ? '节点 ID' : 'Node ID', value: detailNode.id, mono: true },
+                  { label: zh ? '引擎版本' : 'Engine version', value: detailNode.engine_version || '—', mono: true },
+                  { label: zh ? '探测延迟' : 'Latency', value: detailNode.status === 'online' && detailNode.last_latency_ms != null ? `${detailNode.last_latency_ms} ms` : '—', mono: true },
                   { label: zh ? '最后检查' : 'Last checked', value: detailNode.last_checked_at ? formatDateTime(detailNode.last_checked_at) : '—' },
                 ]} />
                 {detailNode.engine_change ? reviewButton(detailNode) : (detailNode.last_error || detailNode.agent_enrollment?.last_error) && <FactNotice tone="critical">{detailNode.last_error || detailNode.agent_enrollment?.last_error}</FactNotice>}
@@ -464,9 +490,9 @@ export function NodesPage() {
         </SheetHeader>
         {pairing && <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
           <p className="text-xs text-muted-foreground">{zh ? `连接地址：${pairing.public_url}（需远端主机可达且信任 HTTPS 证书）` : `Endpoint: ${pairing.public_url} (must be reachable with a trusted HTTPS certificate)`}</p>
-          <div className="grid gap-1.5"><Label>{zh ? '节点 ID' : 'Node ID'}</Label><Input readOnly value={pairing.node_id} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="pairing-node-id">{zh ? '节点 ID' : 'Node ID'}</Label><Input id="pairing-node-id" aria-label={zh ? '节点 ID' : 'Node ID'} readOnly value={pairing.node_id} /></div>
           {pairingNode?.engine_change ? reviewButton(pairingNode) : pairingConnected ? <Alert><AlertDescription>{zh ? 'Agent 已上线，请保留 suma-agent-data 卷；现在可移除 Compose 中的 SUMA_AGENT_TOKEN。' : 'Agent is online. Keep the suma-agent-data volume; you can now remove SUMA_AGENT_TOKEN.'}</AlertDescription></Alert> : pairingUsed ? <Alert><AlertDescription>{zh ? '令牌已使用，等待 Agent 连入；请检查网络与 HTTPS 证书。' : 'Token used; waiting for Agent to connect. Check network and HTTPS certificate.'}</AlertDescription></Alert> : pairingExpired ? <Alert variant="destructive"><AlertDescription>{zh ? '配对令牌已过期，请刷新令牌后再部署。' : 'Pairing token expired. Refresh before deploying.'}</AlertDescription></Alert> : <>
-            <div className="grid gap-1.5"><Label>{zh ? '配对令牌' : 'Pairing token'}</Label><div className="flex gap-2"><Input readOnly value={pairing.token} className="font-mono" /><Button type="button" variant="outline" onClick={() => { void navigator.clipboard.writeText(pairing.token); toast.success(zh ? '已复制配对令牌' : 'Pairing token copied') }}><Copy />{zh ? '复制' : 'Copy'}</Button></div></div>
+            <div className="grid gap-1.5"><Label htmlFor="pairing-token">{zh ? '配对令牌' : 'Pairing token'}</Label><div className="flex gap-2"><Input id="pairing-token" aria-label={zh ? '配对令牌' : 'Pairing token'} readOnly value={pairing.token} className="font-mono" /><Button type="button" variant="outline" onClick={() => { void navigator.clipboard.writeText(pairing.token); toast.success(zh ? '已复制配对令牌' : 'Pairing token copied') }}><Copy />{zh ? '复制' : 'Copy'}</Button></div></div>
             <div className="grid gap-1.5"><Label>docker-compose.yml</Label><pre className="overflow-x-auto rounded-md bg-surface p-3 text-xs">{agentCompose(pairing.public_url, pairing.token)}</pre><Button type="button" variant="outline" onClick={() => { void navigator.clipboard.writeText(agentCompose(pairing.public_url, pairing.token)); toast.success(zh ? '已复制 Compose 配置' : 'Compose copied') }}><Copy />{zh ? '复制 Compose' : 'Copy Compose'}</Button></div>
           </>}
           {agentActionError && <Alert variant="destructive"><AlertDescription>{agentActionError}</AlertDescription></Alert>}

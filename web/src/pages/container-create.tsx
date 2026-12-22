@@ -97,7 +97,7 @@ function ContainerCreateForm({ nodeID }: { nodeID: string }) {
   const back = <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/containers" search={{ node: nodeID }} />}><ArrowLeft />{tr('返回容器', 'Back to containers')}</Button>
 
   return <ResourceFrame title={tr('新增容器', 'New container')} detail={tr('创建到节点：', 'Create on node: ') + (node?.name ?? nodeID)} action={back}>
-    <div className="max-w-4xl space-y-4">
+    <div className="mx-auto w-full max-w-4xl space-y-4">
       {taskID ? <section aria-label={tr('创建进度', 'Creation progress')} className="space-y-4 rounded-lg bg-surface p-4">
         <div className="flex items-center gap-2 text-sm font-medium">{running ? <Spinner /> : task.data?.status === 'success' ? <Check className="size-4 text-emerald-500" /> : null}{running ? tr('正在创建容器', 'Creating container') : task.data?.status === 'success' ? tr('容器创建完成', 'Container created') : task.data?.status === 'canceled' ? tr('创建已取消', 'Creation canceled') : tr('创建失败', 'Creation failed')}</div>
         <Progress value={task.data?.progress ?? 0} />
