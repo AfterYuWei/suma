@@ -1,10 +1,32 @@
-# Local agent metadata
+# Local agent and IDE metadata
 .agents/
+.claude/
 .codex/
+.cursor/
+.gemini/
+.trae/
+.windsurf/
+.zcode/
+.idea/
+.vscode/*
+!.vscode/extensions.json
 
-# Frontend dependencies and build output
-web/node_modules/
+# Dependencies, caches, and build outputs
+node_modules/
+.vite/
+.vitest/
 web/dist/
+web/dist-ssr/
+*.tsbuildinfo
+
+# Test artifacts and coverage
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+*.out
+*.test
 
 # Local Cloudflare landing page workspace
 /Page/
@@ -23,10 +45,16 @@ suma.env
 *.pem
 *.key
 
-# Logs, coverage, and editor files
+# Logs, temporary files, and OS files
+logs/
 *.log
-coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+*.swp
+*.swo
+*~
 .DS_Store
-.idea/
-.vscode/
-.zcode/
+Thumbs.db
