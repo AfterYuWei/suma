@@ -106,7 +106,7 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
   }
   const summaryID = `node-resource-summary-${node.id}`
   const detailID = `node-resource-details-${node.id}`
-  return <motion.div layout="position" data-node-resource-id={node.id} className={cn('@container group relative min-w-0 rounded-lg', expanded ? 'bg-surface' : 'bg-surface/65 hover:bg-surface', isDragging && 'z-10 opacity-60')}
+  return <motion.div layout="position" data-node-resource-id={node.id} className={cn('@container group relative min-w-0 rounded-lg transition-colors', expanded ? 'bg-surface' : 'bg-surface hover:bg-accent/70', isDragging && 'z-10 opacity-60')}
     transition={{ layout: { duration: reduceMotion ? 0 : 0.2, ease: 'linear' } }}>
     <div className="relative min-w-0">
       <button type="button" aria-label={zh ? `调整 ${node.name} 节点顺序` : `Reorder ${node.name} node`} className="absolute top-2 left-1 flex size-8 shrink-0 touch-none cursor-grab items-center justify-center rounded text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [@media(pointer:coarse)]:size-11 @3xl:top-1/2 @3xl:-translate-y-1/2"

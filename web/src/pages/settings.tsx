@@ -98,7 +98,7 @@ function GeneralSettings() {
                   <span className={cn(
                     'pointer-events-none block rounded-md border border-transparent px-3 py-1 text-sm font-medium transition-all peer-focus-visible:border-ring peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50',
                     theme === value
-                      ? 'bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30'
+                      ? 'bg-card text-foreground shadow-sm dark:border-input dark:bg-input/30'
                       : 'text-muted-foreground peer-hover:text-foreground',
                   )}>{label}</span>
                 </div>

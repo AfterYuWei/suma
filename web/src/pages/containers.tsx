@@ -4,10 +4,10 @@ import { MonitoringView } from '../features/monitoring/view'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useLocation } from '@tanstack/react-router'
-import { ChartNoAxesCombined, CircleAlert, FileText, FolderOpen, HeartPulse, MoreHorizontal, OctagonX, Pause, Pencil, Play, Plus, RefreshCw, Search, Square, SquareTerminal, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChartNoAxesCombined, CircleAlert, Cpu, FileText, FolderOpen, HeartPulse, MemoryStick, MoreHorizontal, OctagonX, Pause, Pencil, Play, Plus, RefreshCw, Search, Square, SquareTerminal, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ContainerFilters, SortMenu } from '../components/docker/container-filters'
-import { DiagnosticsContent, MemoryBar, ObservationOverlay } from '../components/docker/container-observation'
+import { DiagnosticsContent, ObservationOverlay } from '../components/docker/container-observation'
 import { ContainerNetworks } from '../components/docker/container-networks'
 import { defaultContainerView, useContainerViewStore, type ContainerView } from '../stores/container-view'
 import { isAbnormal, selectContainers } from '../features/containers/observation'
@@ -193,7 +193,9 @@ function LiveContainersPage() {
   const showNetwork = view.columns.includes('network')
   const showTime = view.columns.includes('time')
   const columnCount = 7 + view.columns.length
-  const tableMinWidth = 820 + (showTraffic ? 96 : 0) + (showNetwork ? 128 : 0) + (showTime ? 100 : 0)
+  const hasPageMemoryLimit = pagination.items.some(row => (runtimeById.get(row.id)?.memory_limit_bytes ?? 0) > 0)
+  const resourceColMin = hasPageMemoryLimit ? 148 : 96
+  const tableMinWidth = 688 + resourceColMin + (showTraffic ? 96 : 0) + (showNetwork ? 128 : 0) + (showTime ? 100 : 0)
   const hasFilters = Boolean(view.search || view.states.length > 0 || view.health.length > 0 || view.source || view.project || view.diagnostic)
 
   const filterBar = selected.size > 0 ? (
@@ -262,9 +264,9 @@ function LiveContainersPage() {
                   </div>
                 </TableHead>
                 <TableHead className="w-[max(144px,13cqw)] text-left"><SortMenu view={view} update={update} zh={zh} label={zh ? '容器' : 'Container'} fields={['name']} className="-ml-2" /></TableHead>
-                <TableHead className="w-[max(116px,8.5cqw)] text-left">{zh ? '状态' : 'Status'}</TableHead>
-                <TableHead className="w-[max(124px,10.5cqw)] text-right"><SortMenu view={view} update={update} zh={zh} label={zh ? '资源' : 'Resources'} fields={['cpu', 'memory', 'memory_ratio']} className="-mr-2 ml-auto" /></TableHead>
-                {showTraffic && <TableHead className="w-[max(96px,8cqw)] text-right"><SortMenu view={view} update={update} zh={zh} label={zh ? '流量' : 'Traffic'} fields={['receive', 'transmit']} className="-mr-2 ml-auto" /></TableHead>}
+                <TableHead className="w-[max(108px,8.5cqw)] text-left">{zh ? '状态' : 'Status'}</TableHead>
+                <TableHead className={`${hasPageMemoryLimit ? 'w-[max(148px,11.5cqw)]' : 'w-[max(96px,8cqw)]'} text-left`}><SortMenu view={view} update={update} zh={zh} label={zh ? '资源' : 'Resources'} fields={['cpu', 'memory', 'memory_ratio']} className="-ml-2" /></TableHead>
+                {showTraffic && <TableHead className="w-[max(96px,8cqw)] text-left"><SortMenu view={view} update={update} zh={zh} label={zh ? '流量' : 'Traffic'} fields={['receive', 'transmit']} className="-ml-2" /></TableHead>}
                 {showNetwork && <TableHead className="w-[max(128px,13cqw)] text-left">{zh ? '网络' : 'Network'}</TableHead>}
                 <TableHead className="w-[max(148px,11cqw)] text-left">{zh ? '端口' : 'Ports'}</TableHead>
                 <TableHead className="text-left"><SortMenu view={view} update={update} zh={zh} label={zh ? '镜像' : 'Image'} fields={['image']} className="-ml-2" /></TableHead>
@@ -288,6 +290,17 @@ function LiveContainersPage() {
                 const project = row.labels['com.docker.compose.project']
                 const service = row.labels['com.docker.compose.service']
                 const limit = meta?.memory_limit_bytes
+                const hasLimit = limit != null && limit > 0
+                const memUsed = memoryAvailable ? memory(sample.memory_bytes) : '—'
+                const rowAbnormal = isAbnormal(row, meta)
+                const restarts = meta?.restart_count ?? 0
+                const dotColor = rowAbnormal ? 'bg-red-500' : row.state === 'running' ? 'bg-emerald-500' : row.state === 'paused' || row.state === 'restarting' ? 'bg-amber-500' : 'bg-muted-foreground/70'
+                const stateBadge = (
+                  <StatusBadge tone="neutral" className="h-5 justify-start gap-1.5 rounded-none border-transparent bg-transparent px-0 py-0 text-xs font-medium leading-5 text-foreground">
+                    <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center"><span className={`size-1.5 rounded-full ${dotColor}`} /></span>
+                    <span className={row.state === 'dead' ? 'text-red-600 dark:text-red-400' : undefined}>{stateLabel(row.state, zh)}</span>
+                  </StatusBadge>
+                )
                 const rate = metrics.unavailable ? { status: 'unavailable' as const } : sample?.rate
                 const networkLabel = rate?.status === 'ready' ? undefined : rate?.status === 'unavailable' ? (zh ? '不可用' : 'Unavailable') : (zh ? '采样中' : 'Sampling')
                 return (
@@ -305,21 +318,32 @@ function LiveContainersPage() {
                   </TableCell>
                   <TableCell className="text-left">
                     <div className="grid h-10 min-w-0 grid-rows-2 justify-items-start leading-5">
-                      <div className="flex items-center gap-1"><StatusBadge tone="neutral" className="h-[18px] self-center justify-start rounded-sm border-border/60 bg-surface px-1.5 py-0 text-xs leading-4 text-foreground">
-                        <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center"><span className={`size-1.5 rounded-full ${row.state === 'running' ? 'bg-emerald-500' : row.state === 'paused' || row.state === 'restarting' ? 'bg-amber-500' : row.state === 'dead' ? 'bg-red-500' : 'bg-muted-foreground'}`} /></span>
-                        <span className={row.state === 'dead' ? 'text-red-600 dark:text-red-400' : undefined}>{stateLabel(row.state, zh)}</span>
-                      </StatusBadge>
-                      {((meta?.restart_count ?? 0) > 0 || isAbnormal(row, meta)) && <ObservationOverlay open={overlay === `${row.id}:diagnostics`} onOpenChange={open => setOverlay(open ? `${row.id}:diagnostics` : '')} title={zh ? '运行诊断' : 'Runtime diagnostics'} trigger={<button type="button" aria-label={`${zh ? '运行诊断' : 'Runtime diagnostics'} ${row.name}`} className={`inline-flex items-center gap-0.5 text-[10px] ${isAbnormal(row, meta) ? 'text-destructive' : 'text-muted-foreground'}`}>{isAbnormal(row, meta) ? <CircleAlert className="size-3" /> : <RefreshCw className="size-3" />}{(meta?.restart_count ?? 0) > 0 && meta?.restart_count}</button>}><DiagnosticsContent nodeID={nodeID} containerID={row.id} zh={zh} /></ObservationOverlay>}</div>
-                      <ObservationOverlay open={overlay === `${row.id}:health`} onOpenChange={open => setOverlay(open ? `${row.id}:health` : '')} title={zh ? '健康检查' : 'Health check'} trigger={<button type="button" aria-label={`${zh ? '健康检查' : 'Health check'} ${row.name}`}><StatusBadge tone={health === 'healthy' ? 'success' : health === 'unhealthy' ? 'critical' : health === 'starting' ? 'warning' : 'neutral'} className="h-4 self-center justify-start rounded-sm border-border/60 bg-transparent px-1.5 py-0 text-xs font-normal leading-[14px]">
+                      {restarts > 0 || rowAbnormal ? (
+                        <ObservationOverlay open={overlay === `${row.id}:diagnostics`} onOpenChange={open => setOverlay(open ? `${row.id}:diagnostics` : '')} title={zh ? '运行诊断' : 'Runtime diagnostics'} trigger={<button type="button" aria-label={`${zh ? '运行诊断' : 'Runtime diagnostics'} ${row.name}`} className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-sm text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring">{stateBadge}{restarts > 0 && <span className="inline-flex items-center gap-0.5 text-[10px] font-normal text-muted-foreground"><RefreshCw className="size-2.5" />{restarts}</span>}</button>}><DiagnosticsContent nodeID={nodeID} containerID={row.id} zh={zh} /></ObservationOverlay>
+                      ) : stateBadge}
+                      <ObservationOverlay open={overlay === `${row.id}:health`} onOpenChange={open => setOverlay(open ? `${row.id}:health` : '')} title={zh ? '健康检查' : 'Health check'} trigger={<button type="button" aria-label={`${zh ? '健康检查' : 'Health check'} ${row.name}`} className="inline-flex h-5 cursor-pointer items-center rounded-sm text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"><StatusBadge tone={health === 'healthy' ? 'success' : health === 'unhealthy' ? 'critical' : health === 'starting' ? 'warning' : 'neutral'} className="h-5 justify-start gap-1.5 rounded-none border-transparent bg-transparent px-0 py-0 text-xs font-normal leading-5">
                         <HeartPulse aria-hidden="true" />
                         <span className={health === 'unhealthy' ? undefined : 'text-muted-foreground'}>{row.state === 'running' || health === 'none' ? healthLabel(health, zh) : '—'}</span>
                       </StatusBadge></button>}><DiagnosticsContent nodeID={nodeID} containerID={row.id} zh={zh} healthOnly /></ObservationOverlay>
                     </div>
                   </TableCell>
-                  <TableCell className="text-right">
-                    <button type="button" aria-expanded={expanded===row.id} onClick={()=>toggleTrend(row.id)} className="w-full" aria-label={`${zh ? '资源趋势' : 'Resource trends'} ${row.name}`}><div className="grid h-10 min-w-0 grid-rows-2 justify-items-end font-mono leading-5 tabular-nums"><span className="text-xs leading-5">CPU {cpuAvailable ? `${sample.cpu_percent.toFixed(1)}%` : '—'}</span><span className="relative text-xs leading-5 text-muted-foreground">{memoryAvailable ? memory(sample.memory_bytes) : '—'} / {limit == null ? '—' : limit === 0 ? '∞' : memory(limit)}<MemoryBar used={memoryAvailable ? sample.memory_bytes : undefined} limit={limit} zh={zh} /></span></div></button>
+                  <TableCell className="text-left">
+                    <button type="button" aria-expanded={expanded===row.id} onClick={()=>toggleTrend(row.id)} className="w-full text-left" aria-label={`${zh ? '资源趋势' : 'Resource trends'} ${row.name}`}>
+                      <div className="grid h-10 min-w-0 grid-rows-2 justify-items-start font-mono leading-5 tabular-nums">
+                        <span className="inline-flex max-w-full items-center gap-1.5 text-xs leading-5">
+                          <Cpu aria-hidden="true" className="size-3 shrink-0 text-muted-foreground/75" />
+                          <span className="sr-only">CPU </span>
+                          <span className="truncate">{cpuAvailable ? `${sample.cpu_percent.toFixed(1)}%` : '—'}</span>
+                        </span>
+                        <span className="inline-flex max-w-full items-center gap-1.5 text-xs leading-5 text-muted-foreground">
+                          <MemoryStick aria-hidden="true" className="size-3 shrink-0 text-muted-foreground/75" />
+                          <span className="sr-only">{zh ? '内存 ' : 'Memory '}</span>
+                          <span className="truncate">{hasLimit ? <>{memUsed} <span className="text-muted-foreground/65">/ {memory(limit)}</span></> : memUsed}</span>
+                        </span>
+                      </div>
+                    </button>
                   </TableCell>
-                  {showTraffic && <TableCell className="text-right font-mono tabular-nums"><div className="grid h-10 min-w-0 grid-rows-2 justify-items-end text-xs leading-5"><span className="leading-5">↓ {row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.receive) : networkLabel}</span><span className="leading-5 text-muted-foreground">↑ {row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.transmit) : networkLabel}</span></div></TableCell>}
+                  {showTraffic && <TableCell className="text-left font-mono tabular-nums"><div className="grid h-10 min-w-0 grid-rows-2 justify-items-start text-xs leading-5"><span className="inline-flex max-w-full items-center gap-1.5 leading-5"><ArrowDown aria-hidden="true" className="size-3 shrink-0 text-muted-foreground/75" /><span className="sr-only">↓ </span><span className="truncate">{row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.receive) : networkLabel}</span></span><span className="inline-flex max-w-full items-center gap-1.5 leading-5 text-muted-foreground"><ArrowUp aria-hidden="true" className="size-3 shrink-0 text-muted-foreground/75" /><span className="sr-only">↑ </span><span className="truncate">{row.state !== 'running' || syncing ? '—' : rate?.status === 'ready' ? rateLabel(rate.transmit) : networkLabel}</span></span></div></TableCell>}
                   {showNetwork && <TableCell className="text-left"><ContainerNetworks networks={row.networks} zh={zh} /></TableCell>}
                   <TableCell className="text-left font-mono"><ContainerPorts ports={row.ports} zh={zh} /></TableCell>
                   <TableCell className="text-left">
@@ -334,7 +358,7 @@ function LiveContainersPage() {
                       <TooltipHint content={startedAt !== '—' ? `${zh ? '启动时间' : 'Started at'}: ${startedAt}` : undefined} className="h-5"><span className="block h-5 min-w-0 truncate text-xs leading-5 text-muted-foreground">{uptimeAvailable ? uptime(sample.uptime_seconds) : '—'}</span></TooltipHint>
                     </div>
                   </TableCell>}
-                  <TableCell className="sticky right-0 z-10 bg-card text-right transition-colors group-hover:bg-surface/80 group-data-[state=selected]:bg-muted">
+                  <TableCell className="sticky right-0 z-10 bg-card text-right transition-colors group-hover:bg-surface group-data-[state=selected]:bg-muted">
                     <ContainerActions trend={()=>toggleTrend(row.id)} expanded={expanded===row.id} row={row} zh={zh} pending={action.isPending && action.variables?.id === row.id} open={(tab) => void navigate({ to: '/containers/$containerId', params: { containerId: row.id }, search: { node: nodeID }, hash: tab })} run={(name) => action.mutate({ id: row.id, name })} rename={() => void renameContainer(row)} kill={() => void killContainer(row)} remove={() => void removeContainer(row)} />
                   </TableCell>
                 </TableRow>
