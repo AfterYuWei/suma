@@ -26,20 +26,39 @@ func TestDeliveryProjectDisplayNamePreservesNodeAndNativeIdentity(t *testing.T) 
 		if err := annotateDeliveryProjectNames(context.Background(), deps, nodeID, &row); err != nil {
 			t.Fatal(err)
 		}
-		if nodeID == "local" && (row.DeliveryProjectName != "eizhu_admin" || row.DeploymentMode != projectdomain.DeploymentCD) {
-			t.Fatalf("missing CD display name or deployment mode: %#v", row)
+		if nodeID == "local" {
+			wantCaps := []projectdomain.Capability{
+				projectdomain.CapabilityView,
+				projectdomain.CapabilityServices,
+				projectdomain.CapabilityLogs,
+			}
+			if row.DeliveryProjectName != "eizhu_admin" || row.DeploymentMode != projectdomain.DeploymentCD || row.Source != "managed" || row.Managed || !reflect.DeepEqual(row.Capabilities, wantCaps) {
+				t.Fatalf("unexpected CD managed summary: %#v", row)
+			}
+			owned, err := isDeliveryManagedProject(context.Background(), deps, nodeID, "suma-cd-99")
+			if err != nil || !owned {
+				t.Fatalf("expected delivery ownership on local node: owned=%v err=%v", owned, err)
+			}
 		}
-		if nodeID == "other" && (row.DeliveryProjectName != "" || row.DeploymentMode != projectdomain.DeploymentManual) {
-			t.Fatalf("cross-node CD alias: %#v", row)
+		if nodeID == "other" {
+			if row.DeliveryProjectName != "" || row.DeploymentMode != projectdomain.DeploymentManual || row.Source != "external" {
+				t.Fatalf("cross-node CD alias: %#v", row)
+			}
+			owned, err := isDeliveryManagedProject(context.Background(), deps, nodeID, "suma-cd-99")
+			if err != nil || owned {
+				t.Fatalf("unexpected delivery ownership on other node: owned=%v err=%v", owned, err)
+			}
 		}
 		row.DeliveryProjectName = ""
 		row.DeploymentMode = before.DeploymentMode
+		row.Source = before.Source
+		row.Capabilities = before.Capabilities
 		if !reflect.DeepEqual(row, before) {
-			t.Fatal("display mapping changed native identity, capabilities or runtime state")
+			t.Fatal("display mapping changed native identity or runtime state")
 		}
 	}
 	managed := projectdomain.ComposeSummary("local", "suma-cd-99", "managed", "running", true)
-	if err := annotateDeliveryProjectNames(context.Background(), deps, "local", &managed); err != nil || managed.DeliveryProjectName != "" || managed.DeploymentMode != projectdomain.DeploymentManual {
+	if err := annotateDeliveryProjectNames(context.Background(), deps, "local", &managed); err != nil || managed.DeliveryProjectName != "" || managed.DeploymentMode != projectdomain.DeploymentManual || managed.Source != "managed" {
 		t.Fatal("a managed project was relabelled as CD")
 	}
 }

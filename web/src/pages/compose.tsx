@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/
 import { useContainerWorkspace } from '../features/containers/use-container-workspace'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowUpCircle, ChevronDown, ChevronRight, Download, Eye, Logs, MoreHorizontal, Pencil, Play, Plus, PowerOff, RefreshCw, Search, Square, Trash2, X } from 'lucide-react'
+import { ArrowUpCircle, ArrowUpRight, ChevronDown, ChevronRight, Download, Eye, Logs, MoreHorizontal, Pencil, Play, Plus, PowerOff, RefreshCw, Search, Square, Trash2, X } from 'lucide-react'
 import { Fragment, lazy, Suspense, type MouseEventHandler, type ReactElement, type ReactNode, useRef, useState } from 'react'
 import { InlineStatus } from '../components/ui/inline-status'
 import { Button } from '../components/ui/button'
@@ -28,7 +28,7 @@ import { confirmManagedProjectRemoval } from '../features/compose/managed-projec
 import { TakeoverWarningDialog } from '../features/compose/takeover-warning-dialog'
 import type { DockerNode } from '../lib/nodes'
 import type { ProjectCapability, ProjectSummary } from '../features/compose/types'
-import { projectDisplayName } from '../features/compose/types'
+import { isCDProject, isSumaManagedProject, projectDisplayName } from '../features/compose/types'
 import { aggregate, defaultProjectView, groupServices, projectStatus, selectProjects, type ProjectView } from '../features/compose/observation'
 import { useProjectObservation } from '../features/compose/use-project-observation'
 import { isAbnormal } from '../features/containers/observation'
@@ -185,7 +185,7 @@ export function ComposePage() {
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <TooltipHint content={row.delivery_project_name && row.delivery_project_name !== row.name ? `${zh ? 'Compose 项目名' : 'Compose project name'}: ${row.name}` : undefined}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }} className="max-w-full truncate text-sm font-medium hover:underline">{projectDisplayName(row)}</Link></TooltipHint>
-                <StatusBadge tone={row.managed ? 'outline' : 'neutral'}>{row.delivery_project_name || row.deployment_mode === 'cd' ? 'CD' : row.managed ? zh ? '托管' : 'Managed' : zh ? '外部' : 'External'}</StatusBadge>
+                <StatusBadge tone={isSumaManagedProject(row) ? 'outline' : 'neutral'}>{isCDProject(row) ? 'CD' : isSumaManagedProject(row) ? zh ? '托管' : 'Managed' : zh ? '外部' : 'External'}</StatusBadge>
                 {(() => { const count = updateCounts.get(row.name) ?? 0; return count > 0 ? <button type="button" className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning/25" onClick={event => { event.stopPropagation(); setUpdatesProject(row.name) }}><ArrowUpCircle className="size-3" />{zh ? `${count} 个服务可更新` : `${count} update${count > 1 ? 's' : ''}`}</button> : null })()}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
@@ -286,6 +286,7 @@ function projectFeedbackView(feedback: ProjectFeedback | null, task: ProjectTask
 function ProjectActions({ row, zh, onLogs, onTakeover, onFeedback, onMenuChange, updateCount, onUpdates }: { row: ProjectSummary; zh: boolean; onLogs: (opener: HTMLElement) => void; onTakeover: () => void; onFeedback: (feedback: ProjectFeedback) => void; onMenuChange: (open: boolean) => void; updateCount: number; onUpdates: () => void }) {
   const nodeID = useResourceNode().id
   const client = useQueryClient()
+  const navigate = useNavigate()
   const action = useMutation({ mutationFn: (name: string) => api<ProjectTask>(nodePath(nodeID, `/projects/compose/${encodeURIComponent(row.name)}/actions/${name}`), { method: 'POST' }), onMutate: (name) => onFeedback({ kind: 'pending', projectName: row.name, action: name }), onSuccess: (task, name) => { onFeedback({ kind: 'task', projectName: row.name, action: name, taskID: task.id }); void client.invalidateQueries({ queryKey: ['projects', nodeID] }); void client.invalidateQueries({ queryKey: ['tasks', 'current', nodeID] }) }, onError: (error, name) => onFeedback({ kind: 'error', projectName: row.name, action: name, message: error.message }) })
   const remove = useMutation({
     mutationFn: (removeVolumes: boolean) => api(nodePath(nodeID, `/projects/compose/${encodeURIComponent(row.name)}?confirm=${encodeURIComponent(row.name)}&force=true&preserve_volumes=${!removeVolumes}`), { method: 'DELETE' }),
@@ -318,15 +319,17 @@ function ProjectActions({ row, zh, onLogs, onTakeover, onFeedback, onMenuChange,
     const result = await confirmExternalProjectCleanup(row.name, zh)
     if (result) cleanup.mutate(result.checked)
   }
+  const isCD = isCDProject(row)
+  const sumaManaged = isSumaManagedProject(row)
   const busy = action.isPending || remove.isPending || cleanup.isPending
   const primaryAction = row.status === 'running' || row.status === 'degraded' ? 'stop' : row.deployment_mode === 'cd' ? 'start' : 'up'
   const supported = (capability: ProjectCapability) => row.capabilities.includes(capability)
   return <div className="flex items-center justify-end" aria-busy={busy}>
     <ActionIcon label={`${zh ? '查看项目日志' : 'View project logs'} · ${projectDisplayName(row)}`} onClick={event => onLogs(event.currentTarget)}><Logs /></ActionIcon>
-    <ActionIcon label={row.managed && row.deployment_mode !== 'cd' ? (zh ? '编辑项目' : 'Edit Project') : (zh ? '查看项目' : 'View Project')}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }}>{row.managed ? <Pencil /> : <Eye />}</Link></ActionIcon>
+    <ActionIcon label={row.managed && !isCD ? (zh ? '编辑项目' : 'Edit Project') : (zh ? '查看项目' : 'View Project')}><Link to="/projects/$backend/$projectName" params={{ backend: row.backend, projectName: row.name }} search={{ node: nodeID }}>{row.managed && !isCD ? <Pencil /> : <Eye />}</Link></ActionIcon>
     {row.managed && supported(primaryAction === 'stop' ? 'stop' : primaryAction === 'start' ? 'start' : 'deploy') && <ActionIcon label={actionLabel(primaryAction, zh)} disabled={busy} onClick={() => void run(primaryAction)}>{action.isPending ? <Spinner /> : primaryAction === 'stop' ? <Square /> : <Play />}</ActionIcon>}
     <DropdownMenu onOpenChange={onMenuChange}><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={busy} aria-label={zh ? '更多项目操作' : 'More project actions'}><MoreHorizontal /></Button>} /><DropdownMenuContent align="end" className="min-w-44">
-      {row.managed ? <>{supported('restart') && <DropdownMenuItem className="whitespace-nowrap" onClick={onUpdates}>{updateCount > 0 ? <ArrowUpCircle /> : <RefreshCw />}{zh ? '镜像更新设置' : 'Image update settings'}{updateCount > 0 && <span className="ml-auto text-xs text-warning">{updateCount}</span>}</DropdownMenuItem>}{supported('restart') && <DropdownMenuItem className="whitespace-nowrap" onClick={() => void run('restart')}><RefreshCw />{actionLabel('restart', zh)}</DropdownMenuItem>}{supported('deploy') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void run('down')}><PowerOff />{actionLabel('down', zh)}</DropdownMenuItem>}{supported('delete') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void removeProject()}><Trash2 />{zh ? '删除项目' : 'Remove Project'}</DropdownMenuItem>}</> : <>{supported('takeover') && <DropdownMenuItem className="whitespace-nowrap" onClick={onTakeover}><Download />{zh ? '接管项目' : 'Take over Project'}</DropdownMenuItem>}{supported('cleanup') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void cleanupProject()}><Trash2 />{zh ? '删除并清理项目' : 'Delete and clean Project'}</DropdownMenuItem>}</>}
+      {row.delivery_project_name ? <DropdownMenuItem className="whitespace-nowrap" onClick={() => void navigate({ to: '/continuous-delivery/$projectName', params: { projectName: row.delivery_project_name! } })}><ArrowUpRight />{zh ? '打开持续交付' : 'Open Continuous Delivery'}</DropdownMenuItem> : row.managed ? <>{supported('restart') && <DropdownMenuItem className="whitespace-nowrap" onClick={onUpdates}>{updateCount > 0 ? <ArrowUpCircle /> : <RefreshCw />}{zh ? '镜像更新设置' : 'Image update settings'}{updateCount > 0 && <span className="ml-auto text-xs text-warning">{updateCount}</span>}</DropdownMenuItem>}{supported('restart') && <DropdownMenuItem className="whitespace-nowrap" onClick={() => void run('restart')}><RefreshCw />{actionLabel('restart', zh)}</DropdownMenuItem>}{supported('deploy') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void run('down')}><PowerOff />{actionLabel('down', zh)}</DropdownMenuItem>}{supported('delete') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void removeProject()}><Trash2 />{zh ? '删除项目' : 'Remove Project'}</DropdownMenuItem>}</> : !sumaManaged ? <>{supported('takeover') && <DropdownMenuItem className="whitespace-nowrap" onClick={onTakeover}><Download />{zh ? '接管项目' : 'Take over Project'}</DropdownMenuItem>}{supported('cleanup') && <DropdownMenuItem className="whitespace-nowrap" variant="destructive" onClick={() => void cleanupProject()}><Trash2 />{zh ? '删除并清理项目' : 'Delete and clean Project'}</DropdownMenuItem>}</> : null}
     </DropdownMenuContent></DropdownMenu>
   </div>
 }

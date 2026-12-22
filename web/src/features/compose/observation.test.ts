@@ -8,11 +8,17 @@ const meta = (id: string, patch: Partial<ContainerRuntime> = {}): ContainerRunti
 const sample = (id: string, patch: Partial<ContainerMetrics> = {}): ContainerMetrics => ({ id, available: true, cpu_percent: 120, memory_bytes: 100, uptime_seconds: 1, network_rx_bytes: 0, network_tx_bytes: 0, sampled_at: new Date(now).toISOString(), ...patch })
 describe('project observations', () => {
  it('searches and sorts by the CD display name while retaining native identities', () => {
-  const entry = (name: string, deliveryName?: string): ProjectEntry => ({ project: { name, delivery_project_name: deliveryName, source: 'external', status: 'stopped' } as ProjectSummary, containers: [], available: true, summary: aggregate([], { runtime: new Map(), metrics: new Map() }) })
-  const entries = [entry('suma-cd-1', 'eizhu_admin'), entry('another-project')]
+  const entry = (name: string, deliveryName?: string, patch: Partial<ProjectSummary> = {}): ProjectEntry => ({ project: { name, delivery_project_name: deliveryName, managed: false, source: 'external', status: 'stopped', ...patch } as ProjectSummary, containers: [], available: true, summary: aggregate([], { runtime: new Map(), metrics: new Map() }) })
+  const entries = [
+    entry('suma-cd-1', 'eizhu_admin', { deployment_mode: 'cd' }),
+    entry('node-cd', undefined, { managed: true, source: 'managed', deployment_mode: 'cd' }),
+    entry('another-project'),
+  ]
   expect(selectProjects(entries, { ...defaultProjectView, search: 'eizhu' }).map(e => e.project.name)).toEqual(['suma-cd-1'])
   expect(selectProjects(entries, { ...defaultProjectView, search: 'suma-cd-1' }).map(e => e.project.name)).toEqual(['suma-cd-1'])
-  expect(selectProjects(entries, { ...defaultProjectView, sort: 'name' }).map(e => e.project.name)).toEqual(['another-project', 'suma-cd-1'])
+  expect(selectProjects(entries, { ...defaultProjectView, sort: 'name' }).map(e => e.project.name)).toEqual(['another-project', 'suma-cd-1', 'node-cd'])
+  expect(selectProjects(entries, { ...defaultProjectView, source: 'managed' }).map(e => e.project.name)).toEqual(['suma-cd-1', 'node-cd'])
+  expect(selectProjects(entries, { ...defaultProjectView, source: 'external' }).map(e => e.project.name)).toEqual(['another-project'])
  })
  it('groups normal replicas and undeployed declarations without merging one-off containers or image variants', () => {
   const groups = groupServices([row('a'), row('b', { image: 'app:v2' }), row('once', { labels: { 'com.docker.compose.service': 'worker', 'com.docker.compose.oneoff': 'True' } })], ['app', 'worker'])

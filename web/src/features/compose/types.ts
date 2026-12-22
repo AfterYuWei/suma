@@ -23,6 +23,12 @@ export interface ProjectSummary {
 
 export const projectDisplayName = (project: ProjectSummary) => project.delivery_project_name || project.name
 
+export const isCDProject = (project: Pick<ProjectSummary, 'delivery_project_name' | 'deployment_mode'>) =>
+  Boolean(project.delivery_project_name || project.deployment_mode === 'cd')
+
+export const isSumaManagedProject = (project: Pick<ProjectSummary, 'managed' | 'source' | 'delivery_project_name' | 'deployment_mode'>) =>
+  project.managed || project.source === 'managed' || isCDProject(project)
+
 export interface Project extends ProjectSummary {
   revision?: string
   path: string

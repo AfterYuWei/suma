@@ -1044,6 +1044,13 @@ func registerNodeProjectRoutes(group *gin.RouterGroup, deps Dependencies) {
 		if !ok {
 			return
 		}
+		if owned, err := isDeliveryManagedProject(c.Request.Context(), deps, view.ID, c.Param("name")); err != nil {
+			failure(c, 500, 20434, "Unable to verify Continuous Delivery ownership")
+			return
+		} else if owned {
+			failure(c, 409, 20434, "Project is already managed by SUMA")
+			return
+		}
 		var input struct {
 			ConfirmationName string `json:"confirmation_name"`
 			RemoveVolumes    bool   `json:"remove_volumes"`
@@ -1065,8 +1072,15 @@ func registerNodeProjectRoutes(group *gin.RouterGroup, deps Dependencies) {
 		c.JSON(202, envelope{Code: 0, Message: "success", Data: row})
 	})
 	compose.POST("/:name/takeover/preview", func(c *gin.Context) {
-		current, _, ok := service(c)
+		current, view, ok := service(c)
 		if !ok {
+			return
+		}
+		if owned, err := isDeliveryManagedProject(c.Request.Context(), deps, view.ID, c.Param("name")); err != nil {
+			failure(c, 500, 20417, "Unable to verify Continuous Delivery ownership")
+			return
+		} else if owned {
+			failure(c, 409, 20417, "Project is already managed by SUMA")
 			return
 		}
 		draft, err := current.BuildTakeoverDraft(c.Request.Context(), c.Param("name"))
@@ -1077,8 +1091,15 @@ func registerNodeProjectRoutes(group *gin.RouterGroup, deps Dependencies) {
 		success(c, draft)
 	})
 	compose.POST("/:name/takeover/render", func(c *gin.Context) {
-		current, _, ok := service(c)
+		current, view, ok := service(c)
 		if !ok {
+			return
+		}
+		if owned, err := isDeliveryManagedProject(c.Request.Context(), deps, view.ID, c.Param("name")); err != nil {
+			failure(c, 500, 20419, "Unable to verify Continuous Delivery ownership")
+			return
+		} else if owned {
+			failure(c, 409, 20419, "Project is already managed by SUMA")
 			return
 		}
 		var input struct {
@@ -1099,6 +1120,13 @@ func registerNodeProjectRoutes(group *gin.RouterGroup, deps Dependencies) {
 	compose.POST("/:name/takeover/validate", func(c *gin.Context) {
 		current, view, ok := service(c)
 		if !ok {
+			return
+		}
+		if owned, err := isDeliveryManagedProject(c.Request.Context(), deps, view.ID, c.Param("name")); err != nil {
+			failure(c, 500, 20424, "Unable to verify Continuous Delivery ownership")
+			return
+		} else if owned {
+			failure(c, 409, 20424, "Project is already managed by SUMA")
 			return
 		}
 		var input struct {
@@ -1145,6 +1173,13 @@ func registerNodeProjectRoutes(group *gin.RouterGroup, deps Dependencies) {
 	compose.POST("/:name/takeover/shadow", func(c *gin.Context) {
 		current, view, ok := service(c)
 		if !ok {
+			return
+		}
+		if owned, err := isDeliveryManagedProject(c.Request.Context(), deps, view.ID, c.Param("name")); err != nil {
+			failure(c, 500, 20430, "Unable to verify Continuous Delivery ownership")
+			return
+		} else if owned {
+			failure(c, 409, 20430, "Project is already managed by SUMA")
 			return
 		}
 		var input struct {
@@ -1200,6 +1235,13 @@ func registerNodeProjectRoutes(group *gin.RouterGroup, deps Dependencies) {
 	compose.POST("/:name/takeover", func(c *gin.Context) {
 		current, view, ok := service(c)
 		if !ok {
+			return
+		}
+		if owned, err := isDeliveryManagedProject(c.Request.Context(), deps, view.ID, c.Param("name")); err != nil {
+			failure(c, 500, 20421, "Unable to verify Continuous Delivery ownership")
+			return
+		} else if owned {
+			failure(c, 409, 20421, "Project is already managed by SUMA")
 			return
 		}
 		var input composeService.TakeoverInput

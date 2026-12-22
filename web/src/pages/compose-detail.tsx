@@ -14,6 +14,7 @@ import {
   useSearch
 } from '@tanstack/react-router'
 import {
+  ArrowUpRight,
   ChevronDown,
   ChevronLeft,
   Download,
@@ -52,7 +53,7 @@ import {
 import { confirmManagedProjectRemoval } from '../features/compose/managed-project-removal'
 import { TakeoverWarningDialog } from '../features/compose/takeover-warning-dialog'
 import type { Project } from '../features/compose/types'
-import { projectDisplayName } from '../features/compose/types'
+import { isSumaManagedProject, projectDisplayName } from '../features/compose/types'
 import { ProjectLogs } from '../features/project-logs/project-logs'
 import { ProjectServices } from '../components/docker/project-services'
 import type {
@@ -520,6 +521,7 @@ export function ComposeDetailPage() {
     return <NodeResourceError node={node} error={query.error} missing={zh ? '此节点上已找不到该 Compose 项目。' : 'This Compose project was not found on this node.'} retry={() => void query.refetch()} />
 
   const project = query.data
+  const sumaManaged = isSumaManagedProject(project)
   const taskActive = action.isPending || taskRunning
   const operationActive = taskActive || reviewSubmitting
 
@@ -592,7 +594,21 @@ export function ComposeDetailPage() {
           </DropdownMenu>
         </>
       )}
-      {!project.managed && project.capabilities.includes('cleanup') && (
+      {project.delivery_project_name && (
+        <Button
+          variant="outline"
+          onClick={() =>
+            void navigate({
+              to: '/continuous-delivery/$projectName',
+              params: { projectName: project.delivery_project_name! }
+            })
+          }
+        >
+          <ArrowUpRight />
+          {zh ? '打开持续交付' : 'Open Continuous Delivery'}
+        </Button>
+      )}
+      {!sumaManaged && project.capabilities.includes('cleanup') && (
         <Button
           variant="destructive"
           disabled={cleanup.isPending}
@@ -602,7 +618,7 @@ export function ComposeDetailPage() {
           {zh ? '删除项目' : 'Delete Project'}
         </Button>
       )}
-      {!project.managed && (
+      {!sumaManaged && (
         <Button onClick={() => setTakeoverOpen(true)}>
           <Download />
           {zh ? '接管' : 'Take over'}
@@ -627,15 +643,21 @@ export function ComposeDetailPage() {
         lead={<StatusBadge tone={statusTone(project.status)}>{zh ? ({ running: '运行中', stopped: '已停止', degraded: '部分异常' }[project.status] ?? project.status) : project.status}</StatusBadge>}
         detail={
           project.delivery_project_name
-            ? `CD · ${project.native_name}`
+            ? zh
+              ? `SUMA 托管 · CD · ${project.native_name}`
+              : `SUMA managed · CD · ${project.native_name}`
             : project.managed
-            ? dirty
+            ? project.deployment_mode === 'cd'
               ? zh
-                ? 'SUMA 托管 · 有未保存更改'
-                : 'SUMA managed · Unsaved changes'
-              : zh
-                ? 'SUMA 托管 · 已保存'
-                : 'SUMA managed · Saved'
+                ? 'SUMA 托管 · CD'
+                : 'SUMA managed · CD'
+              : dirty
+                ? zh
+                  ? 'SUMA 托管 · 有未保存更改'
+                  : 'SUMA managed · Unsaved changes'
+                : zh
+                  ? 'SUMA 托管 · 已保存'
+                  : 'SUMA managed · Saved'
             : zh
               ? '从 Docker Compose 标签发现 · 外部'
               : 'Discovered from Docker Compose labels · External'
@@ -643,7 +665,7 @@ export function ComposeDetailPage() {
         action={<div className="flex flex-wrap gap-2">{headerActions}</div>}
       >
         <div className="flex w-full flex-col items-start gap-3">
-          {!project.managed && (
+          {!sumaManaged && (
             <Alert className="w-full pr-28">
               <AlertTitle>
                 {zh ? '外部 Compose 项目' : 'External Compose project'}

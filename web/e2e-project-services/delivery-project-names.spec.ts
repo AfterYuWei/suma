@@ -16,7 +16,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['light', 'dark']
       const request = route.request(), path = new URL(request.url()).pathname.replace('/api/v1', '')
       if (request.method() !== 'GET') writes.push(path)
       const other = path.startsWith('/nodes/other/')
-      const project = { ref: { backend: 'compose', scope: { kind: 'engine', id: other ? 'other' : 'local' }, native_name: 'suma-cd-1' }, backend: 'compose', scope: { kind: 'engine', id: other ? 'other' : 'local' }, node_id: other ? 'other' : 'local', name: 'suma-cd-1', native_name: 'suma-cd-1', delivery_project_name: other ? undefined : 'eizhu_admin', managed: false, source: 'external', capabilities: ['view', 'services', 'logs'], service_count: 1, instance_count: 1, status: 'stopped', created_at: created, updated_at: created }
+      const project = { ref: { backend: 'compose', scope: { kind: 'engine', id: other ? 'other' : 'local' }, native_name: 'suma-cd-1' }, backend: 'compose', scope: { kind: 'engine', id: other ? 'other' : 'local' }, node_id: other ? 'other' : 'local', name: 'suma-cd-1', native_name: 'suma-cd-1', delivery_project_name: other ? undefined : 'eizhu_admin', deployment_mode: other ? 'manual' : 'cd', managed: false, source: other ? 'external' : 'managed', capabilities: ['view', 'services', 'logs'], service_count: 1, instance_count: 1, status: 'stopped', created_at: created, updated_at: created }
       let data: unknown = []
       if (path === '/auth/status') data = { needs_setup: false }
       else if (path === '/auth/session') data = { id: 1, username: 'admin', has_avatar: false }
@@ -39,10 +39,23 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['light', 'dark']
     await search.fill('suma-cd-1')
     await expect(row).toHaveCount(1)
     await search.fill('')
+    await page.getByRole('button', { name: zh ? '全部来源' : 'All sources', exact: true }).click()
+    await page.getByRole('menuitem', { name: zh ? '托管' : 'Managed', exact: true }).click()
+    await expect(row).toHaveCount(1)
+    await page.getByRole('button', { name: zh ? '托管' : 'Managed', exact: true }).click()
+    await page.getByRole('menuitem', { name: zh ? '外部' : 'External', exact: true }).click()
+    await expect(row).toHaveCount(0)
+    await page.getByRole('button', { name: zh ? '外部' : 'External', exact: true }).click()
+    await page.getByRole('menuitem', { name: zh ? '全部来源' : 'All sources', exact: true }).click()
+    await expect(row).toHaveCount(1)
     await page.screenshot({ path: testInfo.outputPath(`suma-cd-names-${language}-${theme}-${width}.png`) })
     await row.getByRole('link', { name: 'eizhu_admin', exact: true }).click()
     await expect(page).toHaveURL('/projects/compose/suma-cd-1?node=local')
     await expect(page.getByRole('heading', { name: 'eizhu_admin', exact: true })).toBeVisible()
+    await expect(page.getByText(zh ? 'SUMA 托管 · CD · suma-cd-1' : 'SUMA managed · CD · suma-cd-1', { exact: true })).toBeVisible()
+    await expect(page.getByText(zh ? '外部 Compose 项目' : 'External Compose project', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: zh ? '接管' : 'Take over', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: zh ? '打开持续交付' : 'Open Continuous Delivery', exact: true })).toBeVisible()
     await page.evaluate(() => localStorage.setItem('suma-node', 'other'))
     await page.goto('/projects')
     await page.reload()
