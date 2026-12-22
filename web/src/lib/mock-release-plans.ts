@@ -49,5 +49,19 @@ export function mockReleasePlans(owner: string, suffix: string, method: string, 
 }
 
 export function mockPlanNode(id: string, name: string, commit: string, previousRecord?: number): ReleasePlan['nodes'][number] {
-  return {node_id: id, node_name: name, previous_record_id: previousRecord, previous_commit: previousRecord ? commit : '', changed: true, runtime_healthy: !!previousRecord, health_checked: true, can_restore: !!previousRecord, compose_before: '', compose_after: '{"services":{"app":{"image":"busybox:stable"}}}', images: [{service: 'app', declared: 'busybox:stable', previous: '', reference: `docker.io/library/busybox@sha256:${'7'.repeat(64)}`, platform: 'linux/amd64', changed: true}], services: [{name: 'app', action: previousRecord ? 'recreate' : 'create'}], environment: []}
+  return {
+    node_id: id,
+    node_name: name,
+    previous_record_id: previousRecord,
+    previous_commit: previousRecord ? commit : '',
+    changed: true,
+    runtime_healthy: !!previousRecord,
+    health_checked: true,
+    can_restore: !!previousRecord,
+    compose_before: previousRecord ? '{"services":{"app":{"image":"busybox:1.36","restart":"unless-stopped"}}}' : '',
+    compose_after: '{"services":{"app":{"image":"busybox:stable","restart":"unless-stopped"}}}',
+    images: [{service: 'app', declared: 'busybox:stable', previous: previousRecord ? `docker.io/library/busybox@sha256:${'1'.repeat(64)}` : '', reference: `docker.io/library/busybox@sha256:${'7'.repeat(64)}`, platform: 'linux/amd64', changed: true}],
+    services: [{name: 'app', action: previousRecord ? 'recreate' : 'create'}],
+    environment: [],
+  }
 }

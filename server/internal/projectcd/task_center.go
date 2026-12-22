@@ -14,7 +14,7 @@ import (
 
 func (s *Service) SetTaskCenter(center *taskcenter.Service) { s.automation = center }
 
-func (s *Service) syncAutomation(tx *gorm.DB, row database.ProjectCD) error {
+func (s *Service) syncAutomation(tx *gorm.DB, row database.ProjectCD, timerEnabled ...*bool) error {
 	if s.automation == nil {
 		return nil
 	}
@@ -25,7 +25,11 @@ func (s *Service) syncAutomation(tx *gorm.DB, row database.ProjectCD) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.automation.PutOwned(tx, taskcenter.ScheduleInput{Name: "Check " + row.ProjectName, Kind: "project.cd.check", NodeID: row.NodeID, Subject: row.ProjectName, Params: params, ScheduleType: "interval", IntervalSeconds: row.SyncIntervalSeconds, Timezone: "UTC", Enabled: &row.AutomationEnabled, WebhookEnabled: row.WebhookEnabled})
+	var timer *bool
+	if len(timerEnabled) > 0 {
+		timer = timerEnabled[0]
+	}
+	_, err = s.automation.PutOwned(tx, taskcenter.ScheduleInput{Name: "Check " + row.ProjectName, Kind: "project.cd.check", NodeID: row.NodeID, Subject: row.ProjectName, Params: params, ScheduleType: "interval", IntervalSeconds: row.SyncIntervalSeconds, Timezone: "UTC", Enabled: &row.AutomationEnabled, TimerEnabled: timer, WebhookEnabled: row.WebhookEnabled})
 	return err
 }
 

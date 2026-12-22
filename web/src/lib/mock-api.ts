@@ -195,12 +195,12 @@ const taskCenter = createMockTaskCenter({
     if (next.kind === 'cd.sync') {
       const configuration = deliveryConfigurations.get(next.subject), project = deliveryProjects.find(project => project.name === next.subject)
       if (!configuration || !project) throw new ApiError('Delivery project not found', 22005, 404)
-      Object.assign(configuration, { automation_enabled: next.enabled, sync_interval_seconds: next.interval_seconds, automation_version: next.version })
+      Object.assign(configuration, { automation_enabled: next.enabled, timer_enabled: next.timer_enabled, next_run_at: next.next_run_at, last_run_at: next.last_run_at, last_trigger_error: next.last_error, sync_interval_seconds: next.interval_seconds, automation_version: next.version })
       Object.assign(project, { automation_enabled: next.enabled, automation_version: next.version })
     } else if (next.kind === 'project.cd.check') {
       const configuration = projectCDConfigurations.get(`${next.node_id}/${next.subject}`)
       if (!configuration?.enabled) throw new ApiError('Project CD is not configured', 22005, 404)
-      Object.assign(configuration, { automation_enabled: next.enabled, sync_interval_seconds: next.interval_seconds, revision: configuration.revision + 1 })
+      Object.assign(configuration, { automation_enabled: next.enabled, timer_enabled: next.timer_enabled, next_run_at: next.next_run_at, last_run_at: next.last_run_at, last_trigger_error: next.last_error, sync_interval_seconds: next.interval_seconds, revision: configuration.revision + 1 })
     } else if (next.kind === 'system.cleanup' && next.node_id) {
       const policy = mockCleanup.policy(next.node_id), parts = next.cron.split(/\s+/)
       if (parts.length !== 5 || parts[2] !== '*' || parts[3] !== '*' || !/^\d+$/.test(parts[0]) || !/^\d+$/.test(parts[1]) || parts[4] !== '*' && !/^[0-6]$/.test(parts[4])) throw new ApiError('Cleanup supports daily or weekly schedules', 22001, 400)
@@ -237,15 +237,23 @@ const taskCenter = createMockTaskCenter({
   },
 })
 
-function syncDeliveryRule(name: string, configuration: CDConfiguration) {
-  const rule = taskCenter.upsert({ name: `Sync ${name}`, kind: 'cd.sync', subject: name, params: { project: name }, cron: '', timezone: 'UTC', schedule_type: 'interval', interval_seconds: configuration.sync_interval_seconds, enabled: configuration.automation_enabled, webhook_enabled: configuration.webhook_enabled })
+function syncDeliveryRule(name: string, configuration: CDConfiguration, timerEnabled?: boolean) {
+  const rule = taskCenter.upsert({ name: `Sync ${name}`, kind: 'cd.sync', subject: name, params: { project: name }, cron: '', timezone: 'UTC', schedule_type: 'interval', interval_seconds: configuration.sync_interval_seconds, enabled: configuration.automation_enabled, ...(timerEnabled !== undefined ? { timer_enabled: timerEnabled } : {}), webhook_enabled: configuration.webhook_enabled })
   configuration.automation_version = rule.version
+  configuration.timer_enabled = rule.timer_enabled
+  configuration.next_run_at = rule.next_run_at
+  configuration.last_run_at = rule.last_run_at
+  configuration.last_trigger_error = rule.last_error
   const project = deliveryProjects.find(project => project.name === name)
   if (project) project.automation_version = rule.version
 }
-function syncProjectRule(nodeID: string, name: string, configuration: ProjectCDConfiguration) {
+function syncProjectRule(nodeID: string, name: string, configuration: ProjectCDConfiguration, timerEnabled?: boolean) {
   if (!configuration.enabled) { taskCenter.archive('project.cd.check', nodeID, name); return }
-  taskCenter.upsert({ name: `Check ${name}`, kind: 'project.cd.check', node_id: nodeID, subject: name, params: { project: name }, cron: '', timezone: 'UTC', schedule_type: 'interval', interval_seconds: configuration.sync_interval_seconds, enabled: configuration.automation_enabled, webhook_enabled: configuration.webhook_enabled })
+  const rule = taskCenter.upsert({ name: `Check ${name}`, kind: 'project.cd.check', node_id: nodeID, subject: name, params: { project: name }, cron: '', timezone: 'UTC', schedule_type: 'interval', interval_seconds: configuration.sync_interval_seconds, enabled: configuration.automation_enabled, ...(timerEnabled !== undefined ? { timer_enabled: timerEnabled } : {}), webhook_enabled: configuration.webhook_enabled })
+  configuration.timer_enabled = rule.timer_enabled
+  configuration.next_run_at = rule.next_run_at
+  configuration.last_run_at = rule.last_run_at
+  configuration.last_trigger_error = rule.last_error
 }
 function syncCleanupRule(policy: CleanupPolicy) {
   taskCenter.upsert({ name: `Storage cleanup ${policy.node_id}`, kind: 'system.cleanup', node_id: policy.node_id, params: {}, cron: `${policy.schedule.minute} ${policy.schedule.hour} * * ${policy.schedule.frequency === 'weekly' ? policy.schedule.weekday : '*'}`, timezone: policy.schedule.timezone, schedule_type: 'cron', enabled: policy.enabled, timer_enabled: policy.enabled, next_run_at: policy.next_run_at })
@@ -561,6 +569,14 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (pathname === '/credentials/git' && method === 'GET') return clone(gitCredentials) as T
+  if (pathname === '/credentials/git/node-grants' && method === 'POST') {
+    const grants = body.grants as {credential_id: number; node_ids: string[]}[]
+    for (const {credential_id, node_ids} of grants) {
+      const credential = gitCredentials.find(row => row.id === credential_id)
+      if (credential) credential.authorized_node_ids = [...new Set([...credential.authorized_node_ids, ...node_ids])]
+    }
+    return {} as T
+  }
   if (pathname === '/credentials/registries' && method === 'GET') return clone(registryCredentials) as T
   if (pathname === '/credentials/registries/node-grants' && method === 'POST') {
     const grants = body.grants as {credential_id: number; node_ids: string[]}[]
@@ -627,7 +643,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     }
     const project: DeliveryProject = { id: Math.max(...deliveryProjects.map(row => row.id), 0) + 1, name, deployment_name: name, configured: !!input, automation_enabled: input?.automation_enabled !== false, repository_url: input?.repository.clone_url, git_ref: input?.repository.ref, node_ids: [...targetIDs], created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
     deliveryProjects.push(project)
-    if (configuration) syncDeliveryRule(name, configuration)
+    if (configuration) syncDeliveryRule(name, configuration, input?.timer_enabled)
     return clone({ ...project, ...(configuration ? { configuration: { ...configuration, webhook_secret: generatedSecret } } : {}) }) as T
   }
   if ((pathname === '/delivery-projects/test-connection' || /^\/delivery-projects\/[^/]+\/test-connection$/.test(pathname)) && method === 'POST') {
@@ -672,7 +688,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
         project.repository_url = saved.repository.clone_url
         project.git_ref = saved.repository.ref
         project.node_ids = [...saved.node_ids]
-        syncDeliveryRule(name, saved)
+        syncDeliveryRule(name, saved, input.timer_enabled)
       }
       return clone(deliveryConfigurations.get(name) || cdConfiguration(name)) as T
     }
@@ -693,7 +709,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
         if (request.operation !== 'deploy' && !source) throw new ApiError('Publication record not found', 17730, 404)
         if (source && !source.images_pinned && request.operation !== 'reapply') throw new ApiError('Historical image identity unavailable; reapply configuration explicitly', 17730, 422)
         const targetIDs = request.operation === 'retry' || request.operation === 'restore-failed' ? source?.attempts.filter(attempt => ['failed', 'interrupted'].includes(attempt.status)).map(attempt => attempt.node_id) ?? [] : source?.node_ids ?? config.node_ids
-        return {view: {operation: request.operation ?? 'deploy', source_record_id: source?.id, release_id: release.id, commit_sha: release.commit_sha, commit_message: release.commit_message, compose_files: config.repository.compose_files, images_pinned: true, auto_rollback: config.auto_rollback, deployment_timeout: config.deployment_timeout, nodes: targetIDs.map(id => mockPlanNode(id, nodes.find(node => node.id === id)?.name ?? id, release.commit_sha, projectRecords.find(record => record.status === 'succeeded')?.id))}, execute: selected => {
+        return {view: {operation: request.operation ?? 'deploy', source_record_id: source?.id, release_id: release.id, commit_sha: release.commit_sha, commit_message: release.commit_message, compose_files: config.repository.compose_files, images_pinned: true, auto_rollback: config.auto_rollback, deployment_timeout: config.deployment_timeout, nodes: targetIDs.map(id => mockPlanNode(id, nodes.find(node => node.id === id)?.name ?? id, project.observed_commit || '', projectRecords.find(record => record.status === 'succeeded')?.id))}, execute: selected => {
           if ((deliveryConfigurations.get(name) || config).reconcile_mode === 'observe') throw new ApiError('Observe mode does not allow publishing', 17730, 422)
           const recordID = Math.max(1000, ...projectRecords.map(record => record.id)) + 1
           const operation = request.operation === 'retry' ? 'retry' as const : request.operation === 'restore-failed' ? 'rollback_failed' as const : request.operation === 'restore' || request.operation === 'reapply' ? 'manual_rollback' as const : 'deploy' as const
@@ -701,8 +717,8 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
           const task = completedDemoTask({type: `cd.${operation}`, name: `Publish ${name}`, params: evidence, result: evidence})
           const record: DeliveryRecord = {id: recordID, project_id: project.id, release_id: release.id, source_record_id: source?.id, operation, actor_name: user.username, trigger_type: 'manual', task_id: task.id, status: 'succeeded', snapshot_complete: true, images_pinned: true, config_hash: release.config_hash, image_references: JSON.stringify([`docker.io/library/busybox@sha256:${'7'.repeat(64)}`]), compose_files: JSON.stringify(config.repository.compose_files), environment_file: config.repository.environment_file, environment: config.environment ?? [], node_ids: selected, registry_credential_ids: config.registry_credential_ids, deployment_timeout: config.deployment_timeout, auto_rollback: config.auto_rollback, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: new Date().toISOString(), attempts: selected.map((id, index) => ({id: recordID * 100 + index, deployment_id: index + 1, operation, target_release_id: release.id, node_id: id, node_name: nodes.find(node => node.id === id)?.name ?? id, status: 'succeeded', created_at: new Date().toISOString()}))}
           selected.forEach(id => completedDemoTask({type: 'cd.deploy.node', name: `Publish to ${id}`, node_id: id, parent_task_id: task.id, params: evidence, result: evidence}))
-          const liveConfig = deliveryConfigurations.get(name); if (liveConfig) liveConfig.initial_application_required = false
-          projectRecords.unshift(record); release.latest_record_id = record.id; release.status = 'succeeded'; release.task_id = task.id; project.active_release_id = release.id
+          const liveConfig = deliveryConfigurations.get(name); if (liveConfig) { liveConfig.initial_application_required = false; liveConfig.observed_commit = release.commit_sha }
+          projectRecords.unshift(record); release.latest_record_id = record.id; release.status = 'succeeded'; release.task_id = task.id; project.active_release_id = release.id; project.observed_commit = release.commit_sha
           if (operation === 'manual_rollback' || operation === 'rollback_failed') {const current = deliveryConfigurations.get(name); if (current) current.reconcile_mode = 'manual'}
           return task
         }}
@@ -986,6 +1002,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
           }}
         })) as T
         if(action==='/test-connection')return {ref_checked:true,commit_sha:'d'.repeat(40)} as T
+        if(action==='/drift')return clone({status: cd.applied ? 'healthy' : 'unknown', reason: cd.applied ? 'hash_and_health_match' : 'pending_application', checked_at: now}) as T
         if(action==='/records'){const history=url.searchParams.get('include_checks')==='true'?records:records.filter(record=>!['check','prepare'].includes(record.operation));return clone({items:history.slice((Number(url.searchParams.get('page')||1)-1)*20,Number(url.searchParams.get('page')||1)*20),total:history.length}) as T}
         if(action==='/preview')return clone({record_id:cd.candidate?.id ?? cd.applied?.id,commit_sha:'d'.repeat(40),applied:!!cd.applied,compose:detail.compose,files:cd.repository.compose_files.map(path=>({path,content:detail.compose})),repository_environment:'APP_ENV=production\n'}) as T
         if(action==='/environment/values')return clone(projectCDValues.get(configurationKey) ?? {}) as T
@@ -995,7 +1012,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
           const next:ProjectCDConfiguration={...cd,...body,configured:true,enabled:true,revision:cd.revision+1,repository:{...cd.repository,...(typeof body.repository==='object'&&body.repository!==null?body.repository:{})}}
           next.repository.authentication={...next.repository.authentication,credential:undefined}
           if(Array.isArray(body.environment)){const values:Record<string,string>={};for(const variable of body.environment)if(typeof variable.name==='string' && typeof variable.value==='string')values[variable.name]=variable.value;projectCDValues.set(configurationKey,values);next.environment=Object.keys(values).map(name=>({name,has_value:true}))}
-          projectCDConfigurations.set(configurationKey,next);syncProjectRule(nodeID,name,next);return clone(next) as T
+          projectCDConfigurations.set(configurationKey,next);syncProjectRule(nodeID,name,next,typeof body.timer_enabled==='boolean'?body.timer_enabled:undefined);return clone(next) as T
         }
         if(action==='/environment' && method==='PUT'){
           const values=projectCDValues.get(configurationKey) ?? {};const nextValues:Record<string,string>={}

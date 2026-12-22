@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { ChevronLeft, MoreHorizontal, RefreshCw, Rocket, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { ArrowUpRight, ChevronLeft, MoreHorizontal, Rocket, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
@@ -12,6 +12,7 @@ import { LoadingState } from '../components/ui/loading-state'
 import { DeliveryRecords } from '../features/delivery/records'
 import { CDSettings } from '../features/delivery/settings'
 import { DeliveryAutomationSwitch } from '../features/delivery/automation-switch'
+import { DeliveryPipelineSummary, DeliveryUpdatePanel, type PendingCandidateInfo } from '../features/delivery/pipeline-summary'
 import { useReleaseFlow } from '../features/delivery/release-flow'
 import type { CDConfiguration, CDDrift, DeliveryProject, DeliveryRecordPage, DeliveryRelease } from '../features/delivery/types'
 import { shortCommit } from '../features/delivery/types'
@@ -21,6 +22,13 @@ import { promptDialog, promptWithCheckboxDialog } from '../stores/dialog'
 import { ResourceFrame } from './images'
 
 type View = 'Publish' | 'Records' | 'Settings'
+
+function triggerTypeLabel(trigger: string | undefined, zh: boolean) {
+  if (trigger === 'webhook') return 'Webhook'
+  if (trigger === 'poll') return zh ? '周期检查' : 'Scheduled check'
+  if (trigger === 'manual') return zh ? '手动检查' : 'Manual check'
+  return ''
+}
 
 export function ContinuousDeliveryDetailPage() {
   const { projectName } = useParams({ from: '/continuous-delivery/$projectName' })
@@ -40,16 +48,49 @@ export function ContinuousDeliveryDetailPage() {
   const [view, setView] = useState<View>(initialView.view === 'records' ? 'Records' : 'Publish')
   useEffect(() => { if (initialView.view === 'records') setView('Records') }, [initialView.view, initialView.record])
   const [notice, setNotice] = useState<{message: string; tone: 'success' | 'error'} | null>(null)
+  const [checkTaskID, setCheckTaskID] = useState('')
+  const checkRefreshed = useRef('')
+  const checkTask = useQuery({
+    queryKey: ['delivery-sync-task', checkTaskID],
+    queryFn: () => api<{id: string; status: string; message?: string}>(`/tasks/${encodeURIComponent(checkTaskID)}`),
+    enabled: !!checkTaskID,
+    refetchInterval: query => ['success', 'failed', 'canceled'].includes(query.state.data?.status ?? '') ? false : 1000,
+  })
+  useEffect(() => {
+    if (!checkTaskID || !checkTask.data) return
+    if (!['success', 'failed', 'canceled'].includes(checkTask.data.status)) return
+    if (checkRefreshed.current === checkTaskID) return
+    checkRefreshed.current = checkTaskID
+    for (const queryKey of [['delivery-releases', projectName], ['delivery-configuration', projectName], ['delivery-drift', projectName], ['delivery-records-summary', projectName], ['cd-overview']]) {
+      void client.invalidateQueries({ queryKey })
+    }
+  }, [checkTaskID, checkTask.data, client, projectName])
   const flow = useReleaseFlow({base, projectName, zh, enabled: isGit, canPublish: cdQuery.data?.reconcile_mode !== 'observe', releases: releasesQuery.data ?? []})
   const firstPrepare = useRef('')
   const actionPending = flow.pending
   useEffect(() => { if (cdQuery.data && !cdQuery.data.configured) setView('Settings') }, [cdQuery.data])
   useEffect(() => {
-    if (isGit && flow.initialRequested && firstPrepare.current !== projectName) { firstPrepare.current = projectName; setView('Publish'); flow.start() }
+    if (!isGit || !flow.initialRequested || firstPrepare.current === projectName) return
+    const timer = window.setTimeout(() => {
+      if (firstPrepare.current === projectName) return
+      firstPrepare.current = projectName
+      setView('Publish')
+      flow.start()
+    }, 0)
+    return () => window.clearTimeout(timer)
   }, [isGit, flow, projectName])
   const sync = useMutation({
-    mutationFn: () => api(`${base}/sync`, {method: 'POST'}),
-    onSuccess: () => { setNotice({message: zh ? '更新检查已启动，不会改变运行容器。' : 'Update check started. Running containers are unchanged.', tone: 'success'}); void client.invalidateQueries({queryKey: ['delivery-releases', projectName]}) },
+    mutationFn: () => api<{id?: string; status?: string; message?: string}>(`${base}/sync`, {method: 'POST'}),
+    onMutate: () => setNotice(null),
+    onSuccess: task => {
+      if (task?.id) {
+        checkRefreshed.current = ''
+        setCheckTaskID(task.id)
+      } else {
+        setNotice({message: zh ? '更新检查已启动，不会改变运行容器。' : 'Update check started. Running containers are unchanged.', tone: 'success'})
+      }
+      void client.invalidateQueries({queryKey: ['delivery-releases', projectName]})
+    },
     onError: error => setNotice({message: error.message, tone: 'error'}),
   })
   const removeProject = async (force: boolean) => {
@@ -94,6 +135,26 @@ export function ContinuousDeliveryDetailPage() {
   const latest = records.data?.items.find(record => record.operation !== 'auto_rollback')
   const failed = latest?.attempts.filter(attempt => ['failed', 'interrupted'].includes(attempt.status)) ?? []
   const canPublish = configuration.reconcile_mode !== 'observe'
+  const activeCommit = driftQuery.data?.active_commit || configuration.observed_commit || records.data?.items.find(record => record.status === 'succeeded')?.commit_sha || ''
+  const hasSuccessfulRelease = !!activeCommit || !!configuration.active_release_id || (records.data?.items.some(record => record.status === 'succeeded') ?? false)
+  const latestCandidateRelease = (releasesQuery.data ?? []).find(release => release.status !== 'rejected')
+  const pendingCandidate: PendingCandidateInfo | null = latestCandidateRelease && latestCandidateRelease.commit_sha && latestCandidateRelease.commit_sha !== activeCommit
+    ? {
+        commitSHA: latestCandidateRelease.commit_sha,
+        commitMessage: latestCandidateRelease.commit_message,
+        triggerLabel: triggerTypeLabel(latestCandidateRelease.trigger_type, zh),
+        releaseID: latestCandidateRelease.id,
+      }
+    : configuration.desired_commit && configuration.desired_commit !== activeCommit
+      ? { commitSHA: configuration.desired_commit }
+      : null
+  const checkRunning = sync.isPending || (!!checkTaskID && !['success', 'failed', 'canceled'].includes(checkTask.data?.status ?? ''))
+  const checkState = checkRunning
+    ? { running: true, message: checkTask.data?.message }
+    : checkTaskID && checkTask.data
+      ? { running: false, status: checkTask.data.status, message: checkTask.data.message }
+      : null
+  const deploymentName = project.deployment_name || project.name
   return <div className="flex w-full min-w-0 flex-col gap-4">
     <Button variant="ghost" size="sm" className="-ml-2 w-fit text-muted-foreground" onClick={() => void navigate({to: '/continuous-delivery'})}><ChevronLeft />{zh ? '持续交付' : 'Continuous Delivery'}</Button>
     <ResourceFrame title={project.name} detail={isGit ? `${configuration.repository.ref} · ${configuration.repository.compose_files.join(' → ')}` : (zh ? '连接 Git 来源后准备首次发布' : 'Connect Git to prepare the first release')} action={<div className="flex flex-wrap items-center gap-2">
@@ -103,29 +164,62 @@ export function ContinuousDeliveryDetailPage() {
         <DropdownMenuItem disabled={actionPending} variant="destructive" onClick={() => void removeProject(true)}><Trash2 />{zh ? '强制删除' : 'Force delete'}</DropdownMenuItem>
       </DropdownMenuContent></DropdownMenu>
     </div>}>
-      <Tabs className="mb-4" value={view} onValueChange={value => {if (value === 'Publish' || value === 'Records' || value === 'Settings') setView(value)}}><TabsList>{(isGit ? ['Publish', 'Records', 'Settings'] : ['Settings']).map(name => <TabsTrigger key={name} value={name}>{name === 'Publish' ? (zh ? '发布' : 'Publish') : name === 'Records' ? (zh ? '发布记录' : 'Releases') : (zh ? '设置' : 'Settings')}</TabsTrigger>)}</TabsList></Tabs>
+      <Tabs className="mb-4" value={view} onValueChange={value => {if (value === 'Publish' || value === 'Records' || value === 'Settings') { setView(value); setNotice(null) }}}><TabsList>{(isGit ? ['Publish', 'Records', 'Settings'] : ['Settings']).map(name => <TabsTrigger key={name} value={name}>{name === 'Publish' ? (zh ? '发布' : 'Publish') : name === 'Records' ? (zh ? '发布记录' : 'Releases') : (zh ? '设置' : 'Settings')}</TabsTrigger>)}</TabsList></Tabs>
       {notice && <InlineStatus tone={notice.tone}>{notice.message}</InlineStatus>}
-      {!canPublish && <p className="text-sm text-muted-foreground">{zh ? '当前仅检查更新。切换为手动确认或自动发布后，才能发布和恢复。' : 'This project only checks for updates. Select manual or automatic delivery to publish or restore.'}</p>}
-      {view === 'Publish' && isGit && <div className="space-y-5">
+      {!canPublish && view === 'Publish' && <p className="text-sm text-muted-foreground">{zh ? '当前仅检查更新。切换为手动确认或自动发布后，才能发布和恢复。' : 'This project only checks for updates. Select manual or automatic delivery to publish or restore.'}</p>}
+      {view === 'Publish' && isGit && <div className="space-y-4">
+        <DeliveryPipelineSummary
+          zh={zh}
+          reconcileMode={configuration.reconcile_mode}
+          automationEnabled={configuration.automation_enabled !== false}
+          timerEnabled={configuration.timer_enabled !== false}
+          syncIntervalSeconds={configuration.sync_interval_seconds}
+          webhookEnabled={configuration.webhook_enabled}
+          initialApplicationRequired={configuration.initial_application_required}
+          lastRunAt={configuration.last_run_at}
+          nextRunAt={configuration.next_run_at}
+          lastTriggerError={configuration.last_trigger_error}
+          onOpenSettings={() => setView('Settings')}
+        />
+        <DeliveryUpdatePanel
+          zh={zh}
+          canPublish={canPublish}
+          busy={sync.isPending}
+          flowPending={actionPending}
+          flowReady={flow.ready}
+          initialRequired={!!configuration.initial_application_required}
+          hasSuccessfulRelease={hasSuccessfulRelease}
+          activeCommit={activeCommit}
+          candidate={pendingCandidate}
+          checkTask={checkState}
+          onCheck={() => sync.mutate()}
+          onPublish={releaseID => flow.start(releaseID ? { operation: 'deploy', release_id: releaseID } : { operation: 'deploy' })}
+          onContinueReview={flow.open}
+          onOpenSettings={() => setView('Settings')}
+        />
         <section className="section-surface space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1">
               <h3 className="text-sm font-medium">{zh ? '当前运行' : 'Current runtime'}</h3>
               <InlineHelp label={zh ? '当前运行' : 'current runtime'}>{zh ? '运行状态来自各节点的 Docker。「上次成功」显示最近一次成功发布的 Commit。' : 'Runtime status comes from each Docker node. Last success shows the commit from the most recent successful publication.'}</InlineHelp>
             </div>
-            <Button size="sm" variant="outline" disabled={actionPending || sync.isPending} onClick={() => sync.mutate()}><RefreshCw />{zh ? '检查更新' : 'Check for updates'}</Button>
           </div>
-          {driftQuery.isError ? <InlineStatus tone="error">{driftQuery.error.message}</InlineStatus> : !driftQuery.data ? <LoadingState compact label={zh ? '读取节点状态' : 'Reading node state'} /> : driftQuery.data.nodes.map(node => <div key={node.node_id} className="grid min-w-0 gap-1 rounded-md bg-muted/30 p-3 text-xs sm:grid-cols-[minmax(8rem,1fr)_minmax(9rem,1fr)_minmax(12rem,2fr)]"><span className="break-words font-medium">{node.node_name}</span><span className="break-all text-muted-foreground">{zh ? '上次成功' : 'Last success'} {shortCommit(node.active_commit)}</span><span className={node.status === 'unknown' || node.reason_code === 'runtime_unhealthy' ? 'text-destructive' : 'text-muted-foreground'}>{node.runtime_available === false || node.status === 'unknown' ? (zh ? '运行未知' : 'Runtime unknown') : node.runtime_healthy === true ? (node.health_checks ? (zh ? `容器运行 · ${node.health_checks} 项健康检查` : `Containers running · ${node.health_checks} health checks`) : (zh ? '容器运行 · 未配置健康检查' : 'Containers running · no health checks')) : node.reason || (zh ? '运行状态待确认' : 'Runtime unconfirmed')}</span></div>)}
+          {driftQuery.isError ? <InlineStatus tone="error">{driftQuery.error.message}</InlineStatus> : !driftQuery.data ? <LoadingState compact label={zh ? '读取节点状态' : 'Reading node state'} /> : driftQuery.data.nodes.map(node => <div key={node.node_id} className="grid min-w-0 items-center gap-1 rounded-md bg-muted/30 p-3 text-xs sm:grid-cols-[minmax(8rem,1fr)_minmax(9rem,1fr)_minmax(12rem,2fr)_auto]">
+            <span className="break-words font-medium">{node.node_name}</span>
+            <span className="break-all font-mono text-muted-foreground">{zh ? '上次成功' : 'Last success'} {shortCommit(node.active_commit)}</span>
+            <span className={node.status === 'unknown' || node.reason_code === 'runtime_unhealthy' ? 'text-destructive' : 'text-muted-foreground'}>{node.runtime_available === false || node.status === 'unknown' ? (zh ? '运行未知' : 'Runtime unknown') : node.runtime_healthy === true ? (node.health_checks ? (zh ? `容器运行 · ${node.health_checks} 项健康检查` : `Containers running · ${node.health_checks} health checks`) : (zh ? '容器运行 · 未配置健康检查' : 'Containers running · no health checks')) : node.reason || (zh ? '运行状态待确认' : 'Runtime unconfirmed')}</span>
+            {node.active_commit && <Link to="/projects/$backend/$projectName" params={{ backend: 'compose', projectName: deploymentName }} search={{ node: node.node_id }} className="inline-flex items-center gap-1 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{zh ? '节点项目' : 'Node project'}<ArrowUpRight className="size-3" /></Link>}
+          </div>)}
         </section>
-        {latest && <section className="section-surface space-y-3"><h3 className="text-sm font-medium">{zh ? `最近发布 #${latest.id}` : `Latest release #${latest.id}`}</h3><p className="text-xs text-muted-foreground">{shortCommit(latest.commit_sha)} · {zh ? `成功 ${latest.attempts.filter(attempt => attempt.status === 'succeeded').length}，失败 ${failed.length}` : `${latest.attempts.filter(attempt => attempt.status === 'succeeded').length} succeeded, ${failed.length} failed`}</p>{latest.failure_reason && <InlineStatus tone="error">{latest.failure_reason}</InlineStatus>}{failed.map(attempt => <p key={attempt.id} className="break-words text-xs text-destructive">{attempt.node_name || attempt.node_id} · {attempt.failure_reason || (zh ? '查看任务日志确认失败阶段' : 'Inspect task logs for the failing stage')}</p>)}<div className="flex flex-wrap gap-2">{failed.length > 0 && <Button size="sm" disabled={!canPublish || actionPending} onClick={() => flow.start({operation: 'retry', source_record_id: latest.id})}>{zh ? `重试失败节点（${failed.length}）` : `Retry failed nodes (${failed.length})`}</Button>}{failed.length > 0 && <Button variant="outline" size="sm" disabled={!canPublish || actionPending} onClick={() => flow.start({operation: 'restore-failed', source_record_id: latest.id})}>{zh ? '恢复失败节点' : 'Restore failed nodes'}</Button>}{latest.task_id && <Button variant="outline" size="sm" onClick={() => { if (latest.task_id) flow.resume(latest.task_id) }}>{zh ? '查看本次结果' : 'Inspect this publication'}</Button>}</div></section>}
+        {latest && <section className="section-surface space-y-3"><h3 className="text-sm font-medium">{zh ? `最近发布 #${latest.id}` : `Latest release #${latest.id}`}</h3><p className="text-xs text-muted-foreground"><span className="font-mono">{shortCommit(latest.commit_sha)}</span> · {zh ? `成功 ${latest.attempts.filter(attempt => attempt.status === 'succeeded').length}，失败 ${failed.length}` : `${latest.attempts.filter(attempt => attempt.status === 'succeeded').length} succeeded, ${failed.length} failed`}</p>{latest.failure_reason && <InlineStatus tone="error">{latest.failure_reason}</InlineStatus>}{failed.map(attempt => <p key={attempt.id} className="break-words text-xs text-destructive">{attempt.node_name || attempt.node_id} · {attempt.failure_reason || (zh ? '查看任务日志确认失败阶段' : 'Inspect task logs for the failing stage')}</p>)}<div className="flex flex-wrap gap-2">{failed.length > 0 && <Button size="sm" disabled={!canPublish || actionPending} onClick={() => flow.start({operation: 'retry', source_record_id: latest.id})}>{zh ? `重试失败节点（${failed.length}）` : `Retry failed nodes (${failed.length})`}</Button>}{failed.length > 0 && <Button variant="outline" size="sm" disabled={!canPublish || actionPending} onClick={() => flow.start({operation: 'restore-failed', source_record_id: latest.id})}>{zh ? '恢复失败节点' : 'Restore failed nodes'}</Button>}{latest.task_id && <Button variant="outline" size="sm" onClick={() => { if (latest.task_id) flow.resume(latest.task_id) }}>{zh ? '查看本次结果' : 'Inspect this publication'}</Button>}<Button variant="ghost" size="sm" onClick={() => setView('Records')}>{zh ? '全部发布记录' : 'All release records'}</Button></div></section>}
       </div>}
       {view === 'Records' && isGit && <DeliveryRecords projectName={projectName} recordID={initialView.record} releases={releasesQuery.data ?? []} busy={actionPending} canDeliver={canPublish} zh={zh} onRollback={record => flow.start({operation: record.images_pinned ? 'restore' : 'reapply', source_record_id: record.id})} onRetry={record => flow.start({operation: 'retry', source_record_id: record.id})} onRestoreFailed={record => flow.start({operation: 'restore-failed', source_record_id: record.id})} />}
-      {view === 'Settings' && <><div className="mb-4 flex justify-end"><Button size="sm" variant="outline" onClick={() => void navigate({to: '/tasks', search: {tab: 'schedules'}})}>{zh ? '任务中心管理' : 'Manage in task center'}</Button></div><CDSettings projectName={projectName} configuration={configuration} zh={zh} onSaved={value => {
+      {view === 'Settings' && <CDSettings projectName={projectName} configuration={configuration} zh={zh} showTaskCenterLink onSaved={value => {
         client.setQueryData(['delivery-configuration', projectName], value)
         for (const queryKey of [['delivery-projects'], ['delivery-project', projectName], ['delivery-drift', projectName], ['cd-overview']]) {
           void client.invalidateQueries({ queryKey })
         }
-      }} /></>}
+      }} />}
     </ResourceFrame>
     {flow.panel}
   </div>

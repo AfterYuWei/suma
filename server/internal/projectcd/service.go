@@ -75,6 +75,7 @@ type ConfigureInput struct {
 	ReconcileMode         string                           `json:"reconcile_mode"`
 	AutoRollback          bool                             `json:"auto_rollback"`
 	AutomationEnabled     *bool                            `json:"automation_enabled"`
+	TimerEnabled          *bool                            `json:"timer_enabled,omitempty"`
 	ExpectedRevision      uint64                           `json:"expected_revision"`
 	ReviewedEnvironment   bool                             `json:"reviewed_environment"`
 }
@@ -88,6 +89,10 @@ type Configuration struct {
 	DeploymentTimeout          int                              `json:"deployment_timeout"`
 	SyncIntervalSeconds        int                              `json:"sync_interval_seconds"`
 	AutomationEnabled          bool                             `json:"automation_enabled"`
+	TimerEnabled               bool                             `json:"timer_enabled"`
+	NextRunAt                  *time.Time                       `json:"next_run_at,omitempty"`
+	LastRunAt                  *time.Time                       `json:"last_run_at,omitempty"`
+	LastTriggerError           string                           `json:"last_trigger_error,omitempty"`
 	ReconcileMode              string                           `json:"reconcile_mode"`
 	AutoRollback               bool                             `json:"auto_rollback"`
 	InitialApplicationRequired bool                             `json:"initial_application_required"`
@@ -139,7 +144,7 @@ func (s *Service) Get(ctx context.Context, node, name string) (Configuration, er
 		if _, lookupErr := project.ManagedConfiguration(name); lookupErr != nil {
 			return Configuration{}, lookupErr
 		}
-		return Configuration{Repository: gitrepo.Repository{RefType: "branch", Ref: "main", ComposeFiles: []string{"compose.yml"}, Authentication: gitrepo.Authentication{Source: "none"}}, Environment: []deployment.EnvironmentVariable{}, RegistryCredentialIDs: []uint{}, ReconcileMode: "manual", DeploymentTimeout: 120, SyncIntervalSeconds: 300, InitialApplicationRequired: true}, nil
+		return Configuration{Repository: gitrepo.Repository{RefType: "branch", Ref: "main", ComposeFiles: []string{"compose.yml"}, Authentication: gitrepo.Authentication{Source: "none"}}, Environment: []deployment.EnvironmentVariable{}, RegistryCredentialIDs: []uint{}, ReconcileMode: "manual", DeploymentTimeout: 120, SyncIntervalSeconds: 300, TimerEnabled: true, InitialApplicationRequired: true}, nil
 	}
 	if err != nil {
 		return Configuration{}, err
@@ -156,8 +161,21 @@ func (s *Service) Get(ctx context.Context, node, name string) (Configuration, er
 	if err := json.Unmarshal([]byte(row.RegistryCredentialIDsJSON), &ids); err != nil {
 		return Configuration{}, err
 	}
-	result := Configuration{Configured: true, Enabled: row.Enabled, Revision: row.Revision, Repository: repo, Environment: env, RegistryCredentialIDs: ids, DeploymentTimeout: row.DeploymentTimeout, SyncIntervalSeconds: row.SyncIntervalSeconds, AutomationEnabled: row.AutomationEnabled, InitialApplicationRequired: row.InitialApplicationRequired, WebhookEnabled: row.WebhookEnabled, WebhookID: row.WebhookID}
+	result := Configuration{Configured: true, Enabled: row.Enabled, Revision: row.Revision, Repository: repo, Environment: env, RegistryCredentialIDs: ids, DeploymentTimeout: row.DeploymentTimeout, SyncIntervalSeconds: row.SyncIntervalSeconds, AutomationEnabled: row.AutomationEnabled, TimerEnabled: true, InitialApplicationRequired: row.InitialApplicationRequired, WebhookEnabled: row.WebhookEnabled, WebhookID: row.WebhookID}
 	result.ReconcileMode, result.AutoRollback = row.ReconcileMode, row.AutoRollback
+	if s.automation != nil {
+		var rule database.TaskCenterSchedule
+		err := s.db.WithContext(ctx).Select("timer_enabled, next_run_at, last_run_at, last_error").Where("kind = 'project.cd.check' AND node_id = ? AND subject = ? AND archived_at IS NULL", node, name).First(&rule).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return result, err
+		}
+		if err == nil {
+			result.TimerEnabled = rule.TimerEnabled
+			result.NextRunAt = rule.NextRunAt
+			result.LastRunAt = rule.LastRunAt
+			result.LastTriggerError = rule.LastError
+		}
+	}
 	if row.CandidateRecordID != nil {
 		record, err := s.record(ctx, row, *row.CandidateRecordID)
 		if err != nil {
@@ -389,7 +407,7 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 		if err := tx.WithContext(ctx).Save(&row).Error; err != nil {
 			return err
 		}
-		return s.syncAutomation(tx, row)
+		return s.syncAutomation(tx, row, input.TimerEnabled)
 	}); err != nil {
 		return Configuration{}, err
 	}

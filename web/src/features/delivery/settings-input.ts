@@ -2,7 +2,7 @@ import {queryOptions, type QueryClient} from '@tanstack/react-query'
 import {api} from '../../lib/api'
 import type {DockerNode} from '../../lib/nodes'
 import {choiceDialog, confirmDialog} from '../../stores/dialog'
-import type {CDConfigureInput} from './types'
+import type {CDConfigureInput, GitCredential} from './types'
 
 interface RegistryCredential {
   id: number
@@ -10,6 +10,11 @@ interface RegistryCredential {
   server_address: string
   authorized_node_ids?: string[] | null
 }
+
+export const gitCredentialsQuery = queryOptions({
+  queryKey: ['git-credentials'],
+  queryFn: ({signal}) => api<GitCredential[]>('/credentials/git', {signal}),
+})
 
 export const registryCredentialsQuery = queryOptions({
   queryKey: ['registry-credentials'],
@@ -40,29 +45,50 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
   } else if (authentication.source === 'project') {
     authentication = { source: 'project' }
   }
+  const nodes = client.getQueryData<DockerNode[]>(['nodes'])
+  const gitGrants: {credential_id: number; node_ids: string[]}[] = []
+  const registryGrants: {credential_id: number; node_ids: string[]}[] = []
+  const details: string[] = []
+  const nodeName = (nodeID: string) => nodes?.find(node => node.id === nodeID)?.name || nodeID
+
+  if (authentication.source === 'center' && authentication.credential_id) {
+    const credentials = await client.fetchQuery({...gitCredentialsQuery, staleTime: 0})
+    const credential = credentials.find(row => row.id === authentication.credential_id)
+    if (!credential) throw new Error(zh ? `Git 凭据 #${authentication.credential_id} 不可用，请重新选择。` : `Git credential #${authentication.credential_id} is unavailable. Select another credential.`)
+    const missingNodes = draft.node_ids.filter(nodeID => !credential.authorized_node_ids?.includes(nodeID))
+    if (missingNodes.length) {
+      gitGrants.push({credential_id: credential.id, node_ids: missingNodes})
+      details.push(`${zh ? 'Git 凭据' : 'Git credential'} ${credential.name} → ${missingNodes.map(nodeName).join(zh ? '、' : ', ')}`)
+    }
+  }
+
   if (draft.registry_credential_ids.length) {
     const credentials = await client.fetchQuery({...registryCredentialsQuery, staleTime: 0})
-    const nodes = client.getQueryData<DockerNode[]>(['nodes'])
-    const grants = []
-    const details = []
     for (const id of draft.registry_credential_ids) {
       const credential = credentials.find(row => row.id === id)
       if (!credential) throw new Error(zh ? `镜像仓库凭据 #${id} 不可用，请取消选择后重试。` : `Registry credential #${id} is unavailable. Deselect it and try again.`)
       const nodeIDs = draft.node_ids.filter(nodeID => !credential.authorized_node_ids?.includes(nodeID))
       if (nodeIDs.length) {
-        grants.push({credential_id: id, node_ids: nodeIDs})
-        details.push(`${credential.name} (${credential.server_address}) → ${nodeIDs.map(nodeID => nodes?.find(node => node.id === nodeID)?.name || nodeID).join(zh ? '、' : ', ')}`)
+        registryGrants.push({credential_id: id, node_ids: nodeIDs})
+        details.push(`${credential.name} (${credential.server_address}) → ${nodeIDs.map(nodeName).join(zh ? '、' : ', ')}`)
       }
     }
-    if (grants.length) {
-      const confirmed = await confirmDialog({
-        title: zh ? '为目标节点补充授权？' : 'Grant access to target nodes?',
-        description: zh ? '以下凭据缺少目标节点授权。确认后授权立即生效，这些节点上的其他项目也可使用凭据。' : 'The listed nodes need access to these credentials. Grants take effect immediately and also make the credentials available to other projects on those nodes.',
-        confirmLabel: zh ? '授权并保存' : 'Grant and save',
-        details,
-      })
-      if (!confirmed) return null
-      await api('/credentials/registries/node-grants', {method: 'POST', body: JSON.stringify({grants})})
+  }
+
+  if (gitGrants.length || registryGrants.length) {
+    const confirmed = await confirmDialog({
+      title: zh ? '为目标节点补充授权？' : 'Grant access to target nodes?',
+      description: zh ? '以下凭据缺少目标节点授权。确认后授权立即生效，这些节点上的其他项目也可使用凭据。' : 'The listed nodes need access to these credentials. Grants take effect immediately and also make the credentials available to other projects on those nodes.',
+      confirmLabel: zh ? '授权并保存' : 'Grant and save',
+      details,
+    })
+    if (!confirmed) return null
+    if (gitGrants.length) {
+      await api('/credentials/git/node-grants', {method: 'POST', body: JSON.stringify({grants: gitGrants})})
+      void client.invalidateQueries({queryKey: gitCredentialsQuery.queryKey})
+    }
+    if (registryGrants.length) {
+      await api('/credentials/registries/node-grants', {method: 'POST', body: JSON.stringify({grants: registryGrants})})
       void client.invalidateQueries({queryKey: registryCredentialsQuery.queryKey})
     }
   }

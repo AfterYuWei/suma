@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/secret"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -246,10 +248,43 @@ func (s *CredentialService) AuthorizedForNodes(ctx context.Context, id uint, nod
 	return nil
 }
 
+type GitNodeGrant struct {
+	CredentialID uint     `json:"credential_id"`
+	NodeIDs      []string `json:"node_ids"`
+}
+
+func (s *CredentialService) GrantNodes(ctx context.Context, grants []GitNodeGrant) error {
+	if len(grants) == 0 {
+		return errors.New("Git node grants are required")
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, grant := range grants {
+			if grant.CredentialID == 0 || len(grant.NodeIDs) == 0 || slices.ContainsFunc(grant.NodeIDs, func(id string) bool { return strings.TrimSpace(id) == "" }) {
+				return errors.New("Git credential ID and target nodes are required")
+			}
+			var row database.GitCredential
+			if err := tx.Select("id").First(&row, grant.CredentialID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errors.New("Git credential not found")
+				}
+				return err
+			}
+			if err := addGitGrants(ctx, tx, grant.CredentialID, grant.NodeIDs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func replaceGitGrants(ctx context.Context, db *gorm.DB, id uint, nodeIDs []string) error {
 	if err := db.WithContext(ctx).Where("credential_id = ?", id).Delete(&database.GitCredentialNode{}).Error; err != nil {
 		return err
 	}
+	return addGitGrants(ctx, db, id, nodeIDs)
+}
+
+func addGitGrants(ctx context.Context, db *gorm.DB, id uint, nodeIDs []string) error {
 	seen := map[string]bool{}
 	for _, nodeID := range nodeIDs {
 		nodeID = strings.TrimSpace(nodeID)
@@ -263,7 +298,7 @@ func replaceGitGrants(ctx context.Context, db *gorm.DB, id uint, nodeIDs []strin
 		if count == 0 {
 			return fmt.Errorf("Docker node %s not found", nodeID)
 		}
-		if err := db.WithContext(ctx).Create(&database.GitCredentialNode{CredentialID: id, NodeID: nodeID}).Error; err != nil {
+		if err := db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&database.GitCredentialNode{CredentialID: id, NodeID: nodeID}).Error; err != nil {
 			return err
 		}
 		seen[nodeID] = true

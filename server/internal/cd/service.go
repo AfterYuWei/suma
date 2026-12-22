@@ -73,6 +73,7 @@ type ConfigureInput struct {
 	ExpectedAutomationVersion *uint64               `json:"expected_automation_version,omitempty"`
 	Environment               []EnvironmentVariable `json:"environment"`
 	AutomationEnabled         *bool                 `json:"automation_enabled,omitempty"`
+	TimerEnabled              *bool                 `json:"timer_enabled,omitempty"`
 	Repository                gitrepo.Repository    `json:"repository"`
 	ReconcileMode             string                `json:"reconcile_mode"`
 	SyncIntervalSeconds       int                   `json:"sync_interval_seconds"`
@@ -89,6 +90,10 @@ type Configuration struct {
 	AutomationVersion          uint64                `json:"automation_version,omitempty"`
 	Environment                []EnvironmentVariable `json:"environment"`
 	AutomationEnabled          bool                  `json:"automation_enabled"`
+	TimerEnabled               bool                  `json:"timer_enabled"`
+	NextRunAt                  *time.Time            `json:"next_run_at,omitempty"`
+	LastRunAt                  *time.Time            `json:"last_run_at,omitempty"`
+	LastTriggerError           string                `json:"last_trigger_error,omitempty"`
 	Configured                 bool                  `json:"configured"`
 	Repository                 gitrepo.Repository    `json:"repository"`
 	ReconcileMode              string                `json:"reconcile_mode"`
@@ -504,7 +509,7 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 					return err
 				}
-				if err == nil && ((input.AutomationEnabled != nil && *input.AutomationEnabled != rule.Enabled) || input.SyncIntervalSeconds != rule.IntervalSeconds || input.WebhookEnabled != rule.WebhookEnabled) {
+				if err == nil && ((input.AutomationEnabled != nil && *input.AutomationEnabled != rule.Enabled) || (input.TimerEnabled != nil && *input.TimerEnabled != rule.TimerEnabled) || input.SyncIntervalSeconds != rule.IntervalSeconds || input.WebhookEnabled != rule.WebhookEnabled) {
 					return taskcenter.ErrVersionConflict
 				}
 			}
@@ -554,7 +559,7 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 		if err := tx.First(&saved, current.ID).Error; err != nil {
 			return err
 		}
-		return s.syncAutomation(tx, saved)
+		return s.syncAutomation(tx, saved, input.TimerEnabled)
 	}); err != nil {
 		return Configuration{}, err
 	}
@@ -571,13 +576,22 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 		return Configuration{}, err
 	}
 	var automationVersion uint64
+	timerEnabled := true
+	var nextRunAt, lastRunAt *time.Time
+	var lastTriggerError string
 	if s.automation != nil {
 		var rule database.TaskCenterSchedule
-		err := s.db.WithContext(ctx).Select("version").Where("kind = 'cd.sync' AND node_id = '' AND subject = ? AND archived_at IS NULL", name).First(&rule).Error
+		err := s.db.WithContext(ctx).Select("version, timer_enabled, next_run_at, last_run_at, last_error").Where("kind = 'cd.sync' AND node_id = '' AND subject = ? AND archived_at IS NULL", name).First(&rule).Error
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return Configuration{}, err
 		}
-		automationVersion = rule.Version
+		if err == nil {
+			automationVersion = rule.Version
+			timerEnabled = rule.TimerEnabled
+			nextRunAt = rule.NextRunAt
+			lastRunAt = rule.LastRunAt
+			lastTriggerError = rule.LastError
+		}
 	}
 	if project.GitCloneURL == "" {
 		nodeIDs, _ := s.projectNodeIDs(ctx, project.ID)
@@ -585,6 +599,10 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 			InitialApplicationRequired: project.InitialApplicationRequired,
 			AutomationVersion:          automationVersion,
 			AutomationEnabled:          project.AutomationEnabled,
+			TimerEnabled:               timerEnabled,
+			NextRunAt:                  nextRunAt,
+			LastRunAt:                  lastRunAt,
+			LastTriggerError:           lastTriggerError,
 			Configured:                 false,
 			Repository:                 gitrepo.Repository{RefType: gitrepo.RefBranch, Ref: "main", Authentication: gitrepo.Authentication{Source: gitrepo.CredentialSourceNone}, ComposeFiles: []string{"compose.yml"}},
 			ReconcileMode:              ModeManual,
@@ -624,6 +642,10 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 		InitialApplicationRequired: project.InitialApplicationRequired,
 		Environment:                environment,
 		AutomationEnabled:          project.AutomationEnabled,
+		TimerEnabled:               timerEnabled,
+		NextRunAt:                  nextRunAt,
+		LastRunAt:                  lastRunAt,
+		LastTriggerError:           lastTriggerError,
 		Configured:                 true,
 		Repository:                 gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, Authentication: authentication, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile},
 		ReconcileMode:              project.ReconcileMode, SyncIntervalSeconds: project.SyncIntervalSeconds,

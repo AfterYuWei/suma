@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Plus, Save, Trash2 } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { Check, ChevronDown, Copy, Eye, EyeOff, Plus, Rocket, Save, Trash2 } from 'lucide-react'
 import { Children, cloneElement, isValidElement, type ComponentProps, type Dispatch, type FormEvent, type ReactElement, type ReactNode, type SetStateAction, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -17,7 +18,7 @@ import { Textarea } from '../../components/ui/textarea'
 import { useListPagination } from '../../components/ui/use-list-pagination'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/utils'
-import { prepareCDSettingsInput, registryCredentialsQuery } from './settings-input'
+import { gitCredentialsQuery, prepareCDSettingsInput, registryCredentialsQuery } from './settings-input'
 import { nodesForFilteredSelection, type DockerNode } from '../../lib/nodes'
 import { useUIStore } from '../../stores/ui'
 import { GitConnectionTest } from './connection-test'
@@ -28,7 +29,6 @@ import {
   type CDConfigureInput,
   type GitAuthType,
   type GitAuthentication,
-  type GitCredential,
   type GitCredentialInput,
   normalizedCDConfiguration,
 } from './types'
@@ -40,20 +40,21 @@ function toDraft(value: CDConfiguration): CDConfigureInput {
     repository: { ...configuration.repository },
     environment: configuration.environment?.map(variable => ({ ...variable })),
     automation_enabled: configuration.automation_enabled,
+    timer_enabled: configuration.timer_enabled !== false,
     reconcile_mode: configuration.reconcile_mode,
     sync_interval_seconds: configuration.sync_interval_seconds,
     auto_rollback: configuration.auto_rollback,
     deployment_timeout: configuration.deployment_timeout,
     webhook_enabled: configuration.webhook_enabled,
-    webhook_secret: configuration.webhook_secret || '',
+    webhook_secret: '',
     node_ids: configuration.node_ids,
     registry_credential_ids: configuration.registry_credential_ids,
   }
 }
 
 interface CreationOptions {
-	prepareAfterSave: boolean
-	onPrepareChange: (prepare: boolean) => void
+  prepareAfterSave: boolean
+  onPrepareChange: (prepare: boolean) => void
   name: string
   onNameChange: (name: string) => void
   submit: (input: CDConfigureInput) => Promise<CDConfiguration>
@@ -62,17 +63,18 @@ interface CreationOptions {
   onCancel: () => void
 }
 
-export function CDSettings({ projectName, configuration, zh, onSaved, creation, onDirtyChange }: {
+export function CDSettings({ projectName, configuration, zh, onSaved, creation, onDirtyChange, showTaskCenterLink = false }: {
   projectName: string
   configuration: CDConfiguration
   zh: boolean
   onSaved: (value: CDConfiguration) => void
   creation?: CreationOptions
   onDirtyChange?: (dirty: boolean) => void
+  showTaskCenterLink?: boolean
 }) {
   const initial = normalizedCDConfiguration(configuration)
-	const client = useQueryClient()
-	const draftProject = useRef(projectName)
+  const client = useQueryClient()
+  const draftProject = useRef(projectName)
   const [draft, setDraft] = useState<CDConfigureInput>(() => toDraft(initial))
   const [composeFiles, setComposeFiles] = useState<string[]>(initial.repository.compose_files.length ? initial.repository.compose_files : ['compose.yml'])
   const [notice, setNotice] = useState('')
@@ -85,6 +87,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
   const [revealedWebhookSecret, setRevealedWebhookSecret] = useState('')
   const configurationSignature = useRef(JSON.stringify(toDraft(initial)))
   const initialFiles = useRef(JSON.stringify(composeFiles))
+  const completionRef = useRef<HTMLDivElement>(null)
 
   const resetDraft = useCallback((configuration: CDConfiguration) => {
     const value = normalizedCDConfiguration(configuration)
@@ -113,6 +116,13 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
     setEnvironmentLoading(false)
     return () => environmentRequest.current?.abort()
   }, [projectName])
+
+  useEffect(() => {
+    if (creation?.created && revealedWebhookSecret) {
+      completionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      completionRef.current?.focus()
+    }
+  }, [creation?.created, revealedWebhookSecret])
 
   const toggleEnvironment = async () => {
     if (showEnvironment) {
@@ -145,8 +155,8 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
       const input = await prepareCDSettingsInput(draft, composeFiles, zh, client, !!creation)
       if (!input) return null
       if (creation) return creation.submit(input)
-      const {automation_enabled, ...settings} = input
-      return api<CDConfiguration>(`/delivery-projects/${encodeURIComponent(projectName)}/configuration`, { method: 'PUT', body: JSON.stringify(configuration.configured ? settings : {...settings, automation_enabled}) })
+      const { automation_enabled, ...settings } = input
+      return api<CDConfiguration>(`/delivery-projects/${encodeURIComponent(projectName)}/configuration`, { method: 'PUT', body: JSON.stringify(configuration.configured ? settings : { ...settings, automation_enabled }) })
     },
     onMutate: () => setNotice(''),
     onSuccess: (value) => {
@@ -161,16 +171,17 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
       if (error instanceof ApiError && error.status === 409) void client.invalidateQueries({ queryKey: ['delivery-configuration', projectName] })
     },
   })
-	const changedElsewhere = !creation && configuration.automation_version !== undefined && configuration.automation_version !== draft.expected_automation_version
-	const reload = async () => {
-		try {
-			const current = await api<CDConfiguration>(`/delivery-projects/${encodeURIComponent(projectName)}/configuration`)
-			resetDraft(current)
-			client.setQueryData(['delivery-configuration', projectName], current)
-			save.reset()
-			setNotice('')
-		} catch (error) { setNotice(error instanceof Error ? error.message : String(error)) }
-	}
+
+  const changedElsewhere = !creation && configuration.automation_version !== undefined && configuration.automation_version !== draft.expected_automation_version
+  const reload = async () => {
+    try {
+      const current = await api<CDConfiguration>(`/delivery-projects/${encodeURIComponent(projectName)}/configuration`)
+      resetDraft(current)
+      client.setQueryData(['delivery-configuration', projectName], current)
+      save.reset()
+      setNotice('')
+    } catch (error) { setNotice(error instanceof Error ? error.message : String(error)) }
+  }
 
   const draftSignature = JSON.stringify(draft)
   const filesSignature = JSON.stringify(composeFiles)
@@ -196,24 +207,59 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
     ? `${window.location.origin}/api/v1/webhooks/git/${configuration.webhook_id}`
     : ''
 
+  if (creation?.created && revealedWebhookSecret) {
+    return (
+      <div ref={completionRef} tabIndex={-1} className="flex w-full max-w-[820px] flex-col gap-5 outline-none" data-testid="cd-create-webhook-complete">
+        <section className="section-surface space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold">{zh ? `交付项目 ${projectName} 已创建` : `Delivery project ${projectName} created`}</h3>
+            <p className="text-xs text-muted-foreground">{zh ? '请先保存下方的 Webhook 信息，离开此页后 Secret 不会再次显示。' : 'Save the webhook details below now. The secret will not be shown again after leaving this page.'}</p>
+          </div>
+          <CDWebhookSecretNotice secret={revealedWebhookSecret} webhookURL={webhookURL} zh={zh} />
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <Button type="button" onClick={creation.onDone}>
+              <Rocket />
+              {creation.prepareAfterSave
+                ? (zh ? '已保存，准备首次发布' : 'Saved, prepare first release')
+                : (zh ? '打开交付项目' : 'Open delivery project')}
+            </Button>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
   return <form onSubmit={submit} className="flex w-full max-w-[1120px] flex-col gap-6" aria-label={creation ? (zh ? '新建交付项目配置' : 'New delivery project configuration') : (zh ? '交付项目配置' : 'Delivery project configuration')}>
-		{(changedElsewhere || (save.error instanceof ApiError && save.error.status === 409)) && <div className="section-surface flex flex-wrap items-center gap-3"><p className="text-sm text-muted-foreground">{zh ? '配置已在其他入口更新；当前草稿与起始版本已保留。' : 'Configuration changed elsewhere. Your draft and its starting version are preserved.'}</p><Button type="button" variant="outline" onClick={() => void reload()}>{zh ? '重新加载配置' : 'Reload configuration'}</Button></div>}
+    {(changedElsewhere || (save.error instanceof ApiError && save.error.status === 409)) && <div className="section-surface flex flex-wrap items-center gap-3"><p className="text-sm text-muted-foreground">{zh ? '配置已在其他入口更新；当前草稿与起始版本已保留。' : 'Configuration changed elsewhere. Your draft and its starting version are preserved.'}</p><Button type="button" variant="outline" onClick={() => void reload()}>{zh ? '重新加载配置' : 'Reload configuration'}</Button></div>}
     {!configuration.configured && !creation && <Alert>
       <AlertTitle>{zh ? '连接 Git 持续交付' : 'Connect Git continuous delivery'}</AlertTitle>
       <AlertDescription>{zh ? '保存后 Git 将成为部署期望状态来源，SUMA 中的 Compose 文件会切换为只读。' : 'After saving, Git becomes the deployment source of truth and Compose files become read-only in SUMA.'}</AlertDescription>
     </Alert>}
 
-    <fieldset disabled={save.isPending || creation?.created} className="flex min-w-0 flex-col gap-7">
-    {creation && <SettingsSection title={zh ? '基本信息' : 'Basics'}>
-      <Field label={zh ? '项目名称' : 'Project name'} hint={zh ? '同时用作节点上的 Compose 项目名；小写字母、数字、短横线或下划线，最多 128 字符' : 'Also used as the Compose project name on each node; lowercase letters, numbers, hyphens or underscores, up to 128 characters'}>
-        <Input required maxLength={128} pattern="[a-z0-9][a-z0-9_\-]{0,127}" value={creation.name} onChange={event => creation.onNameChange(event.target.value)} placeholder="gateway-prod" autoComplete="off" />
-      </Field>
-    </SettingsSection>}
-
-    <CDSettingsFields projectName={projectName} configuration={configuration} draft={draft} setDraft={setDraft} composeFiles={composeFiles} setComposeFiles={setComposeFiles} zh={zh} creating={!!creation} created={!!creation?.created} showAutomationToggle={!!creation || !configuration.configured} webhookURL={webhookURL} environmentValues={{environmentValues, showEnvironment, environmentLoading, environmentError, toggleEnvironment}} />
+    <fieldset disabled={save.isPending || creation?.created} className="flex min-w-0 flex-col gap-6">
+      <CDSettingsFields
+        projectName={projectName}
+        configuration={configuration}
+        draft={draft}
+        setDraft={setDraft}
+        composeFiles={composeFiles}
+        setComposeFiles={setComposeFiles}
+        zh={zh}
+        creating={!!creation}
+        created={!!creation?.created}
+        showAutomationToggle={!!creation || !configuration.configured}
+        showTaskCenterLink={showTaskCenterLink && !creation}
+        webhookURL={webhookURL}
+        environmentValues={{ environmentValues, showEnvironment, environmentLoading, environmentError, toggleEnvironment }}
+        basicsField={creation ? (
+          <Field label={zh ? '项目名称' : 'Project name'} hint={zh ? '同时用作节点上的 Compose 项目名；小写字母、数字、短横线或下划线，最多 128 字符' : 'Also used as the Compose project name on each node; lowercase letters, numbers, hyphens or underscores, up to 128 characters'}>
+            <Input required maxLength={128} pattern="[a-z0-9][a-z0-9_\-]{0,127}" value={creation.name} onChange={event => creation.onNameChange(event.target.value)} placeholder="gateway-prod" autoComplete="off" />
+          </Field>
+        ) : undefined}
+      />
     </fieldset>
 
-    <CDWebhookSecretNotice secret={revealedWebhookSecret} webhookURL={creation?.created ? webhookURL : undefined} zh={zh}/>
+    <CDWebhookSecretNotice secret={revealedWebhookSecret} webhookURL={creation?.created ? webhookURL : undefined} zh={zh} />
 
     <div className="flex flex-wrap items-center gap-3">
       {creation && !creation.created && <label className="flex items-start gap-2 text-xs text-muted-foreground"><Checkbox checked={creation.prepareAfterSave} onCheckedChange={checked => creation.onPrepareChange(!!checked)} /><span>{zh ? '保存后准备首次发布，确认前不改变容器' : 'Prepare the first release after saving; containers change only after confirmation'}</span></label>}
@@ -226,18 +272,41 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
   </form>
 }
 
-export function CDWebhookSecretNotice({secret, webhookURL, zh}: {secret: string; webhookURL?: string; zh: boolean}) {
-  const [copied, setCopied] = useState(false)
+export function CDWebhookSecretNotice({ secret, webhookURL, zh }: { secret: string; webhookURL?: string; zh: boolean }) {
+  const [copiedSecret, setCopiedSecret] = useState(false)
+  const [copiedURL, setCopiedURL] = useState(false)
+  const [revealed, setRevealed] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => {setCopied(false); setError('')}, [secret])
+  useEffect(() => { setCopiedSecret(false); setCopiedURL(false); setRevealed(false); setError('') }, [secret])
   if (!secret) return null
+  const copyText = async (text: string, onSuccess: () => void) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      onSuccess()
+      setError('')
+    } catch {
+      setError(zh ? '无法复制，请检查剪贴板权限。' : 'Cannot copy; check clipboard permissions.')
+    }
+  }
   return <Alert>
     <AlertTitle>{zh ? '请保存 Webhook Secret' : 'Save the webhook secret'}</AlertTitle>
     <AlertDescription>{zh ? '离开此页后不会再次显示。' : 'It will not be shown again after leaving this page.'}
-      {webhookURL && <div className="mt-2"><Field label="Webhook URL"><Input readOnly value={webhookURL}/></Field></div>}
-      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Input readOnly type="password" aria-label="Webhook Secret" value={secret}/>
-        <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={async () => {try {await navigator.clipboard.writeText(secret); setCopied(true)} catch {setError(zh ? '无法复制，请检查剪贴板权限。' : 'Cannot copy; check clipboard permissions.')}}}><Copy/>{copied ? (zh ? '已复制' : 'Copied') : (zh ? '复制 Secret' : 'Copy secret')}</Button>
+      {webhookURL && <div className="mt-2 space-y-1.5">
+        <Label>Webhook URL</Label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input readOnly aria-label="Webhook URL" value={webhookURL} className="font-mono text-xs" />
+          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => void copyText(webhookURL, () => setCopiedURL(true))}>{copiedURL ? <Check /> : <Copy />}{copiedURL ? (zh ? '已复制' : 'Copied') : (zh ? '复制 URL' : 'Copy URL')}</Button>
+        </div>
+      </div>}
+      <div className="mt-2 space-y-1.5">
+        <Label>Webhook Secret</Label>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input readOnly type={revealed ? 'text' : 'password'} aria-label="Webhook Secret" value={secret} className="font-mono text-xs" />
+          <div className="flex shrink-0 items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setRevealed(value => !value)}>{revealed ? <EyeOff /> : <Eye />}{revealed ? (zh ? '隐藏' : 'Hide') : (zh ? '显示' : 'Show')}</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => void copyText(secret, () => setCopiedSecret(true))}>{copiedSecret ? <Check /> : <Copy />}{copiedSecret ? (zh ? '已复制' : 'Copied') : (zh ? '复制 Secret' : 'Copy secret')}</Button>
+          </div>
+        </div>
       </div>
       {error && <p role="alert" className="mt-2 text-destructive">{error}</p>}
     </AlertDescription>
@@ -246,7 +315,7 @@ export function CDWebhookSecretNotice({secret, webhookURL, zh}: {secret: string;
 
 type EnvironmentValues = Omit<ComponentProps<typeof EnvironmentFields>, 'variables' | 'onChange' | 'zh'>
 
-export function CDEnvironmentSettings({variables, onChange, zh, values, children}: Pick<ComponentProps<typeof EnvironmentFields>, 'variables' | 'onChange' | 'zh'> & {values: EnvironmentValues; children?: ReactNode}) {
+export function CDEnvironmentSettings({ variables, onChange, zh, values, children }: Pick<ComponentProps<typeof EnvironmentFields>, 'variables' | 'onChange' | 'zh'> & { values: EnvironmentValues; children?: ReactNode }) {
   return (
     <SettingsSection title={zh ? '手动环境变量' : 'Manual environment variables'} description={zh
       ? '用于 Compose ${VARIABLE} 插值，覆盖环境文件中的同名值；加密保存并默认隐藏，保存后同步发布生效。'
@@ -257,7 +326,7 @@ export function CDEnvironmentSettings({variables, onChange, zh, values, children
   )
 }
 
-export function CDSettingsFields({projectName, configuration, draft, setDraft, composeFiles, setComposeFiles, zh, creating = false, created = false, showAutomationToggle = true, fixedNodeID, connectionEndpoint, webhookURL, environmentValues}: {
+export function CDSettingsFields({ projectName, configuration, draft, setDraft, composeFiles, setComposeFiles, zh, creating = false, created = false, showAutomationToggle = true, showTaskCenterLink = false, fixedNodeID, connectionEndpoint, webhookURL, environmentValues, basicsField }: {
   projectName: string
   configuration: Pick<CDConfiguration, 'webhook_id' | 'webhook_secret'>
   draft: CDConfigureInput
@@ -268,25 +337,38 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
   creating?: boolean
   created?: boolean
   showAutomationToggle?: boolean
+  showTaskCenterLink?: boolean
   fixedNodeID?: string
   connectionEndpoint?: string
   webhookURL: string
   environmentValues: EnvironmentValues
+  basicsField?: ReactNode
 }) {
   const automationID = useId()
+  const timerID = useId()
   const automationHelp = zh ? '关闭后暂停轮询和 Webhook。仍可手动同步、发布和回滚，进行中的任务会继续。' : 'Turning this off pauses polling and webhooks. Manual sync, deploy and rollback remain available, and running tasks continue.'
-  const nodes = useQuery({queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), enabled: !fixedNodeID})
+  const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), enabled: !fixedNodeID })
+  const [urlCopied, setUrlCopied] = useState(false)
+  const nonDefaultAdvanced = draft.deployment_timeout !== 120 || draft.auto_rollback
+  const [advancedOpen, setAdvancedOpen] = useState(() => !creating && nonDefaultAdvanced)
+
   const updateRepository = <K extends keyof CDConfigureInput['repository']>(key: K, value: CDConfigureInput['repository'][K]) => {
-    setDraft(current => ({...current, repository: {...current.repository, [key]: value}}))
+    setDraft(current => ({ ...current, repository: { ...current.repository, [key]: value } }))
   }
+
+  const timerEnabled = draft.timer_enabled !== false
+  const triggersDimmed = showAutomationToggle && !draft.automation_enabled
+
   return <>
-    <SettingsSection title={zh ? 'Git 仓库' : 'Git repository'}>
-      <Field label="Git Clone URL" hint={zh ? '支持 HTTPS、ssh:// 和 git@host:path。认证信息请填入下方的 Git 凭据。' : 'Supports HTTPS, ssh:// and git@host:path. Enter authentication details in Git credentials below.'}>
+    {/* 1. Source & connectivity */}
+    <SettingsSection
+      title={creating ? (zh ? '项目与 Git 来源' : 'Project & Git source') : (zh ? 'Git 来源与连通性' : 'Git source & connectivity')}
+      description={zh ? '先配置仓库地址、分支和认证，点击「测试连接」确认可读取远端引用。' : 'Configure repository URL, reference and authentication, then test connectivity before deploying.'}
+    >
+      {basicsField}
+      <Field label="Git Clone URL" hint={zh ? '支持 HTTPS、ssh:// 和 git@host:path。私有仓库请在下方配置 Git 认证。' : 'Supports HTTPS, ssh:// and git@host:path. Configure Git authentication below for private repositories.'}>
         <Input required value={draft.repository.clone_url} onChange={(event) => updateRepository('clone_url', event.target.value)} placeholder="https://git.example.com/team/deploy.git" />
       </Field>
-    </SettingsSection>
-
-    <SettingsSection title={zh ? '版本与文件' : 'Revision and files'}>
       <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
         <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
           <Select items={[{ value: 'branch', label: 'Branch' }, { value: 'tag', label: 'Tag' }, { value: 'commit', label: 'Commit' }]} value={draft.repository.ref_type} onValueChange={(value) => updateRepository('ref_type', value as CDConfigureInput['repository']['ref_type'])}>
@@ -302,90 +384,178 @@ export function CDSettingsFields({projectName, configuration, draft, setDraft, c
           <Input required value={draft.repository.ref} onChange={(event) => updateRepository('ref', event.target.value)} placeholder={draft.repository.ref_type === 'branch' ? 'main' : draft.repository.ref_type === 'tag' ? 'v1.0.0' : '40-character commit SHA'} />
         </Field>
       </div>
+      <div className="space-y-3 rounded-lg bg-muted/25 p-3">
+        <div className="flex items-center gap-1">
+          <span className="text-xs font-medium text-foreground">{zh ? 'Git 认证' : 'Git authentication'}</span>
+          <InlineHelp label={zh ? 'Git 认证' : 'Git authentication'}>{zh ? '凭据独立加密保存。公开仓库可选「无需认证」；目标节点缺少授权时，保存前会请你确认。' : 'Credentials are stored separately and encrypted. Choose no authentication for public repos; missing node grants can be confirmed on save.'}</InlineHelp>
+        </div>
+        <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
+        <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
+      </div>
+    </SettingsSection>
+
+    {/* 2. Deployment definition (Compose + env files + manual env overrides) */}
+    <SettingsSection
+      title={zh ? '部署配置' : 'Deployment configuration'}
+      description={zh ? '指定仓库内的 Compose 文件、环境文件及需要加密覆盖的变量。' : 'Specify repository Compose files, optional environment file, and encrypted variable overrides.'}
+    >
       <Field label={zh ? 'Compose 文件（仓库根目录相对路径）' : 'Compose files (relative to repository root)'} hint={zh ? '可位于不同目录；按从上到下的顺序合并，后面的文件覆盖前面的配置。' : 'Files may live in different directories and are merged top to bottom, with later files overriding earlier configuration.'}>
         <div className="flex flex-col gap-2">
           {composeFiles.map((file, index) => (
             <div key={index} className="flex items-center gap-2">
               <Input required aria-label={`${zh ? 'Compose 文件' : 'Compose file'} ${index + 1}`} value={file} onChange={(event) => setComposeFiles((current) => current.map((currentFile, fileIndex) => fileIndex === index ? event.target.value : currentFile))} placeholder={index === 0 ? 'compose.yml' : 'environments/production.yml'} />
-              {composeFiles.length > 1 && <Button variant="destructive" size="icon" onClick={() => setComposeFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))} aria-label={zh ? '删除 Compose 文件' : 'Remove Compose file'}><Trash2 /></Button>}
+              {composeFiles.length > 1 && <Button type="button" variant="destructive" size="icon" onClick={() => setComposeFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))} aria-label={zh ? '删除 Compose 文件' : 'Remove Compose file'}><Trash2 /></Button>}
             </div>
           ))}
         </div>
-        <Button variant="outline" size="sm" className="self-start" onClick={() => setComposeFiles((current) => [...current, ''])}><Plus data-icon="inline-start" />{zh ? '添加 Compose 文件' : 'Add Compose file'}</Button>
+        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setComposeFiles((current) => [...current, ''])}><Plus data-icon="inline-start" />{zh ? '添加 Compose 文件' : 'Add Compose file'}</Button>
       </Field>
-      <Field label={zh ? '环境变量文件（仓库根目录相对路径）' : 'Environment file (relative to repository root)'} hint={zh ? '可选，用于 Compose 中的 ${VARIABLE} 插值。' : 'Optional. Used for ${VARIABLE} interpolation in Compose files.'}><Input value={draft.repository.environment_file} onChange={(event) => updateRepository('environment_file', event.target.value)} placeholder="env/production.env" /></Field>
+      <Field label={zh ? '环境变量文件（仓库根目录相对路径）' : 'Environment file (relative to repository root)'} hint={zh ? '可选，用于 Compose 中的 ${VARIABLE} 插值。' : 'Optional. Used for ${VARIABLE} interpolation in Compose files.'}>
+        <Input value={draft.repository.environment_file} onChange={(event) => updateRepository('environment_file', event.target.value)} placeholder="env/production.env" />
+      </Field>
+      <div className="space-y-2.5 rounded-lg bg-muted/25 p-3">
+        <div className="flex items-center gap-1">
+          <span className="text-xs font-medium text-foreground">{zh ? '手动环境变量' : 'Manual environment variables'}</span>
+          <InlineHelp label={zh ? '手动环境变量' : 'manual environment variables'}>{zh ? '用于 Compose ${VARIABLE} 插值，覆盖环境文件中的同名值；加密保存并默认隐藏，保存后同步发布生效。' : 'Overrides matching values from the environment file for Compose ${VARIABLE} interpolation. Encrypted and hidden by default; sync and deploy after saving.'}</InlineHelp>
+        </div>
+        <EnvironmentFields variables={draft.environment ?? []} onChange={environment => setDraft(current => ({ ...current, environment }))} zh={zh} {...environmentValues} />
+      </div>
     </SettingsSection>
 
-    <CDEnvironmentSettings variables={draft.environment ?? []} onChange={environment=>setDraft(current=>({...current,environment}))} zh={zh} values={environmentValues} />
-
-    <SettingsSection title={zh ? 'Git 认证' : 'Git authentication'} description={zh ? '凭据独立加密保存。公开仓库可选「无需凭据」。' : 'Credentials are stored separately and encrypted. For public repositories, select No credential.'}>
-      <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
-      <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
+    {/* 3. Targets & registry access */}
+    <SettingsSection
+      title={fixedNodeID ? (zh ? '镜像仓库凭据' : 'Registry credentials') : (zh ? '发布目标与镜像访问' : 'Targets & registry access')}
+      description={fixedNodeID
+        ? (zh ? '选择发布需要的凭据。目标节点缺少授权时，保存前会请你确认。' : 'Select credentials needed for publishing. You can confirm missing node grants before saving.')
+        : (zh ? '保存后，新发布只使用选中的节点。取消勾选不会停止已有容器；所选凭据缺少节点授权时保存前会提示补充授权。' : 'After saving, new releases use only selected nodes. Existing containers stay running; missing credential node grants can be confirmed before saving.')}
+    >
+      {!fixedNodeID && (
+        <div className="space-y-2">
+          <Label>{zh ? '目标节点' : 'Target nodes'}</Label>
+          {nodes.isError && <p role="alert" className="text-xs text-destructive">{nodes.error.message}</p>}
+          <TargetSelector nodes={nodes.data || []} value={draft.node_ids} zh={zh} onChange={(node_ids) => setDraft((current) => ({ ...current, node_ids }))} />
+        </div>
+      )}
+      <div className="space-y-2">
+        {!fixedNodeID && <Label>{zh ? '镜像仓库凭据' : 'Registry credentials'}</Label>}
+        <RegistryCredentialSelector nodeIDs={draft.node_ids} value={draft.registry_credential_ids} zh={zh} onChange={(registry_credential_ids) => setDraft((current) => ({ ...current, registry_credential_ids }))} />
+      </div>
     </SettingsSection>
 
-    {!fixedNodeID && <SettingsSection title={zh ? '目标节点' : 'Target nodes'} description={zh ? '保存后，新发布只使用选中的节点。取消勾选不会停止已有容器，回滚默认使用历史快照中的节点。' : 'After saving, new releases use only selected nodes. Deselecting a node leaves existing containers running. Rollback defaults to the historical snapshot’s nodes.'}>
-      {nodes.isError && <p role="alert" className="text-xs text-destructive">{nodes.error.message}</p>}
-      <TargetSelector nodes={nodes.data || []} value={draft.node_ids} zh={zh} onChange={(node_ids) => setDraft((current) => ({ ...current, node_ids }))} />
-    </SettingsSection>}
+    {/* 4. Continuous delivery rules */}
+    <SettingsSection
+      title={zh ? '持续交付规则' : 'Continuous delivery rules'}
+      description={zh ? '定义发现新提交后的发布动作，以及自动检查的触发方式（周期轮询 / Webhook）。' : 'Control what happens when new commits are found and how automatic checks are triggered.'}
+      headerAction={showTaskCenterLink ? (
+        <Button size="xs" variant="outline" nativeButton={false} render={<Link to="/tasks" search={{ tab: 'schedules' }} />}>
+          {zh ? '任务中心管理' : 'Manage in task center'}
+        </Button>
+      ) : undefined}
+    >
+      <div className="space-y-2">
+        <Label>{zh ? '发现更新后的动作' : 'Action on new updates'}</Label>
+        <RadioGroup value={draft.reconcile_mode} onValueChange={(value) => setDraft((current) => ({ ...current, reconcile_mode: value as CDConfigureInput['reconcile_mode'] }))} className="grid gap-2 sm:grid-cols-3">
+          {([
+            ['observe', zh ? '仅检查' : 'Checks only', zh ? '只检查更新，禁止人工及自动发布' : 'Check updates; disable manual and automatic publishing'],
+            ['manual', zh ? '手动确认' : 'Manual confirmation', zh ? '有更新等待用户审阅并确认发布' : 'Updates await review and confirmation'],
+            ['auto', zh ? '自动发布' : 'Automatic publishing', zh ? '验证通过后自动发布；首次发布仍需确认' : 'Publish after validation; first release requires confirmation'],
+          ] as [CDConfigureInput['reconcile_mode'], string, string][]).map(([value, label, detail]) => (
+            <label key={value} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors', draft.reconcile_mode === value ? 'border-ring bg-muted/50 ring-ring/50 ring-2' : 'hover:bg-muted/40')}>
+              <RadioGroupItem value={value} className="mt-0.5" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{label}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{detail}</span>
+              </span>
+            </label>
+          ))}
+        </RadioGroup>
+      </div>
 
-    <SettingsSection title={zh ? '镜像仓库凭据' : 'Registry credentials'} description={zh ? '选择发布需要的凭据。目标节点缺少授权时，保存前会请你确认。' : 'Select credentials needed for publishing. You can confirm missing node grants before saving.'}>
-      <RegistryCredentialSelector nodeIDs={draft.node_ids} value={draft.registry_credential_ids} zh={zh} onChange={(registry_credential_ids) => setDraft((current) => ({ ...current, registry_credential_ids }))} />
-    </SettingsSection>
-
-    <SettingsSection title={zh ? '交付策略' : 'Delivery policy'}>
       {showAutomationToggle && <div className="flex items-start justify-between gap-4 rounded-lg bg-muted/40 p-3">
-        <div className="flex min-w-0 items-center gap-1">
-          <Label htmlFor={automationID}>{zh ? '允许自动触发' : 'Allow automatic triggers'}</Label>
-          <InlineHelp label={zh ? '自动触发' : 'automatic triggers'}>{automationHelp}</InlineHelp>
-          <span id={`${automationID}-description`} className="sr-only">{automationHelp}</span>
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex items-center gap-1">
+            <Label htmlFor={automationID}>{zh ? '允许自动触发' : 'Allow automatic triggers'}</Label>
+            <InlineHelp label={zh ? '自动触发' : 'automatic triggers'}>{automationHelp}</InlineHelp>
+            <span id={`${automationID}-description`} className="sr-only">{automationHelp}</span>
+          </div>
+          {triggersDimmed && <p className="text-xs text-muted-foreground">{zh ? '已暂停：下方周期轮询与 Webhook 均不会自动触发，仍可手动检查与发布。' : 'Paused: polling and webhooks will not trigger automatically; manual checks and releases remain available.'}</p>}
         </div>
         <Switch id={automationID} checked={draft.automation_enabled} onCheckedChange={(automation_enabled) => setDraft((current) => ({ ...current, automation_enabled }))} aria-describedby={`${automationID}-description`} />
       </div>}
-      <RadioGroup value={draft.reconcile_mode} onValueChange={(value) => setDraft((current) => ({ ...current, reconcile_mode: value as CDConfigureInput['reconcile_mode'] }))} className="grid gap-2 sm:grid-cols-3">
-        {([
-          ['observe', zh ? '仅检查' : 'Checks only', zh ? '只检查更新，禁止人工及自动发布' : 'Check updates; disable manual and automatic publishing'],
-          ['manual', zh ? '手动确认' : 'Manual confirmation', zh ? '有更新等待用户确认发布' : 'Updates await confirmation'],
-          ['auto', zh ? '自动发布' : 'Automatic publishing', zh ? '验证通过后发布；首次发布仍需确认' : 'Publish after validation; first release requires confirmation'],
-        ] as [CDConfigureInput['reconcile_mode'], string, string][]).map(([value, label, detail]) => (
-          <label key={value} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors', draft.reconcile_mode === value ? 'border-ring bg-muted/50 ring-ring/50 ring-2' : 'hover:bg-muted/40')}>
-            <RadioGroupItem value={value} className="mt-0.5" />
-            <span className="min-w-0">
-              <span className="block text-sm font-medium">{label}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{detail}</span>
-            </span>
-          </label>
-        ))}
-      </RadioGroup>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <PollIntervalInput value={draft.sync_interval_seconds} onChange={sync_interval_seconds => setDraft(current => ({ ...current, sync_interval_seconds }))} zh={zh} />
-        <Field label={zh ? '部署超时（秒）' : 'Deployment timeout (seconds)'} hint="10–3600"><Input required min={10} max={3600} type="number" value={draft.deployment_timeout} onChange={(event) => setDraft((current) => ({ ...current, deployment_timeout: Number(event.target.value) }))} /></Field>
-      </div>
-      <label className="flex max-w-xl cursor-pointer items-start gap-2">
-        <Checkbox checked={draft.auto_rollback} onCheckedChange={(checked) => setDraft((current) => ({ ...current, auto_rollback: !!checked }))} className="mt-0.5" />
-        <span className="text-sm">{zh ? '部署失败时自动回滚' : 'Automatically roll back failed deployments'}<span className="mt-0.5 block text-xs text-muted-foreground">{zh ? '各节点恢复到部署前的配置快照，不会回滚存储卷中的数据。' : 'Restores each node’s previous configuration snapshot; volume data is never rolled back.'}</span></span>
-      </label>
-    </SettingsSection>
 
-    <SettingsSection title="Webhook" description={zh ? '收到推送时立即触发 Git 检查（支持 GitHub、GitLab 与通用 JSON Bearer Secret）。' : 'Triggers an immediate Git check on push (GitHub, GitLab, or generic JSON bearer secret).'}>
-      <label className="flex w-fit cursor-pointer items-center gap-2">
-        <Checkbox checked={draft.webhook_enabled} onCheckedChange={(checked) => setDraft((current) => ({ ...current, webhook_enabled: !!checked }))} />
-        <span className="text-sm">{zh ? '启用仓库 Webhook' : 'Enable repository webhook'}</span>
-      </label>
-      {draft.webhook_enabled && <Card size="sm" className="w-full"><CardContent className="flex flex-col gap-4">
-        {webhookURL && !created && <Field label="Webhook URL"><Input readOnly value={webhookURL} /></Field>}
-        <Field label={zh ? 'Webhook Secret' : 'Webhook secret'} hint={configuration.webhook_id && !configuration.webhook_secret ? (zh ? '留空以保留已保存的 Secret；输入新值可轮换。' : 'Leave empty to keep the stored secret, or enter a new value to rotate it.') : (zh ? '留空时 SUMA 会生成随机 Secret，并只显示一次。' : 'Leave empty and SUMA generates a random secret that is shown once.')}>
-          <Input type="password" autoComplete="new-password" value={draft.webhook_secret} onChange={(event) => setDraft((current) => ({ ...current, webhook_secret: event.target.value }))} placeholder={configuration.webhook_id ? '••••••••••••••••' : (zh ? '自动生成' : 'Generate automatically')} />
-        </Field>
-      </CardContent></Card>}
+      <div className={cn('space-y-3 rounded-lg bg-muted/25 p-3 transition-opacity', triggersDimmed && 'opacity-60')}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <Label htmlFor={timerID}>{zh ? '周期轮询检查' : 'Scheduled polling'}</Label>
+            <p className="mt-0.5 text-xs text-muted-foreground">{zh ? '关闭后可仅通过 Webhook 或手动检查触发更新。' : 'Turn off to rely on webhooks or manual checks only.'}</p>
+          </div>
+          <Switch id={timerID} checked={timerEnabled} onCheckedChange={(checked) => setDraft(current => ({ ...current, timer_enabled: checked }))} />
+        </div>
+        {timerEnabled && (
+          <div className="max-w-xs">
+            <PollIntervalInput value={draft.sync_interval_seconds} onChange={sync_interval_seconds => setDraft(current => ({ ...current, sync_interval_seconds }))} zh={zh} />
+          </div>
+        )}
+
+        <div className="space-y-3 pt-2">
+          <div className="flex items-center gap-1">
+            <label className="flex w-fit cursor-pointer items-center gap-2">
+              <Checkbox checked={draft.webhook_enabled} onCheckedChange={(checked) => setDraft((current) => ({ ...current, webhook_enabled: !!checked }))} />
+              <span className="text-sm font-medium">{zh ? '启用仓库 Webhook' : 'Enable repository webhook'}</span>
+            </label>
+            <InlineHelp label="Webhook">{zh ? '收到推送时立即触发 Git 检查（支持 GitHub、GitLab 与通用 JSON Bearer Secret）。' : 'Triggers an immediate Git check on push (GitHub, GitLab, or generic JSON bearer secret).'}</InlineHelp>
+          </div>
+          {draft.webhook_enabled && <Card size="sm" className="w-full"><CardContent className="flex flex-col gap-4">
+            {webhookURL && !created && (
+              <Field label="Webhook URL">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Input readOnly value={webhookURL} className="font-mono text-xs" />
+                  <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={async () => { try { await navigator.clipboard.writeText(webhookURL); setUrlCopied(true); window.setTimeout(() => setUrlCopied(false), 2000) } catch { /* ignore */ } }}>
+                    {urlCopied ? <Check /> : <Copy />}{urlCopied ? (zh ? '已复制' : 'Copied') : (zh ? '复制 URL' : 'Copy URL')}
+                  </Button>
+                </div>
+              </Field>
+            )}
+            <Field label={zh ? 'Webhook Secret' : 'Webhook secret'} hint={configuration.webhook_id && !configuration.webhook_secret ? (zh ? '留空以保留已保存的 Secret；输入新值可轮换。' : 'Leave empty to keep the stored secret, or enter a new value to rotate it.') : (zh ? '留空时 SUMA 会生成随机 Secret，并只显示一次。' : 'Leave empty and SUMA generates a random secret that is shown once.')}>
+              <Input type="password" autoComplete="new-password" value={draft.webhook_secret} onChange={(event) => setDraft((current) => ({ ...current, webhook_secret: event.target.value }))} placeholder={configuration.webhook_id ? '••••••••••••••••' : (zh ? '留空自动生成' : 'Leave empty to generate')} />
+            </Field>
+          </CardContent></Card>}
+        </div>
+      </div>
+
+      {/* Collapsible Advanced Execution Options */}
+      <details open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)} className="rounded-lg bg-muted/25 p-3">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-foreground">{zh ? '高级执行选项' : 'Advanced execution options'}</span>
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <span>{zh ? `部署超时 ${draft.deployment_timeout}s · 失败自动回滚：${draft.auto_rollback ? '开启' : '关闭'}` : `Timeout ${draft.deployment_timeout}s · Auto rollback: ${draft.auto_rollback ? 'on' : 'off'}`}</span>
+            <ChevronDown className={cn('size-3.5 transition-transform', advancedOpen && 'rotate-180')} />
+          </span>
+        </summary>
+        <div className="mt-4 space-y-4">
+          <div className="max-w-xs">
+            <Field label={zh ? '部署超时（秒）' : 'Deployment timeout (seconds)'} hint="10–3600">
+              <Input required min={10} max={3600} type="number" value={draft.deployment_timeout} onChange={(event) => setDraft((current) => ({ ...current, deployment_timeout: Number(event.target.value) }))} />
+            </Field>
+          </div>
+          <label className="flex max-w-xl cursor-pointer items-start gap-2">
+            <Checkbox checked={draft.auto_rollback} onCheckedChange={(checked) => setDraft((current) => ({ ...current, auto_rollback: !!checked }))} className="mt-0.5" />
+            <span className="text-sm">{zh ? '部署失败时自动回滚' : 'Automatically roll back failed deployments'}<span className="mt-0.5 block text-xs text-muted-foreground">{zh ? '各节点恢复到部署前的配置快照，不会回滚存储卷中的数据。' : 'Restores each node’s previous configuration snapshot; volume data is never rolled back.'}</span></span>
+          </label>
+        </div>
+      </details>
     </SettingsSection>
   </>
 }
 
-export function SettingsSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+export function SettingsSection({ title, description, headerAction, children }: { title: string; description?: string; headerAction?: ReactNode; children: ReactNode }) {
   return <section className="section-surface grid w-full min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-    <header className="flex min-w-0 items-center gap-1 self-start">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {description && <InlineHelp label={title}>{description}</InlineHelp>}
+    <header className="flex min-w-0 flex-col gap-2 self-start">
+      <div className="flex min-w-0 items-center gap-1">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {description && <InlineHelp label={title}>{description}</InlineHelp>}
+      </div>
+      {headerAction && <div className="self-start">{headerAction}</div>}
     </header>
     <div className="flex min-w-0 flex-col gap-4">{children}</div>
   </section>
@@ -404,7 +574,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     return child
   })
   return <div className="flex flex-col gap-1.5">
-    <div className="flex flex-wrap items-center gap-x-1">
+    <div className="flex min-h-5 flex-wrap items-center gap-x-1">
       <Label id={labelID} htmlFor={id}>{label}</Label>
       {hint && <InlineHelp label={label}>{hint}</InlineHelp>}
     </div>
@@ -415,17 +585,20 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 const emptyCredential = (): GitCredentialInput => ({ name: '', auth_type: 'http_token', username: '', secret: '', private_key: '', passphrase: '', known_hosts: '', custom_ca: '' })
 
 export function CredentialSelector({ zh, nodeIDs, value, onChange, creating }: { zh: boolean; nodeIDs: string[]; value: GitAuthentication; onChange: (value: GitAuthentication) => void; creating?: boolean }) {
-  const query = useQuery({ queryKey: ['git-credentials'], queryFn: () => api<GitCredential[]>('/credentials/git') })
-  const available = (query.data || []).filter((row) => nodeIDs.every((id) => row.authorized_node_ids?.includes(id)))
+  const query = useQuery(gitCredentialsQuery)
+  const rows = query.data || []
   const input = value.credential || { ...emptyCredential(), ...value.summary }
   const set = <K extends keyof GitCredentialInput>(key: K, next: GitCredentialInput[K]) => onChange({ source: 'project', save_to_center: value.save_to_center, credential: { ...input, [key]: next } })
   const selectSource = (source: GitAuthentication['source']) => onChange(
     source === 'center'
-      ? { source, credential_id: available[0]?.id }
+      ? { source, credential_id: rows[0]?.id }
       : source === 'project'
         ? (value.source === 'project' ? value : { source, credential: emptyCredential() })
         : { source },
   )
+  const selectedRow = rows.find(row => row.id === value.credential_id)
+  const missingNodeGrant = value.source === 'center' && !!selectedRow && nodeIDs.some(id => !selectedRow.authorized_node_ids?.includes(id))
+
   return <div className="flex w-full flex-col gap-4">
     <Field label={zh ? '认证来源' : 'Authentication source'}>
       <Select items={[{ value: 'none', label: zh ? '无需认证（公开仓库）' : 'No authentication (public repository)' }, { value: 'center', label: zh ? '从认证中心选择' : 'Choose from Authentication Center' }, { value: 'project', label: zh ? '使用当前项目凭据' : 'Use a project credential' }]} value={value.source} onValueChange={(next) => selectSource(next as GitAuthentication['source'])}>
@@ -438,12 +611,19 @@ export function CredentialSelector({ zh, nodeIDs, value, onChange, creating }: {
       </Select>
     </Field>
     {value.source === 'center' && <Field label={zh ? 'Git 凭据' : 'Git credential'}>
-      <Select items={available.map(row => ({ value: String(row.id), label: `${row.name} · ${authLabel(row.auth_type, zh)}` }))} value={value.credential_id ? String(value.credential_id) : undefined} onValueChange={(credentialID) => onChange({ source: 'center', credential_id: Number(credentialID) })} disabled={query.isPending}>
-        <SelectTrigger className="w-full"><SelectValue placeholder={query.isPending ? (zh ? '正在加载…' : 'Loading…') : (zh ? '选择已授权的 Git 凭据' : 'Choose an authorized Git credential')} /></SelectTrigger>
+      <Select items={rows.map(row => {
+        const needsGrant = nodeIDs.some(id => !row.authorized_node_ids?.includes(id))
+        return { value: String(row.id), label: `${row.name} · ${authLabel(row.auth_type, zh)}${needsGrant ? (zh ? '（待授权）' : ' (access needed)') : ''}` }
+      })} value={value.credential_id ? String(value.credential_id) : undefined} onValueChange={(credentialID) => onChange({ source: 'center', credential_id: Number(credentialID) })} disabled={query.isPending}>
+        <SelectTrigger className="w-full"><SelectValue placeholder={query.isPending ? (zh ? '正在加载…' : 'Loading…') : (zh ? '选择 Git 凭据' : 'Choose a Git credential')} /></SelectTrigger>
         <SelectContent>
-          {available.map((row) => <SelectItem key={row.id} value={String(row.id)}>{`${row.name} · ${authLabel(row.auth_type, zh)}`}</SelectItem>)}
+          {rows.map((row) => {
+            const needsGrant = nodeIDs.some(id => !row.authorized_node_ids?.includes(id))
+            return <SelectItem key={row.id} value={String(row.id)}>{`${row.name} · ${authLabel(row.auth_type, zh)}${needsGrant ? (zh ? '（待授权）' : ' (access needed)') : ''}`}</SelectItem>
+          })}
         </SelectContent>
       </Select>
+      {missingNodeGrant && <p className="text-xs text-muted-foreground">{zh ? '所选目标节点尚未获得此凭据授权；保存前将请你确认补充授权。' : 'Selected target nodes are not yet authorized for this credential; you will confirm granting access before saving.'}</p>}
     </Field>}
     {value.source === 'project' && <Card size="sm" className="w-full"><CardContent className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -492,10 +672,8 @@ export function TargetSelector({ nodes, value, zh, onChange }: { nodes: DockerNo
   return <><div className="flex flex-col gap-3">
     {preservedSelected.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 text-xs text-amber-700 dark:text-amber-300">{zh ? '筛选外或已停用的既有目标；取消勾选前会继续保留。' : 'Existing targets outside the filter or disabled; retained until explicitly unchecked.'}</p><div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{preservedSelected.map(option)}</div></div>}
     <div className="grid max-h-72 gap-2.5 overflow-y-auto overscroll-contain sm:grid-cols-2 xl:grid-cols-3">
-    {pagination.items.map((node) => (
-      option(node)
-    ))}
-    {enabled.length === 0 && <p className="text-sm text-muted-foreground">{zh ? '当前 Group 筛选下没有已启用节点' : 'No enabled nodes match the current group filter'}</p>}
+      {pagination.items.map((node) => option(node))}
+      {enabled.length === 0 && <p className="text-sm text-muted-foreground">{zh ? '当前 Group 筛选下没有已启用节点' : 'No enabled nodes match the current group filter'}</p>}
     </div>
   </div>{pagination.total > pagination.pageSize && <ListPagination {...pagination} zh={zh} />}</>
 }

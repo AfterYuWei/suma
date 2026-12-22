@@ -62,6 +62,10 @@ export interface CDConfiguration {
   automation_version?: number
   environment?: CDEnvironmentVariable[]
 	automation_enabled: boolean
+  timer_enabled?: boolean
+  next_run_at?: string
+  last_run_at?: string
+  last_trigger_error?: string
   configured: boolean
   repository: GitRepositoryConfiguration
   reconcile_mode: ReconcileMode
@@ -82,6 +86,7 @@ export interface CDConfigureInput {
   expected_automation_version?: number
   environment?: CDEnvironmentVariable[]
 	automation_enabled: boolean
+  timer_enabled?: boolean
   repository: GitRepositoryConfiguration
   reconcile_mode: ReconcileMode
   sync_interval_seconds: number
@@ -218,6 +223,7 @@ export function normalizedCDConfiguration(configuration: CDConfiguration): CDCon
     ...configuration,
     environment: configuration.environment ?? [],
     automation_enabled: configuration.automation_enabled !== false,
+    timer_enabled: configuration.timer_enabled !== false,
     repository: {
       ...defaultRepository(),
       ...configuration.repository,
@@ -234,6 +240,24 @@ export function normalizedCDConfiguration(configuration: CDConfiguration): CDCon
 
 export function shortCommit(value?: string) {
   return value ? value.slice(0, 8) : '—'
+}
+
+export function reconcileModeLabel(mode: ReconcileMode, zh: boolean) {
+  if (mode === 'auto') return zh ? '自动发布' : 'Automatic publishing'
+  if (mode === 'observe') return zh ? '仅检查' : 'Checks only'
+  return zh ? '手动确认' : 'Manual confirmation'
+}
+
+export function formatPollInterval(seconds: number, zh: boolean) {
+  if (seconds % 3600 === 0 && seconds >= 3600) {
+    const hours = seconds / 3600
+    return zh ? `每 ${hours} 小时` : `Every ${hours}h`
+  }
+  if (seconds % 60 === 0 && seconds >= 60) {
+    const minutes = seconds / 60
+    return zh ? `每 ${minutes} 分钟` : `Every ${minutes}m`
+  }
+  return zh ? `每 ${seconds} 秒` : `Every ${seconds}s`
 }
 
 export function parseStringList(value?: string) {

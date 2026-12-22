@@ -200,6 +200,44 @@ func TestCredentialNamesAreUnique(t *testing.T) {
 	}
 }
 
+func TestCredentialGrantNodesPreservesExistingGrantsAndMaterial(t *testing.T) {
+	db, service := newCredentialTestService(t)
+	ctx := context.Background()
+	for _, node := range []database.Node{
+		{ID: "edge", Name: "Edge", ConnectionType: "unix", Endpoint: "unix:///edge", Enabled: true},
+		{ID: "backup", Name: "Backup", ConnectionType: "unix", Endpoint: "unix:///backup", Enabled: true},
+	} {
+		if err := db.Create(&node).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	created, err := service.Create(ctx, CredentialInput{Name: "deploy", AuthType: AuthHTTPToken, Username: "bot", Secret: "top-secret", AuthorizedNodeIDs: []string{"edge"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.GrantNodes(ctx, []GitNodeGrant{{CredentialID: created.ID, NodeIDs: []string{"backup"}}, {CredentialID: created.ID, NodeIDs: []string{"missing"}}}); err == nil {
+		t.Fatal("granted access to a missing node")
+	}
+	if err := service.AuthorizedForNodes(ctx, created.ID, []string{"backup"}); err == nil {
+		t.Fatal("failed batch left a partial grant")
+	}
+	for range 2 {
+		if err := service.GrantNodes(ctx, []GitNodeGrant{{CredentialID: created.ID, NodeIDs: []string{"backup"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := service.AuthorizedForNodes(ctx, created.ID, []string{"edge", "backup"}); err != nil {
+		t.Fatalf("expected grants for edge and backup: %v", err)
+	}
+	var stored database.GitCredential
+	if err := db.First(&stored, created.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if string(stored.SecretCiphertext) != string(created.SecretCiphertext) || stored.Fingerprint != created.Fingerprint {
+		t.Fatal("granting nodes modified stored credential ciphertext or fingerprint")
+	}
+}
+
 func newCredentialTestService(t *testing.T) (*gorm.DB, *CredentialService) {
 	t.Helper()
 	root := t.TempDir()
