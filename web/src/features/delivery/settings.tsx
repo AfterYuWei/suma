@@ -209,7 +209,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
 
   if (creation?.created && revealedWebhookSecret) {
     return (
-      <div ref={completionRef} tabIndex={-1} className="flex w-full max-w-[820px] flex-col gap-5 outline-none" data-testid="cd-create-webhook-complete">
+      <div ref={completionRef} tabIndex={-1} className="flex w-full min-w-0 flex-col gap-5 outline-none" data-testid="cd-create-webhook-complete">
         <section className="section-surface space-y-4">
           <div className="space-y-1">
             <h3 className="text-base font-semibold">{zh ? `交付项目 ${projectName} 已创建` : `Delivery project ${projectName} created`}</h3>
@@ -229,14 +229,14 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
     )
   }
 
-  return <form onSubmit={submit} className="flex w-full max-w-[1120px] flex-col gap-6" aria-label={creation ? (zh ? '新建交付项目配置' : 'New delivery project configuration') : (zh ? '交付项目配置' : 'Delivery project configuration')}>
+  return <form onSubmit={submit} className="flex w-full min-w-0 flex-col gap-5" aria-label={creation ? (zh ? '新建交付项目配置' : 'New delivery project configuration') : (zh ? '交付项目配置' : 'Delivery project configuration')}>
     {(changedElsewhere || (save.error instanceof ApiError && save.error.status === 409)) && <div className="section-surface flex flex-wrap items-center gap-3"><p className="text-sm text-muted-foreground">{zh ? '配置已在其他入口更新；当前草稿与起始版本已保留。' : 'Configuration changed elsewhere. Your draft and its starting version are preserved.'}</p><Button type="button" variant="outline" onClick={() => void reload()}>{zh ? '重新加载配置' : 'Reload configuration'}</Button></div>}
     {!configuration.configured && !creation && <Alert>
       <AlertTitle>{zh ? '连接 Git 持续交付' : 'Connect Git continuous delivery'}</AlertTitle>
       <AlertDescription>{zh ? '保存后 Git 将成为部署期望状态来源，SUMA 中的 Compose 文件会切换为只读。' : 'After saving, Git becomes the deployment source of truth and Compose files become read-only in SUMA.'}</AlertDescription>
     </Alert>}
 
-    <fieldset disabled={save.isPending || creation?.created} className="flex min-w-0 flex-col gap-6">
+    <fieldset disabled={save.isPending || creation?.created} className="flex min-w-0 flex-col gap-5">
       <CDSettingsFields
         projectName={projectName}
         configuration={configuration}
@@ -266,7 +266,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
       {notice && <p role={save.isError ? 'alert' : 'status'} aria-label={save.isError ? undefined : (zh ? '保存状态' : 'Save status')} className={cn('text-sm', save.isError ? 'text-destructive' : 'text-muted-foreground')}>{notice}</p>}
       {creation?.created ? <Button type="button" onClick={creation.onDone}>{zh ? '打开交付项目' : 'Open delivery project'}</Button> : <>
         {creation && <Button type="button" variant="outline" className="ml-auto" disabled={save.isPending} onClick={creation.onCancel}>{zh ? '取消' : 'Cancel'}</Button>}
-        <Button type="submit" disabled={save.isPending || (creation && (!creation.name.trim() || !draft.node_ids.length))} className={!creation && !notice ? 'ml-auto' : ''}>{save.isPending && <Spinner />}<Save data-icon="inline-end" />{creation ? (creation.prepareAfterSave ? (zh ? '保存并准备首次发布' : 'Save and prepare first release') : (zh ? '仅创建并保存' : 'Create and save only')) : !configuration.configured ? (zh ? '连接并保存' : 'Connect and save') : (zh ? '保存发布设置' : 'Save release settings')}</Button>
+        <Button type="submit" disabled={save.isPending || (creation && (!creation.name.trim() || !draft.node_ids.length))} className={!creation ? 'ml-auto' : ''}>{save.isPending && <Spinner />}<Save data-icon="inline-end" />{creation ? (creation.prepareAfterSave ? (zh ? '保存并准备首次发布' : 'Save and prepare first release') : (zh ? '仅创建并保存' : 'Create and save only')) : !configuration.configured ? (zh ? '连接并保存' : 'Connect and save') : (zh ? '保存发布设置' : 'Save release settings')}</Button>
       </>}
     </div>
   </form>
@@ -359,9 +359,10 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
   const timerEnabled = draft.timer_enabled !== false
   const triggersDimmed = showAutomationToggle && !draft.automation_enabled
 
-  return <>
-    {/* 1. Source & connectivity */}
-    <SettingsSection
+  return <div className="grid w-full min-w-0 gap-5 xl:grid-cols-2 xl:items-start">
+    <div className="flex min-w-0 flex-col gap-5">
+      {/* 1. Source & connectivity */}
+      <SettingsSection
       title={creating ? (zh ? '项目与 Git 来源' : 'Project & Git source') : (zh ? 'Git 来源与连通性' : 'Git source & connectivity')}
       description={zh ? '先配置仓库地址、分支和认证，点击「测试连接」确认可读取远端引用。' : 'Configure repository URL, reference and authentication, then test connectivity before deploying.'}
     >
@@ -420,10 +421,12 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
         </div>
         <EnvironmentFields variables={draft.environment ?? []} onChange={environment => setDraft(current => ({ ...current, environment }))} zh={zh} {...environmentValues} />
       </div>
-    </SettingsSection>
+      </SettingsSection>
+    </div>
 
-    {/* 3. Targets & registry access */}
-    <SettingsSection
+    <div className="flex min-w-0 flex-col gap-5">
+      {/* 3. Targets & registry access */}
+      <SettingsSection
       title={fixedNodeID ? (zh ? '镜像仓库凭据' : 'Registry credentials') : (zh ? '发布目标与镜像访问' : 'Targets & registry access')}
       description={fixedNodeID
         ? (zh ? '选择发布需要的凭据。目标节点缺少授权时，保存前会请你确认。' : 'Select credentials needed for publishing. You can confirm missing node grants before saving.')
@@ -525,7 +528,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
 
       {/* Collapsible Advanced Execution Options */}
       <details open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)} className="rounded-lg bg-muted/25 p-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-medium text-foreground">{zh ? '高级执行选项' : 'Advanced execution options'}</span>
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <span>{zh ? `部署超时 ${draft.deployment_timeout}s · 失败自动回滚：${draft.auto_rollback ? '开启' : '关闭'}` : `Timeout ${draft.deployment_timeout}s · Auto rollback: ${draft.auto_rollback ? 'on' : 'off'}`}</span>
@@ -545,17 +548,18 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
         </div>
       </details>
     </SettingsSection>
-  </>
+    </div>
+  </div>
 }
 
 export function SettingsSection({ title, description, headerAction, children }: { title: string; description?: string; headerAction?: ReactNode; children: ReactNode }) {
-  return <section className="section-surface grid w-full min-w-0 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-    <header className="flex min-w-0 flex-col gap-2 self-start">
+  return <section className="section-surface flex w-full min-w-0 flex-col gap-4">
+    <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-1">
         <h3 className="text-sm font-semibold">{title}</h3>
         {description && <InlineHelp label={title}>{description}</InlineHelp>}
       </div>
-      {headerAction && <div className="self-start">{headerAction}</div>}
+      {headerAction && <div className="shrink-0">{headerAction}</div>}
     </header>
     <div className="flex min-w-0 flex-col gap-4">{children}</div>
   </section>
@@ -670,8 +674,8 @@ export function TargetSelector({ nodes, value, zh, onChange }: { nodes: DockerNo
     </span>
   </label>
   return <><div className="flex flex-col gap-3">
-    {preservedSelected.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 text-xs text-amber-700 dark:text-amber-300">{zh ? '筛选外或已停用的既有目标；取消勾选前会继续保留。' : 'Existing targets outside the filter or disabled; retained until explicitly unchecked.'}</p><div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{preservedSelected.map(option)}</div></div>}
-    <div className="grid max-h-72 gap-2.5 overflow-y-auto overscroll-contain sm:grid-cols-2 xl:grid-cols-3">
+    {preservedSelected.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 text-xs text-amber-700 dark:text-amber-300">{zh ? '筛选外或已停用的既有目标；取消勾选前会继续保留。' : 'Existing targets outside the filter or disabled; retained until explicitly unchecked.'}</p><div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">{preservedSelected.map(option)}</div></div>}
+    <div className="grid max-h-72 gap-2.5 overflow-y-auto overscroll-contain sm:grid-cols-2 2xl:grid-cols-3">
       {pagination.items.map((node) => option(node))}
       {enabled.length === 0 && <p className="text-sm text-muted-foreground">{zh ? '当前 Group 筛选下没有已启用节点' : 'No enabled nodes match the current group filter'}</p>}
     </div>
