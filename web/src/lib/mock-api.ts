@@ -399,31 +399,12 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     return clone(nodeGroups[index]) as T
   }
   if (pathname === '/nodes' && method === 'GET') return clone(nodes) as T
-  const agentEngineReplacementMatch = pathname.match(/^\/nodes\/([^/]+)\/agent\/replace-engine$/)
-  if (agentEngineReplacementMatch && method === 'POST') {
-    const node = nodes.find((item) => item.id === agentEngineReplacementMatch[1])
-    if (!node) throw new ApiError('Docker node not found', 20504, 404)
-    if (node.connection_type !== 'agent' || !node.engine_id || body.confirmation !== node.name || body.previous_engine_id !== node.engine_id || typeof body.engine_id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/.test(body.engine_id) || body.engine_id === node.engine_id) throw new ApiError('Confirm the node name and a different Docker Engine ID', 20514, 422)
-    if (nodes.some((item) => item.id !== node.id && item.engine_id === body.engine_id)) throw new ApiError('Docker Engine is already registered', 20514, 422)
-    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
-    node.engine_id = body.engine_id
-    node.engine_version = undefined
-    node.agent_version = undefined
-    node.agent_connected_at = undefined
-    node.last_checked_at = undefined
-    node.last_latency_ms = 0
-    node.status = 'offline'
-    node.last_error = ''
-    node.updated_at = new Date().toISOString()
-    node.agent_enrollment = { node_id: node.id, expires_at: expiresAt }
-    return clone({ node_id: node.id, token: 'c'.repeat(64), expires_at: expiresAt, public_url: 'https://suma.example.com' }) as T
-  }
   if (pathname === '/agent-enrollments' && method === 'POST') {
     const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
     const existing = nodes.find((item) => item.id === body.node_id)
     const id = existing?.id ?? `${String(body.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${nodes.length + 1}`
     if (existing) existing.agent_enrollment = { node_id: id, expires_at: expiresAt }
-    else nodes.push({ id, name: String(body.name || id), connection_type: 'agent', endpoint: `agent://${id}`, tls_mode: 'disabled', enabled: true, status: 'pairing', created_at: now, updated_at: now, group_ids: Array.isArray(body.group_ids) ? body.group_ids.filter((value): value is number => typeof value === 'number') : [], agent_enrollment: { node_id: id, expires_at: expiresAt } })
+    else nodes.push({ id, name: String(body.name || id), connection_type: 'agent', endpoint: `agent://${id}`, tls_mode: 'disabled', enabled: false, status: 'pairing', created_at: now, updated_at: now, group_ids: Array.isArray(body.group_ids) ? body.group_ids.filter((value): value is number => typeof value === 'number') : [], agent_enrollment: { node_id: id, expires_at: expiresAt } })
     syncNodeGroupCounts()
     return clone({ node_id: id, token: 'a'.repeat(64), expires_at: expiresAt, public_url: 'https://suma.example.com' }) as T
   }
@@ -433,8 +414,24 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     if (!node) throw new ApiError('Docker node not found', 20004, 404)
     const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString()
     node.agent_enrollment = { node_id: node.id, expires_at: expiresAt }
-    if (node.connection_type === 'agent') { node.status = 'offline'; node.last_error = 'Agent disconnected' }
+    if (node.connection_type === 'agent') {
+      node.status = node.engine_id ? 'offline' : 'pairing'
+      node.last_error = node.engine_id ? 'Agent disconnected' : ''
+    }
     return clone({ node_id: node.id, token: 'b'.repeat(64), expires_at: expiresAt, public_url: 'https://suma.example.com' }) as T
+  }
+  if (agentEnrollmentMatch && method === 'DELETE' && !agentEnrollmentMatch[2]) {
+    const index = nodes.findIndex((item) => item.id === agentEnrollmentMatch[1])
+    if (index < 0) throw new ApiError('Agent enrollment not found', 20504, 404)
+    const node = nodes[index]
+    const isDraftNew = node.connection_type === 'agent' && !node.engine_id && !node.agent_connected_at
+    if (isDraftNew) {
+      nodes.splice(index, 1)
+      syncNodeGroupCounts()
+    } else {
+      node.agent_enrollment = undefined
+    }
+    return clone({ node_id: node.id }) as T
   }
   const agentRevokeMatch = pathname.match(/^\/nodes\/([^/]+)\/agent\/revoke$/)
   if (agentRevokeMatch && method === 'POST') {
@@ -442,6 +439,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     if (!node) throw new ApiError('Docker node not found', 20004, 404)
     node.status = 'offline'
     node.last_error = 'Agent credential revoked'
+    node.agent_enrollment = undefined
     return clone({ node_id: node.id }) as T
   }
   if (pathname === '/nodes' && method === 'POST') {
@@ -455,7 +453,12 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
   if (nodeRecordMatch) {
     const index = nodes.findIndex((item) => item.id === nodeRecordMatch[1])
     if (index < 0) throw new ApiError('Docker node not found', 20004, 404)
-    if (nodeRecordMatch[2]) return clone(nodes[index]) as T
+    if (nodeRecordMatch[2]) {
+      const target = nodes[index]
+      if (!target.enabled) throw new ApiError('Docker node is disabled', 20007, 503)
+      if (target.status !== 'online') throw new ApiError(target.last_error || 'Agent is offline', 20007, 503)
+      return clone(target) as T
+    }
     if (method === 'PUT') {
       nodes[index] = { ...nodes[index], ...body, id: nodes[index].id, group_ids: Array.isArray(body.group_ids) ? body.group_ids.filter((id): id is number => typeof id === 'number') : nodes[index].group_ids, updated_at: now } as DockerNode
       syncNodeGroupCounts()

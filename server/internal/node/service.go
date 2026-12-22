@@ -56,7 +56,6 @@ type Input struct {
 }
 
 type View struct {
-	EngineChange     *EngineChange        `json:"engine_change,omitempty"`
 	ID               string               `json:"id"`
 	Name             string               `json:"name"`
 	ConnectionType   string               `json:"connection_type"`
@@ -105,8 +104,6 @@ type Service struct {
 	db              *gorm.DB
 	secrets         *secret.Store
 	mu              sync.Mutex
-	engineMu        sync.Mutex
-	changes         map[string]EngineChange // guarded by mu
 	claimMu         sync.Mutex
 	clients         map[string]cachedClient
 	runtimeGates    map[string]chan struct{}
@@ -156,7 +153,7 @@ func (s *Service) Stop() {
 }
 
 func NewService(db *gorm.DB, secrets *secret.Store, bootstrapHost string) (*Service, error) {
-	s := &Service{changes: make(map[string]EngineChange), db: db, secrets: secrets, clients: map[string]cachedClient{}, runtimeGates: map[string]chan struct{}{}, clientRevisions: map[string]uint64{}}
+	s := &Service{db: db, secrets: secrets, clients: map[string]cachedClient{}, runtimeGates: map[string]chan struct{}{}, clientRevisions: map[string]uint64{}}
 	var count int64
 	if err := db.Model(&database.Node{}).Count(&count).Error; err != nil {
 		return nil, err
@@ -241,7 +238,6 @@ func (s *Service) Get(ctx context.Context, id string) (View, error) {
 	if len(enrollment) > 0 {
 		result.AgentEnrollment = agentEnrollmentView(enrollment[0])
 	}
-	s.attachEngineChange(&result)
 	return result, nil
 }
 
@@ -262,7 +258,7 @@ func (s *Service) Create(ctx context.Context, input Input) (View, error) {
 		}
 	}
 	row.ID = id
-	client, info, latency, err := s.connect(ctx, row)
+	client, info, latency, err := s.connect(ctx, row, false)
 	if err != nil {
 		return View{}, err
 	}
@@ -270,11 +266,6 @@ func (s *Service) Create(ctx context.Context, input Input) (View, error) {
 	row.EngineID, row.EngineVersion, row.Status, row.LastLatencyMS = info.ID, info.ServerVersion, "online", latency
 	now := time.Now()
 	row.LastCheckedAt = &now
-	s.engineMu.Lock()
-	defer s.engineMu.Unlock()
-	if err := s.ensureUniqueEngine(ctx, "", info.ID); err != nil {
-		return View{}, err
-	}
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&row).Error; err != nil {
 			return err
@@ -309,7 +300,11 @@ func (s *Service) Update(ctx context.Context, id string, input Input) (View, err
 		}
 	}
 	row.ID, row.CreatedAt = current.ID, current.CreatedAt
-	if current.ConnectionType == ConnectionAgent && input.ConnectionType == ConnectionAgent {
+	connectionUnchanged := current.ConnectionType == row.ConnectionType &&
+		current.Endpoint == row.Endpoint &&
+		current.TLSMode == row.TLSMode &&
+		sameUintPtr(current.TLSCredentialID, row.TLSCredentialID)
+	if (current.ConnectionType == ConnectionAgent && input.ConnectionType == ConnectionAgent) || (connectionUnchanged && (!row.Enabled || current.Enabled)) {
 		if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			if err := tx.Model(&database.Node{}).Where("id = ?", id).Updates(map[string]any{"name": row.Name, "enabled": row.Enabled}).Error; err != nil {
 				return err
@@ -321,21 +316,19 @@ func (s *Service) Update(ctx context.Context, id string, input Input) (View, err
 		}); err != nil {
 			return View{}, err
 		}
-		if !row.Enabled && s.agents != nil {
-			s.agents.Disconnect(id)
+		if !row.Enabled {
+			s.invalidate(id)
+			if current.ConnectionType == ConnectionAgent && s.agents != nil {
+				s.agents.Disconnect(id)
+			}
 		}
 		return s.Get(ctx, id)
 	}
-	client, info, latency, err := s.connect(ctx, row)
+	client, info, latency, err := s.connect(ctx, row, false)
 	if err != nil {
 		return View{}, err
 	}
 	defer client.Close()
-	s.engineMu.Lock()
-	defer s.engineMu.Unlock()
-	if err := s.ensureUniqueEngine(ctx, id, info.ID); err != nil {
-		return View{}, err
-	}
 	now := time.Now()
 	row.EngineID, row.EngineVersion, row.Status, row.LastLatencyMS, row.LastCheckedAt, row.LastError = info.ID, info.ServerVersion, "online", latency, &now, ""
 	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -457,11 +450,6 @@ func (s *Service) Test(ctx context.Context, id string) (docker.Info, error) {
 		return docker.Info{}, err
 	}
 	info, err := client.Info(ctx)
-	if err == nil {
-		s.engineMu.Lock()
-		defer s.engineMu.Unlock()
-		err = s.ensureUniqueEngine(ctx, id, info.ID)
-	}
 	s.recordProbe(id, started, info, err)
 	return info, err
 }
@@ -503,7 +491,7 @@ func (s *Service) Runtime(ctx context.Context, id string) (*docker.Adapter, erro
 	s.mu.Unlock()
 	// Network I/O must not hold the shared cache lock: a slow connection on
 	// one node should not block other cards, including already-cached nodes.
-	client, _, _, err := s.connect(ctx, row)
+	client, _, _, err := s.connect(ctx, row, true)
 	if err != nil {
 		return nil, err
 	}
@@ -739,7 +727,14 @@ func validateEndpoint(connection, endpoint, tlsMode string, credentialID *uint) 
 	return nil
 }
 
-func (s *Service) connect(ctx context.Context, row database.Node) (*docker.Adapter, docker.Info, int64, error) {
+func sameUintPtr(a, b *uint) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func (s *Service) connect(ctx context.Context, row database.Node, requireExistingGrant bool) (*docker.Adapter, docker.Info, int64, error) {
 	var client *docker.Adapter
 	var err error
 	if row.ConnectionType == ConnectionAgent {
@@ -759,16 +754,14 @@ func (s *Service) connect(ctx context.Context, row database.Node) (*docker.Adapt
 		if err := s.db.WithContext(ctx).First(&credential, *row.TLSCredentialID).Error; err != nil {
 			return nil, docker.Info{}, 0, errors.New("Docker TLS credential not found")
 		}
-		var grant int64
-		if err := s.db.WithContext(ctx).Model(&database.DockerTLSCredentialNode{}).Where("credential_id = ? AND node_id = ?", credential.ID, row.ID).Count(&grant).Error; err != nil {
-			return nil, docker.Info{}, 0, err
-		}
-		// New nodes are granted atomically after this preflight, so absence is
-		// accepted until the node row exists. Existing nodes must remain granted.
-		var existing int64
-		_ = s.db.Model(&database.Node{}).Where("id = ?", row.ID).Count(&existing).Error
-		if existing > 0 && grant == 0 {
-			return nil, docker.Info{}, 0, errors.New("Docker TLS credential is not authorized for this node")
+		if requireExistingGrant {
+			var grant int64
+			if err := s.db.WithContext(ctx).Model(&database.DockerTLSCredentialNode{}).Where("credential_id = ? AND node_id = ?", credential.ID, row.ID).Count(&grant).Error; err != nil {
+				return nil, docker.Info{}, 0, err
+			}
+			if grant == 0 {
+				return nil, docker.Info{}, 0, errors.New("Docker TLS credential is not authorized for this node")
+			}
 		}
 		ca, err := s.secrets.Decrypt(credential.CACiphertext)
 		if err != nil {
@@ -801,29 +794,7 @@ func (s *Service) connect(ctx context.Context, row database.Node) (*docker.Adapt
 		_ = client.Close()
 		return nil, docker.Info{}, 0, err
 	}
-	if row.ConnectionType == ConnectionAgent && info.ID != row.EngineID {
-		_ = client.Close()
-		return nil, docker.Info{}, 0, errors.New("Agent Docker Engine ID does not match the node")
-	}
 	return client, info, time.Since(started).Milliseconds(), nil
-}
-
-func (s *Service) ensureUniqueEngine(ctx context.Context, excludeID, engineID string) error {
-	if engineID == "" {
-		return nil
-	}
-	query := s.db.WithContext(ctx).Model(&database.Node{}).Where("engine_id = ?", engineID)
-	if excludeID != "" {
-		query = query.Where("id <> ?", excludeID)
-	}
-	var count int64
-	if err := query.Count(&count).Error; err != nil {
-		return err
-	}
-	if count > 0 {
-		return errors.New("this Docker Engine is already registered")
-	}
-	return nil
 }
 
 func (s *Service) recordProbe(id string, started time.Time, info docker.Info, probeErr error) {
@@ -835,10 +806,6 @@ func (s *Service) recordProbe(id string, started time.Time, info docker.Info, pr
 		updates["status"], updates["last_error"], updates["engine_id"], updates["engine_version"] = "online", "", info.ID, info.ServerVersion
 	}
 	query := s.db.Model(&database.Node{}).Where("id = ? AND NOT (connection_type = ? AND status = ?)", id, ConnectionAgent, "incompatible")
-	if probeErr == nil {
-		// A probe started before replacement must not restore the old identity.
-		query = query.Where("connection_type <> ? OR engine_id = ?", ConnectionAgent, info.ID)
-	}
 	_ = query.UpdateColumns(updates).Error
 }
 
@@ -888,7 +855,6 @@ func (s *Service) views(ctx context.Context, rows []database.Node) ([]View, erro
 	for _, row := range rows {
 		item := view(row, byNode[row.ID])
 		item.AgentEnrollment = enrollmentByNode[row.ID]
-		s.attachEngineChange(&item)
 		result = append(result, item)
 	}
 	return result, nil

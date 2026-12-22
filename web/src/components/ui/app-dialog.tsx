@@ -19,13 +19,16 @@ export function AppDialog() {
   const { t } = useI18n()
   const [value, setValue] = useState('')
   const [checked, setChecked] = useState(false)
+  const [touched, setTouched] = useState(false)
 
   useEffect(() => {
     setValue(request?.input?.initialValue ?? '')
     setChecked(request?.checkbox?.initialChecked ?? false)
+    setTouched(false)
   }, [request])
 
   const valid = (!request?.input || (request.input.requiredValue ? value === request.input.requiredValue : value.trim().length > 0)) && (!request?.checkbox?.required || checked)
+  const showInputError = touched && !valid
   const complete = () => finishDialog(request?.checkbox ? { value: request.input ? value : 'confirmed', checked } : request?.input ? value : 'confirmed')
   const submit = (event: FormEvent) => { event.preventDefault(); if (!request?.choices && valid) complete() }
 
@@ -50,10 +53,10 @@ export function AppDialog() {
               <div className="flex w-full flex-col items-start gap-1.5">
                 <label className="w-full">
                   <span className="mb-1.5 block text-sm font-medium">{request.input.label}</span>
-                  <Input autoFocus value={value} onChange={(event) => setValue(event.target.value)} placeholder={request.input.placeholder} aria-invalid={!valid} />
+                  <Input autoFocus value={value} onChange={(event) => { setTouched(true); setValue(event.target.value) }} placeholder={request.input.placeholder} aria-invalid={showInputError} />
                 </label>
                 {request.input.requiredValue && (
-                  <p className={`text-xs ${valid ? 'text-muted-foreground' : 'text-destructive'}`}>
+                  <p className={`text-xs ${showInputError ? 'text-destructive' : 'text-muted-foreground'}`}>
                     {t('typeToConfirm', { value: request.input.requiredValue })}
                   </p>
                 )}

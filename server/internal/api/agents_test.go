@@ -120,14 +120,6 @@ func TestAgentRevocationDuringControlHandshake(t *testing.T) {
 }
 
 func TestAgentEnrollmentAndDockerRuntimeOverWSS(t *testing.T) {
-	testAgentReconnect(t, false)
-}
-
-func TestConfirmDetectedEngineOverWSS(t *testing.T) {
-	testAgentReconnect(t, true)
-}
-
-func testAgentReconnect(t *testing.T, confirmDetected bool) {
 	gin.SetMode(gin.TestMode)
 	root := t.TempDir()
 	observationID := strings.Repeat("c", 64)
@@ -198,13 +190,6 @@ func testAgentReconnect(t *testing.T, confirmDetected bool) {
 	router.ServeHTTP(unauthorized, unauthorizedRequest)
 	if unauthorized.Code != http.StatusUnauthorized {
 		t.Fatalf("enrollment creation bypassed session: %d", unauthorized.Code)
-	}
-	unauthorizedReplacement := httptest.NewRecorder()
-	unauthorizedReplacementRequest := httptest.NewRequest(http.MethodPost, "/api/v1/nodes/local/agent/replace-engine", strings.NewReader(`{}`))
-	unauthorizedReplacementRequest.Header.Set("Content-Type", "application/json")
-	router.ServeHTTP(unauthorizedReplacement, unauthorizedReplacementRequest)
-	if unauthorizedReplacement.Code != http.StatusUnauthorized {
-		t.Fatalf("Engine replacement bypassed session: %d", unauthorizedReplacement.Code)
 	}
 	if _, err := adminAuth.Initialize(context.Background(), "admin", "admin@example.test", "", "AgentAdmin123!"); err != nil {
 		t.Fatal(err)
@@ -442,6 +427,24 @@ func testAgentReconnect(t *testing.T, confirmDetected bool) {
 			case <-time.After(time.Second):
 				t.Fatal("Agent monitoring event stream not canceled")
 			}
+			// A second machine attempting to use the already-consumed enrollment token
+			// via HTTP must be rejected with 401 and audited without disturbing the online node.
+			replayReq := httptest.NewRequest(http.MethodPost, "/api/v1/agents/enroll", strings.NewReader(`{"protocol":1,"version":"other-host"}`))
+			replayReq.Header.Set("Content-Type", "application/json")
+			replayReq.Header.Set("Authorization", "Bearer "+issued.Token)
+			replayResp := httptest.NewRecorder()
+			router.ServeHTTP(replayResp, replayReq)
+			if replayResp.Code != http.StatusUnauthorized {
+				t.Fatalf("consumed enrollment token accepted by another host: %d %s", replayResp.Code, replayResp.Body.String())
+			}
+			var replayAudit database.AuditLog
+			if err := db.Where("action = ? AND resource_name = ?", "agent.enrollment.replay_rejected", issued.NodeID).First(&replayAudit).Error; err != nil {
+				t.Fatalf("missing replay rejection audit log: %v", err)
+			}
+			if strings.Contains(replayAudit.ResourceName, issued.Token) {
+				t.Fatal("replay audit leaked enrollment token")
+			}
+
 			expiredAt := time.Now().Add(-time.Second)
 			if err := db.Model(&database.AgentEnrollment{}).Where("node_id = ?", issued.NodeID).Update("expires_at", expiredAt).Error; err != nil {
 				t.Fatal(err)
@@ -452,11 +455,41 @@ func testAgentReconnect(t *testing.T, confirmDetected bool) {
 			if info, err := client.Info(context.Background()); err != nil || info.ID != "agent-engine" {
 				t.Fatalf("active Agent lost Docker streams when its token expired: %+v, %v", info, err)
 			}
-			mismatch := database.Node{ID: "old-node", Name: "Old node", ConnectionType: node.ConnectionUnix, Endpoint: "unix:///missing/docker.sock", TLSMode: node.TLSDisabled, AllowedBindRootsJSON: "[]", EngineID: "different-engine", Enabled: true, Status: "offline"}
-			if err := db.Create(&mismatch).Error; err != nil {
+
+			// Reinstalling the host while keeping the persistent credential must
+			// seamlessly reconnect and update EngineID without manual confirmation.
+			_ = control.Close()
+			select {
+			case <-controlClosed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("Agent did not disconnect")
+			}
+			engineID.Store("reinstalled-engine")
+			reconnected, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", headers)
+			if err != nil {
+				t.Fatalf("saved credential failed to reconnect after host reinstall: %v", err)
+			}
+			defer reconnected.Close()
+			reconnectedClosed := serveControl(reconnected, headers)
+			reinstalledDeadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(reinstalledDeadline) {
+				ready, err := nodes.Get(context.Background(), issued.NodeID)
+				if err == nil && ready.Status == "online" && ready.EngineID == "reinstalled-engine" && ready.LastError == "" {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if ready, err := nodes.Get(context.Background(), issued.NodeID); err != nil || ready.Status != "online" || ready.EngineID != "reinstalled-engine" {
+				t.Fatalf("reinstalled host did not seamlessly update Engine ID: %+v, %v", ready, err)
+			}
+
+			// An offline Unix/TCP node can seamlessly migrate in-place to Agent
+			// even when the target host has a different Docker Engine ID.
+			offlineDirect := database.Node{ID: "old-node", Name: "Old node", ConnectionType: node.ConnectionUnix, Endpoint: "unix:///missing/docker.sock", TLSMode: node.TLSDisabled, AllowedBindRootsJSON: "[]", EngineID: "different-engine", Enabled: true, Status: "offline"}
+			if err := db.Create(&offlineDirect).Error; err != nil {
 				t.Fatal(err)
 			}
-			oldEnrollment, err := nodes.IssueAgentEnrollment(context.Background(), node.AgentEnrollmentInput{NodeID: mismatch.ID, Name: mismatch.Name})
+			oldEnrollment, err := nodes.IssueAgentEnrollment(context.Background(), node.AgentEnrollmentInput{NodeID: offlineDirect.ID, Name: offlineDirect.Name})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -464,140 +497,25 @@ func testAgentReconnect(t *testing.T, confirmDetected bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			oldHeaders := http.Header{"Authorization": {"Bearer " + oldSecret}, "X-SUMA-Agent-Node-ID": {mismatch.ID}, "X-SUMA-Agent-Protocol": {"1"}, "X-SUMA-Agent-Version": {"test"}}
+			oldHeaders := http.Header{"Authorization": {"Bearer " + oldSecret}, "X-SUMA-Agent-Node-ID": {offlineDirect.ID}, "X-SUMA-Agent-Protocol": {"1"}, "X-SUMA-Agent-Version": {"test"}}
 			oldControl, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", oldHeaders)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer oldControl.Close()
-			oldControlClosed := make(chan error, 1)
-			go func() {
-				for {
-					_, payload, err := oldControl.ReadMessage()
-					if err != nil {
-						oldControlClosed <- err
-						return
-					}
-					var message struct {
-						Type string `json:"type"`
-						ID   string `json:"id"`
-					}
-					if json.Unmarshal(payload, &message) != nil || message.Type != "open" {
-						return
-					}
-					go func() {
-						backend, err := net.Dial("unix", dockerSocket)
-						if err != nil {
-							return
-						}
-						stream, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/streams/"+message.ID, oldHeaders)
-						if err != nil {
-							_ = backend.Close()
-							return
-						}
-						_ = agentwire.Bridge(context.Background(), backend, stream)
-					}()
-				}
-			}()
-			mismatchDeadline := time.Now().Add(5 * time.Second)
-			for time.Now().Before(mismatchDeadline) {
-				old, _ := nodes.Get(context.Background(), mismatch.ID)
-				if old.AgentEnrollment != nil && old.AgentEnrollment.LastError != "" {
-					if old.ConnectionType != node.ConnectionUnix || old.EngineID != "different-engine" {
-						t.Fatalf("failed migration changed existing node: %+v", old)
-					}
+			serveControl(oldControl, oldHeaders)
+			migratedDeadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(migratedDeadline) {
+				migrated, _ := nodes.Get(context.Background(), offlineDirect.ID)
+				if migrated.ConnectionType == node.ConnectionAgent && migrated.Status == "online" && migrated.EngineID == "reinstalled-engine" {
 					break
 				}
 				time.Sleep(20 * time.Millisecond)
 			}
-			old, _ := nodes.Get(context.Background(), mismatch.ID)
-			if old.AgentEnrollment == nil || old.AgentEnrollment.LastError == "" {
-				t.Fatal("Engine ID mismatch was not reported")
+			if migrated, err := nodes.Get(context.Background(), offlineDirect.ID); err != nil || migrated.ConnectionType != node.ConnectionAgent || migrated.Status != "online" || migrated.EngineID != "reinstalled-engine" {
+				t.Fatalf("offline direct node did not seamlessly migrate to Agent: %+v, %v", migrated, err)
 			}
-			select {
-			case err := <-oldControlClosed:
-				if !websocket.IsCloseError(err, websocket.CloseInternalServerErr) {
-					t.Fatalf("Agent activation failed without a WebSocket close reason: %v", err)
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("Agent activation did not close the control connection")
-			}
-			duplicate, err := nodes.IssueAgentEnrollment(context.Background(), node.AgentEnrollmentInput{Name: "Duplicate Engine"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, duplicateSecret, err := nodes.ClaimAgentEnrollment(context.Background(), duplicate.Token, agentwire.ProtocolVersion)
-			if err != nil {
-				t.Fatal(err)
-			}
-			duplicateHeaders := http.Header{"Authorization": {"Bearer " + duplicateSecret}, "X-SUMA-Agent-Node-ID": {duplicate.NodeID}, "X-SUMA-Agent-Protocol": {"1"}, "X-SUMA-Agent-Version": {"test"}}
-			duplicateControl, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", duplicateHeaders)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer duplicateControl.Close()
-			go func() {
-				for {
-					_, payload, err := duplicateControl.ReadMessage()
-					if err != nil {
-						return
-					}
-					var message struct {
-						Type string `json:"type"`
-						ID   string `json:"id"`
-					}
-					if json.Unmarshal(payload, &message) != nil || message.Type != "open" {
-						return
-					}
-					go func() {
-						backend, err := net.Dial("unix", dockerSocket)
-						if err != nil {
-							return
-						}
-						stream, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/streams/"+message.ID, duplicateHeaders)
-						if err != nil {
-							_ = backend.Close()
-							return
-						}
-						_ = agentwire.Bridge(context.Background(), backend, stream)
-					}()
-				}
-			}()
-			duplicateDeadline := time.Now().Add(5 * time.Second)
-			for time.Now().Before(duplicateDeadline) {
-				view, _ := nodes.Get(context.Background(), duplicate.NodeID)
-				if view.AgentEnrollment != nil && view.AgentEnrollment.LastError != "" {
-					if view.Status != "pairing" || view.EngineID != "" || !strings.Contains(view.AgentEnrollment.LastError, "already registered") {
-						first, _ := nodes.Get(context.Background(), issued.NodeID)
-						t.Fatalf("duplicate Engine activation changed node: %+v, enrollment error: %q, first node: %+v", view, view.AgentEnrollment.LastError, first)
-					}
-					break
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-			duplicateView, _ := nodes.Get(context.Background(), duplicate.NodeID)
-			if duplicateView.AgentEnrollment == nil || duplicateView.AgentEnrollment.LastError == "" {
-				t.Fatal("duplicate Engine ID was not rejected")
-			}
-			_ = control.Close()
-			select {
-			case <-controlClosed:
-			case <-time.After(5 * time.Second):
-				t.Fatal("Agent did not disconnect")
-			}
-			reconnected, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", headers)
-			if err != nil {
-				t.Fatalf("saved credential failed to reconnect after token expiry: %v", err)
-			}
-			defer reconnected.Close()
-			reconnectedClosed := serveControl(reconnected, headers)
-			reconnectDeadline := time.Now().Add(5 * time.Second)
-			for !hub.Connected(issued.NodeID) && time.Now().Before(reconnectDeadline) {
-				time.Sleep(20 * time.Millisecond)
-			}
-			if info, err := client.Info(context.Background()); err != nil || info.ID != "agent-engine" {
-				t.Fatalf("Docker runtime failed after reconnect: %+v, %v", info, err)
-			}
+
 			revoked := adminRequest(http.MethodPost, "/api/v1/nodes/"+issued.NodeID+"/agent/revoke", "")
 			if revoked.Code != http.StatusOK {
 				t.Fatalf("revoke Agent: %d %s", revoked.Code, revoked.Body.String())
@@ -615,81 +533,30 @@ func testAgentReconnect(t *testing.T, confirmDetected bool) {
 					t.Fatalf("revoked credential rejection for %s: response=%v, err=%v", path, response, err)
 				}
 			}
-			replacementPath := "/api/v1/nodes/" + issued.NodeID + "/agent/replace-engine"
-			badReplacement := adminRequest(http.MethodPost, replacementPath, `{"previous_engine_id":"agent-engine","engine_id":"replacement-engine","confirmation":"wrong-name"}`)
-			if badReplacement.Code != http.StatusUnprocessableEntity {
-				t.Fatalf("unconfirmed Engine replacement accepted: %d %s", badReplacement.Code, badReplacement.Body.String())
-			}
-			replacement := adminRequest(http.MethodPost, replacementPath, `{"previous_engine_id":"agent-engine","engine_id":"replacement-engine","confirmation":"edge"}`)
-			if replacement.Code != http.StatusCreated || replacement.Header().Get("Cache-Control") != "no-store" {
-				t.Fatalf("Engine replacement failed: %d %s", replacement.Code, replacement.Body.String())
+
+			// Re-pairing a replaced server via reissue revokes the old credential and
+			// brings the new Engine online seamlessly while preserving node identity.
+			reissuedPair := adminRequest(http.MethodPost, "/api/v1/agent-enrollments/"+issued.NodeID+"/reissue", "")
+			if reissuedPair.Code != http.StatusOK || reissuedPair.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("reissue for replacement host failed: %d %s", reissuedPair.Code, reissuedPair.Body.String())
 			}
 			var replaced struct {
 				Data node.AgentEnrollmentView `json:"data"`
 			}
-			if err := json.Unmarshal(replacement.Body.Bytes(), &replaced); err != nil || replaced.Data.NodeID != issued.NodeID || len(replaced.Data.Token) != 64 {
-				t.Fatalf("replacement lost node identity: %v", err)
-			}
-			stale := adminRequest(http.MethodPost, replacementPath, `{"previous_engine_id":"agent-engine","engine_id":"other-engine","confirmation":"edge"}`)
-			if stale.Code != http.StatusUnprocessableEntity {
-				t.Fatal("stale replacement request was accepted")
-			}
-			var auditRow database.AuditLog
-			if err := db.Where("action = ?", "agent.engine.replace").First(&auditRow).Error; err != nil || !strings.Contains(auditRow.ResourceName, "agent-engine -> replacement-engine") || strings.Contains(auditRow.ResourceName, replaced.Data.Token) {
-				t.Fatalf("replacement audit missing identity evidence or exposed token: %+v %v", auditRow, err)
+			if err := json.Unmarshal(reissuedPair.Body.Bytes(), &replaced); err != nil || replaced.Data.NodeID != issued.NodeID || len(replaced.Data.Token) != 64 {
+				t.Fatalf("reissue lost node identity: %v", err)
 			}
 			_, replacementCredential, err := nodes.ClaimAgentEnrollment(context.Background(), replaced.Data.Token, agentwire.ProtocolVersion)
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Second host trying to reuse the reissued token must fail.
+			if _, _, err := nodes.ClaimAgentEnrollment(context.Background(), replaced.Data.Token, agentwire.ProtocolVersion); err == nil {
+				t.Fatal("reissued enrollment token was accepted twice")
+			}
+			engineID.Store("replacement-host-engine")
 			replacementHeaders := headers.Clone()
 			replacementHeaders.Set("Authorization", "Bearer "+replacementCredential)
-			wrongEngine, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", replacementHeaders)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer wrongEngine.Close()
-			wrongClosed := serveControl(wrongEngine, replacementHeaders)
-			select {
-			case <-wrongClosed:
-			case <-time.After(5 * time.Second):
-				t.Fatal("replacement accepted an unconfirmed Engine")
-			}
-			failed, err := nodes.Get(context.Background(), issued.NodeID)
-			if err != nil || failed.EngineID != "replacement-engine" || failed.Status == "online" || failed.AgentEnrollment == nil || !strings.Contains(failed.AgentEnrollment.LastError, "does not match") {
-				t.Fatalf("replacement bypassed Engine verification: %+v %v", failed, err)
-			}
-			expectedEngine := "replacement-engine"
-			if confirmDetected {
-				expectedEngine = "agent-engine"
-				if failed.EngineChange == nil || failed.EngineChange.EngineID != "agent-engine" {
-					t.Fatal("missing detected Engine")
-				}
-				confirmPath := "/api/v1/nodes/" + issued.NodeID + "/agent/confirm-engine"
-				body, err := json.Marshal(failed.EngineChange)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if strings.Contains(string(body), replacementCredential) {
-					t.Fatal("credential exposed in observation")
-				}
-				if invalid := adminRequest(http.MethodPost, confirmPath, strings.Replace(string(body), "agent-engine", "other-engine", 1)); invalid.Code != 409 {
-					t.Fatal("unobserved engine accepted")
-				}
-				if confirmed := adminRequest(http.MethodPost, confirmPath, string(body)); confirmed.Code != 200 {
-					t.Fatalf("confirmation failed: %d %s", confirmed.Code, confirmed.Body.String())
-				}
-				if repeat := adminRequest(http.MethodPost, confirmPath, string(body)); repeat.Code != 409 {
-					t.Fatal("duplicate confirmation accepted")
-				}
-
-				var confirmationAudit database.AuditLog
-				if err := db.Where("action = ?", "agent.engine.confirm").First(&confirmationAudit).Error; err != nil || !strings.Contains(confirmationAudit.ResourceName, "replacement-engine -> agent-engine") {
-					t.Fatal("missing confirmation audit")
-				}
-			} else {
-				engineID.Store(expectedEngine)
-			}
 			replacementControl, _, err := websocket.DefaultDialer.Dial(address+"/ws/agents/control", replacementHeaders)
 			if err != nil {
 				t.Fatal(err)
@@ -699,20 +566,20 @@ func testAgentReconnect(t *testing.T, confirmDetected bool) {
 			deadline := time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
 				ready, err := nodes.Get(context.Background(), issued.NodeID)
-				if err == nil && ready.Status == "online" && ready.EngineID == expectedEngine && ready.AgentEnrollment != nil && ready.AgentEnrollment.LastError == "" {
+				if err == nil && ready.Status == "online" && ready.EngineID == "replacement-host-engine" && ready.LastError == "" && ready.AgentEnrollment != nil && ready.AgentEnrollment.LastError == "" {
 					runtime, err := nodes.Runtime(context.Background(), issued.NodeID)
 					if err != nil {
 						t.Fatal(err)
 					}
 					defer runtime.Close()
-					if info, err := runtime.Info(context.Background()); err != nil || info.ID != expectedEngine {
+					if info, err := runtime.Info(context.Background()); err != nil || info.ID != "replacement-host-engine" {
 						t.Fatalf("replacement runtime failed: %+v %v", info, err)
 					}
 					return
 				}
 				time.Sleep(20 * time.Millisecond)
 			}
-			t.Fatal("confirmed replacement Engine did not go online")
+			t.Fatal("replacement host did not seamlessly go online")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

@@ -194,3 +194,42 @@ func TestBootstrapPreservesExplicitDeliveryTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestOfflineDirectNodeAllowsMetadataUpdateAndDisable(t *testing.T) {
+	db, err := testutil.Open(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := secret.Open(filepath.Join(t.TempDir(), "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewService(db, store, "unix:///var/run/docker.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	group, err := service.CreateGroup(context.Background(), GroupInput{Name: "Maintenance"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offline := database.Node{ID: "offline-unix", Name: "Offline Unix", ConnectionType: ConnectionUnix, Endpoint: "unix:///missing/docker.sock", TLSMode: TLSDisabled, AllowedBindRootsJSON: "[]", Enabled: true, Status: "offline"}
+	if err := db.Create(&offline).Error; err != nil {
+		t.Fatal(err)
+	}
+	groupIDs := []uint{group.ID}
+	updated, err := service.Update(context.Background(), offline.ID, Input{
+		Name:           "Offline Unix Renamed",
+		ConnectionType: ConnectionUnix,
+		Endpoint:       offline.Endpoint,
+		TLSMode:        TLSDisabled,
+		Enabled:        false,
+		GroupIDs:       &groupIDs,
+	})
+	if err != nil {
+		t.Fatalf("offline metadata update failed: %v", err)
+	}
+	if updated.Name != "Offline Unix Renamed" || updated.Enabled || len(updated.GroupIDs) != 1 || updated.GroupIDs[0] != group.ID {
+		t.Fatalf("unexpected offline update result: %+v", updated)
+	}
+}

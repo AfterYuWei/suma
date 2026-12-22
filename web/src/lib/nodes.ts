@@ -9,7 +9,6 @@ export interface DockerNode {
   tls_credential_id?: number
   enabled: boolean
   engine_id?: string
-  engine_change?: { id: string; previous_engine_id: string; engine_id: string }
   engine_version?: string
   status: 'unknown' | 'pairing' | 'online' | 'offline' | 'incompatible'
   agent_version?: string
@@ -75,4 +74,39 @@ export function defaultDockerNode(nodes: DockerNode[], currentID: string) {
     ?? nodes.find(node => node.enabled && node.connection_type === 'unix')
     ?? nodes.find(node => node.enabled)
     ?? nodes[0]
+}
+
+export function formatNodeError(raw: string | undefined, zh: boolean): string {
+  if (!raw) return ''
+  if (!zh) return raw
+  const normalized = raw.trim()
+  if (normalized === 'Agent disconnected') return 'Agent 已断开连接'
+  if (normalized === 'Agent credential revoked') return 'Agent 凭据已撤销，请重新配对'
+  if (normalized === 'Agent is offline') return 'Agent 当前离线'
+  if (normalized === 'Docker node is disabled') return '该节点已停用'
+  if (normalized === 'Agent node is disabled') return '该 Agent 节点已停用'
+  if (normalized.includes('protocol version is incompatible')) return 'Agent 协议版本不兼容，请升级 Agent 镜像后重启'
+  if (normalized.includes('enrollment token has expired or was used')) return '配对令牌已过期或已被使用'
+  return normalized
+}
+
+export function isAllowedPlaintextTCPHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (!normalized) return false
+  if (normalized === 'localhost' || normalized === '::1') return true
+  const ipv4 = normalized.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (ipv4) {
+    const octets = ipv4.slice(1).map(Number)
+    if (octets.some((octet) => octet < 0 || octet > 255)) return false
+    const [a, b] = octets
+    if (a === 127) return true
+    if (a === 10) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 100 && b >= 64 && b <= 127) return true // Tailscale CGNAT 100.64.0.0/10
+    return false
+  }
+  // IPv6 Unique Local (fc00::/7, including Tailscale fd7a:115c:a1e0::/48)
+  if (normalized.includes(':') && /^(fc|fd)[0-9a-f]{2}:/i.test(normalized)) return true
+  return false
 }

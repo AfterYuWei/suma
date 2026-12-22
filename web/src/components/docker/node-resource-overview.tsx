@@ -21,7 +21,10 @@ const NodeTrend = lazy(() => import('../../features/overview/node-trends').then(
 type NodeOverview = ReturnType<typeof useNodeOverview>
 
 function nodeStatus({ node, loading }: NodeOverview, zh: boolean) {
-  if (!node.enabled) return { label: zh ? '已禁用' : 'Disabled', dot: 'bg-foreground/30' }
+  if (!node.enabled && node.status !== 'pairing') return { label: zh ? '已禁用' : 'Disabled', dot: 'bg-foreground/30' }
+  if (node.status === 'pairing') return { label: zh ? '配对中' : 'Pairing', dot: 'bg-amber-500' }
+  if (node.status === 'incompatible') return { label: zh ? '版本不兼容' : 'Incompatible', dot: 'bg-destructive' }
+  if (node.status === 'offline') return { label: zh ? '离线' : 'Offline', dot: 'bg-destructive' }
   if (loading.info) return { label: zh ? '连接中' : 'Connecting', dot: 'bg-amber-500' }
   if (node.status === 'online') return { label: zh ? '在线' : 'Online', dot: 'bg-emerald-500' }
   return { label: zh ? '离线' : 'Offline', dot: 'bg-destructive' }

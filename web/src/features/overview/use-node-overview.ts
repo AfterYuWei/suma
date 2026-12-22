@@ -42,6 +42,7 @@ export function useNodeOverview(metadata: DockerNode, size: NodeMetricProfile) {
     return () => window.clearInterval(timer)
   }, [])
   const record = (point: NodeMetricPoint) => client.setQueryData<NodeMetricPoint[]>(historyKey, old => appendNodeHistory(old ?? [], point))
+  const knownUnavailable = metadata.status === 'offline' || metadata.status === 'pairing' || metadata.status === 'incompatible'
   const info = useQuery({
     ...refreshOptions,
     queryKey: ['node-overview-info', ...identity],
@@ -49,9 +50,9 @@ export function useNodeOverview(metadata: DockerNode, size: NodeMetricProfile) {
       try { return await api<NodeInfo>(nodePath(metadata.id, '/overview/info'), { signal }) }
       catch (error) { if (!signal.aborted) record({ time: Date.now(), cpu: null, memory: null }); throw error }
     },
-    enabled: metadata.enabled,
+    enabled: metadata.enabled && !knownUnavailable,
   })
-  const enabled = metadata.enabled && info.isSuccess
+  const enabled = metadata.enabled && !knownUnavailable && info.isSuccess
   const metrics = useQuery({
     ...refreshOptions,
     queryKey: ['node-overview-metrics', ...identity, size],
@@ -68,7 +69,7 @@ export function useNodeOverview(metadata: DockerNode, size: NodeMetricProfile) {
   const stale = metrics.dataUpdatedAt > 0 && now - metrics.dataUpdatedAt > nodeSampleTimeout
   const node: FleetNode = {
     ...metadata,
-    status: metadata.enabled ? info.isError ? 'offline' : details ? 'online' : 'unknown' : metadata.status,
+    status: !metadata.enabled || knownUnavailable ? metadata.status : info.isError ? 'offline' : details ? 'online' : 'unknown',
     hostname: details?.name,
     os: details?.operating_system,
     os_version: details?.os_version,
@@ -102,8 +103,8 @@ export function useNodeOverview(metadata: DockerNode, size: NodeMetricProfile) {
   const points = useMemo(() => visibleNodeHistory(history.data ?? emptyHistory, now), [history.data, now])
   return {
     node, points, stale,
-    loading: { info: metadata.enabled && info.isPending, metrics: metadata.enabled && !info.isError && metrics.isPending },
-    errors: { info: info.isError, metrics: enabled && metrics.isError },
+    loading: { info: metadata.enabled && !knownUnavailable && info.isPending, metrics: metadata.enabled && !knownUnavailable && !info.isError && metrics.isPending },
+    errors: { info: !knownUnavailable && info.isError, metrics: enabled && metrics.isError },
     retry: { info: () => void info.refetch(), metrics: () => void metrics.refetch() },
   }
 }

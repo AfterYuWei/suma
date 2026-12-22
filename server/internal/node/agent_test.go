@@ -276,7 +276,7 @@ func TestReissueConnectedAgentRequiresNewTokenOnReconnect(t *testing.T) {
 	}
 }
 
-func TestAgentEngineReplacementPreservesNodeData(t *testing.T) {
+func TestAgentReissuePreservesNodeDataAndRollsBackOnError(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		t.Run(fmt.Sprintf("enabled=%t", enabled), func(t *testing.T) {
 			service := agentTestService(t)
@@ -289,7 +289,7 @@ func TestAgentEngineReplacementPreservesNodeData(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := service.db.Model(&database.Node{}).Where("id = ?", issued.NodeID).Updates(map[string]any{"engine_id": "old-engine", "engine_version": "old-version", "enabled": enabled, "status": "offline", "agent_connected_at": time.Now(), "agent_version": "old-agent", "allowed_bind_roots_json": `["/srv/data"]`}).Error; err != nil {
+			if err := service.db.Model(&database.Node{}).Where("id = ?", issued.NodeID).Updates(map[string]any{"engine_id": "old-engine", "engine_version": "old-version", "enabled": enabled, "status": "offline", "last_error": "Agent credential revoked", "agent_connected_at": time.Now(), "agent_version": "old-agent", "allowed_bind_roots_json": `["/srv/data"]`}).Error; err != nil {
 				t.Fatal(err)
 			}
 			before, err := service.Get(ctx, issued.NodeID)
@@ -320,18 +320,32 @@ func TestAgentEngineReplacementPreservesNodeData(t *testing.T) {
 				}
 				snapshots[table] = snapshot
 			}
-			replacement := &AgentEngineReplacementInput{PreviousEngineID: "old-engine", EngineID: "new-engine", Confirmation: before.Name}
-			reissued, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: before.ID, Name: before.Name, Replacement: replacement})
+			// A pairing write failure must roll back revocation.
+			if err := service.db.Callback().Create().Before("gorm:create").Register("test:fail_reissue_enrollment", func(tx *gorm.DB) {
+				if tx.Statement.Table == "agent_enrollments" {
+					tx.AddError(errors.New("test enrollment write failed"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: before.ID, Name: before.Name}); err == nil {
+				t.Fatal("failed enrollment write accepted")
+			}
+			_ = service.db.Callback().Create().Remove("test:fail_reissue_enrollment")
+			if err := service.AuthenticateAgent(ctx, before.ID, oldCredential, agentwire.ProtocolVersion); err != nil {
+				t.Fatalf("failed reissue revoked original credential: %v", err)
+			}
+
+			reissued, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: before.ID, Name: before.Name})
 			if err != nil {
 				t.Fatal(err)
 			}
-			service.recordProbe(before.ID, time.Now(), docker.Info{ID: "old-engine", ServerVersion: "old-version"}, nil)
 			after, err := service.Get(ctx, before.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if after.ID != before.ID || after.Name != before.Name || !after.CreatedAt.Equal(before.CreatedAt) || after.Enabled != enabled || after.EngineID != "new-engine" || after.Status != "offline" || after.EngineVersion != "" || after.AgentConnectedAt != nil || after.AgentVersion != "" {
-				t.Fatalf("unexpected replacement node: %+v", after)
+			if after.ID != before.ID || after.Name != before.Name || !after.CreatedAt.Equal(before.CreatedAt) || after.Enabled != enabled || after.Status != "offline" || after.LastError != "" {
+				t.Fatalf("unexpected reissued node: %+v", after)
 			}
 			var saved database.Node
 			if err := service.db.First(&saved, "id = ?", before.ID).Error; err != nil || saved.AllowedBindRootsJSON != `["/srv/data"]` {
@@ -344,14 +358,14 @@ func TestAgentEngineReplacementPreservesNodeData(t *testing.T) {
 				}
 			}
 			if err := service.AuthenticateAgent(ctx, before.ID, oldCredential, agentwire.ProtocolVersion); err == nil {
-				t.Fatal("replacement retained old Agent credential")
+				t.Fatal("reissue retained old Agent credential")
 			}
 			if _, _, err := service.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion); err == nil {
-				t.Fatal("replacement retained old token")
+				t.Fatal("reissue retained old token")
 			}
 			id, credential, err := service.ClaimAgentEnrollment(ctx, reissued.Token, agentwire.ProtocolVersion)
 			if err != nil || id != before.ID {
-				t.Fatalf("replacement pairing lost node identity: %s %v", id, err)
+				t.Fatalf("reissue pairing lost node identity: %s %v", id, err)
 			}
 			if err := service.AuthenticateAgent(ctx, id, credential, agentwire.ProtocolVersion); err != nil {
 				t.Fatal(err)
@@ -360,119 +374,55 @@ func TestAgentEngineReplacementPreservesNodeData(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := service.Get(ctx, id); err != nil {
-				t.Fatal("cancel removed an existing replacement node")
+				t.Fatal("cancel removed an existing node")
 			}
 		})
 	}
 }
 
-func TestAgentEngineReplacementRejectsUnconfirmedChanges(t *testing.T) {
+func TestAgentConsumedTokenReplayRejectedWithoutSideEffects(t *testing.T) {
 	service := agentTestService(t)
 	ctx := context.Background()
-	issued, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{Name: "HuaWeiCloud"})
+	issued, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{Name: "SingleUse"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, credential, err := service.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion)
+	id, credential, err := service.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.db.Model(&database.Node{}).Where("id = ?", issued.NodeID).Update("engine_id", "old-engine").Error; err != nil {
+	if err := service.db.Model(&database.Node{}).Where("id = ?", id).Updates(map[string]any{"enabled": true, "status": "online", "engine_id": "host-a-engine", "last_error": ""}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := service.db.Model(&database.Node{}).Where("id = ?", "local").Update("engine_id", "registered-engine").Error; err != nil {
-		t.Fatal(err)
+	// Another host attempting to claim the already-used token must be rejected
+	// without disturbing the online node or its credential.
+	_, _, replayErr := service.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion)
+	var replay *AgentEnrollmentReplayError
+	if !errors.As(replayErr, &replay) || replay.NodeID != id {
+		t.Fatalf("expected AgentEnrollmentReplayError for %s, got %v", id, replayErr)
 	}
-	for _, input := range []AgentEngineReplacementInput{
-		{PreviousEngineID: "old-engine", EngineID: "new-engine", Confirmation: "wrong-name"},
-		{PreviousEngineID: "stale-engine", EngineID: "new-engine", Confirmation: "HuaWeiCloud"},
-		{PreviousEngineID: "old-engine", EngineID: "old-engine", Confirmation: "HuaWeiCloud"},
-		{PreviousEngineID: "old-engine", EngineID: "registered-engine", Confirmation: "HuaWeiCloud"},
-		{PreviousEngineID: "old-engine", EngineID: "", Confirmation: "HuaWeiCloud"},
-		{PreviousEngineID: "old-engine", EngineID: "bad\nengine", Confirmation: "HuaWeiCloud"},
-		{PreviousEngineID: "old-engine", EngineID: strings.Repeat("x", 129), Confirmation: "HuaWeiCloud"},
-	} {
-		if _, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: issued.NodeID, Name: "HuaWeiCloud", Replacement: &input}); err == nil {
-			t.Fatalf("unconfirmed replacement accepted: %+v", input)
-		}
+	// Even a replay with an incompatible protocol version must not mark the online node incompatible.
+	if _, _, err := service.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion+1); !errors.Is(err, ErrAgentProtocol) {
+		t.Fatalf("expected protocol rejection, got %v", err)
 	}
-	if _, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: "local", Name: "Local", Replacement: &AgentEngineReplacementInput{PreviousEngineID: "registered-engine", EngineID: "new-engine", Confirmation: "Local"}}); err == nil {
-		t.Fatal("direct node accepted Agent Engine replacement")
+	view, err := service.Get(ctx, id)
+	if err != nil || view.Status != "online" || view.LastError != "" || view.EngineID != "host-a-engine" {
+		t.Fatalf("replay attempt altered online node state: %+v, %v", view, err)
 	}
-	if err := service.AuthenticateAgent(ctx, issued.NodeID, credential, agentwire.ProtocolVersion); err != nil {
-		t.Fatalf("rejected change revoked original credential: %v", err)
-	}
-	view, err := service.Get(ctx, issued.NodeID)
-	if err != nil || view.EngineID != "old-engine" {
-		t.Fatalf("rejected change modified node: %+v %v", view, err)
-	}
-
-	// A pairing write failure must roll back both the identity change and revocation.
-	if err := service.db.Callback().Create().Before("gorm:create").Register("test:fail_replacement_enrollment", func(tx *gorm.DB) {
-		if tx.Statement.Table == "agent_enrollments" {
-			tx.AddError(errors.New("test enrollment write failed"))
-		}
-	}); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { service.db.Callback().Create().Remove("test:fail_replacement_enrollment") })
-	if _, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: issued.NodeID, Name: "HuaWeiCloud", Replacement: &AgentEngineReplacementInput{PreviousEngineID: "old-engine", EngineID: "new-engine", Confirmation: "HuaWeiCloud"}}); err == nil {
-		t.Fatal("failed enrollment write accepted")
-	}
-	view, err = service.Get(ctx, issued.NodeID)
-	if err != nil || view.EngineID != "old-engine" {
-		t.Fatalf("failed replacement was not rolled back: %+v %v", view, err)
-	}
-	if err := service.AuthenticateAgent(ctx, issued.NodeID, credential, agentwire.ProtocolVersion); err != nil {
-		t.Fatalf("failed replacement revoked original credential: %v", err)
+	if err := service.AuthenticateAgent(ctx, id, credential, agentwire.ProtocolVersion); err != nil {
+		t.Fatalf("replay attempt broke active Agent credential: %v", err)
 	}
 }
 
-func TestAgentEngineConfirmationRequiresFreshAuthenticatedObservation(t *testing.T) {
-	s := agentTestService(t)
+func TestOfflineDirectNodeCanIssueAgentMigration(t *testing.T) {
+	service := agentTestService(t)
 	ctx := context.Background()
-	issued, err := s.IssueAgentEnrollment(ctx, AgentEnrollmentInput{Name: "Edge"})
-	if err != nil {
+	offline := database.Node{ID: "offline-tcp", Name: "Offline TCP", ConnectionType: ConnectionTCP, Endpoint: "tcp://127.0.0.1:1", TLSMode: TLSDisabled, AllowedBindRootsJSON: "[]", Enabled: true, Status: "offline"}
+	if err := service.db.Create(&offline).Error; err != nil {
 		t.Fatal(err)
 	}
-	id, credential, err := s.ClaimAgentEnrollment(ctx, issued.Token, agentwire.ProtocolVersion)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.db.Model(&database.Node{}).Where("id = ?", id).Updates(map[string]any{"enabled": true, "engine_id": "old", "status": "offline"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := s.db.Model(&database.Node{}).Where("id = ?", "local").Update("engine_id", "occupied").Error; err != nil {
-		t.Fatal(err)
-	}
-	s.agentActivationError(id, errors.New(engineMismatch))
-	change := EngineChange{ID: "observation", PreviousEngineID: "old", EngineID: "new", credentialHash: hashSecret(credential), expires: time.Now().Add(time.Minute)}
-	for _, tc := range []struct {
-		name   string
-		modify func(*EngineChange)
-	}{
-		{"expired", func(c *EngineChange) { c.expires = time.Now().Add(-time.Minute) }},
-		{"different credential", func(c *EngineChange) { c.credentialHash = hashSecret("different") }},
-		{"occupied", func(c *EngineChange) { c.EngineID = "occupied" }},
-		{"previous binding changed", func(c *EngineChange) { c.PreviousEngineID = "stale" }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			candidate := change
-			tc.modify(&candidate)
-			s.changes[id] = candidate
-			if err := s.ConfirmEngineChange(ctx, id, candidate); err == nil {
-				t.Fatal("unexpected acceptance")
-			}
-			if v, err := s.Get(ctx, id); err != nil || v.EngineID != "old" {
-				t.Fatalf("binding changed: %+v %v", v, err)
-			}
-		})
-	}
-	s.changes[id] = change
-	if err := s.RevokeAgent(ctx, id); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.ConfirmEngineChange(ctx, id, change); err == nil {
-		t.Fatal("revoked Agent accepted")
+	issued, err := service.IssueAgentEnrollment(ctx, AgentEnrollmentInput{NodeID: offline.ID, Name: offline.Name})
+	if err != nil || issued.NodeID != offline.ID || len(issued.Token) != 64 {
+		t.Fatalf("offline direct node migration failed: %+v, %v", issued, err)
 	}
 }

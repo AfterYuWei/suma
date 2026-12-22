@@ -113,12 +113,15 @@ func run(logger *slog.Logger) error {
 		var unauthorized *authError
 		if errors.As(err, &unauthorized) {
 			if token := enrollmentToken(); token != "" {
-				if replacement, enrollErr := enroll(httpClient, base, token); enrollErr == nil {
-					if saveErr := saveIdentity(credentialPath, replacement); saveErr == nil {
-						id, backoff = replacement, time.Second
-						logger.Info("agent paired again", "node_id", id.NodeID)
-						continue
-					}
+				replacement, enrollErr := enroll(httpClient, base, token)
+				if enrollErr != nil {
+					logger.Warn("agent re-enrollment failed", "error", enrollErr)
+				} else if saveErr := saveIdentity(credentialPath, replacement); saveErr != nil {
+					logger.Warn("failed to persist agent identity", "error", saveErr)
+				} else {
+					id, backoff = replacement, time.Second
+					logger.Info("agent paired again", "node_id", id.NodeID)
+					continue
 				}
 			}
 		}
@@ -206,6 +209,11 @@ func enroll(client *http.Client, base *url.URL, token string) (identity, error) 
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		var failed envelope
+		_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&failed)
+		if failed.Message != "" {
+			return identity{}, fmt.Errorf("Agent enrollment rejected: HTTP %d (%s)", response.StatusCode, failed.Message)
+		}
 		return identity{}, fmt.Errorf("Agent enrollment rejected: HTTP %d", response.StatusCode)
 	}
 	var result envelope

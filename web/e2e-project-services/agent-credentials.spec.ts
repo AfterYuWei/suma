@@ -10,7 +10,7 @@ for (const language of ['en-US', 'zh-CN']) {
       id: 'local', name: 'paired-edge', connection_type: 'agent', endpoint: 'agent://local',
       tls_mode: 'disabled', enabled: true, engine_id: 'engine-edge', status: 'online',
       created_at: past, updated_at: past, group_ids: [], agent_connected_at: past,
-      agent_enrollment: { node_id: 'local', expires_at: past, consumed_at: past }
+      agent_enrollment: { node_id: 'local', expires_at: past, consumed_at: past },
     }
     const writes: string[] = []
     const errors: string[] = []
@@ -32,11 +32,13 @@ for (const language of ['en-US', 'zh-CN']) {
       else if (path === '/notifications/inbox') data = { items: [], unread: 0 }
       else if (path.endsWith('/reissue')) {
         node.status = 'offline'
+        node.last_error = ''
         node.agent_enrollment = { node_id: node.id, expires_at: new Date(now + 10 * 60_000).toISOString() }
         data = { ...node.agent_enrollment, token: 'a'.repeat(64), public_url: 'https://suma.example.com' }
       } else if (path.endsWith('/agent/revoke')) {
         node.status = 'offline'
         node.last_error = 'Agent credential revoked'
+        node.agent_enrollment = undefined
         data = { node_id: node.id }
       }
       await route.fulfill({ json: { code: 0, message: '', data } })
@@ -44,33 +46,44 @@ for (const language of ['en-US', 'zh-CN']) {
     await page.goto('/nodes')
     await expect(page.getByRole('cell', { name: /paired-edge/ })).toBeVisible()
     await expect(page.getByText(/配对令牌已过期|Pairing token expired/)).toHaveCount(0)
-    const refresh = page.getByRole('button', { name: zh ? '手动刷新配对令牌' : 'Refresh pairing token manually', exact: true })
-    await refresh.click()
-    const confirmation = page.getByRole('dialog', { name: zh ? '刷新配对令牌？' : 'Refresh pairing token?' })
-    await expect(confirmation).toContainText(zh ? '旧 Agent 凭据将立即失效' : 'old Agent credential is revoked immediately')
+
+    const more = page.getByRole('button', { name: zh ? '更多操作：paired-edge' : 'More actions for paired-edge', exact: true })
+    await more.click()
+    await page.getByRole('menuitem', { name: zh ? '重新配对 / 换机重连' : 'Re-pair / replace host', exact: true }).click()
+    const confirmation = page.getByRole('dialog', { name: zh ? '重新配对 / 换机重连 paired-edge？' : 'Re-pair / replace host for paired-edge?' })
+    await expect(confirmation).toContainText(zh ? '旧 Agent 凭据将立即吊销并断开' : 'old Agent credential is revoked immediately')
     await confirmation.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click()
     expect(writes).toEqual([])
-    await refresh.click()
-    await confirmation.getByRole('button', { name: zh ? '刷新并重新配对' : 'Refresh and pair again', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: zh ? 'Agent 配对' : 'Agent pairing', exact: true })
-    await expect(sheet.getByText('docker-compose.yml', { exact: true })).toBeVisible()
-    await expect(sheet).toContainText('restart: unless-stopped')
-    await expect(sheet).toContainText(zh ? '凭据长期保存在数据卷中' : 'credentials persist in the data volume')
+
+    await more.click()
+    await page.getByRole('menuitem', { name: zh ? '重新配对 / 换机重连' : 'Re-pair / replace host', exact: true }).click()
+    await confirmation.getByRole('button', { name: zh ? '生成新令牌' : 'Generate new token', exact: true }).click()
+
+    const dialog = page.getByRole('dialog', { name: zh ? 'Agent 配对与重连' : 'Agent pairing', exact: true })
+    await expect(dialog).toContainText('docker run -d --name suma-agent')
+    await expect(dialog).toContainText(zh ? '凭据长期保存在数据卷中' : 'Persistent credentials stay in the data volume')
+    await dialog.getByRole('tab', { name: 'docker-compose.yml' }).click()
+    await expect(dialog).toContainText('restart: unless-stopped')
+
     node.agent_enrollment!.consumed_at = new Date(now).toISOString()
     await page.clock.setSystemTime(now + 11 * 60_000)
-    await expect(sheet).toContainText(zh ? '令牌已使用，等待 Agent 连入' : 'Token used; waiting for Agent to connect')
-    await expect(sheet.getByText('docker-compose.yml', { exact: true })).toHaveCount(0)
-    await expect(sheet.getByText(/配对令牌已过期|Pairing token expired/)).toHaveCount(0)
+    await expect(dialog).toContainText(zh ? '令牌已被使用，等待 Agent 完成连接' : 'Token used; waiting for the Agent to finish connecting')
+    await expect(dialog.getByText(/配对令牌已过期|Pairing token expired/)).toHaveCount(0)
+
     node.status = 'online'
+    node.engine_id = 'new-reinstalled-engine'
     node.agent_connected_at = new Date(now + 11 * 60_000).toISOString()
-    await expect(sheet).toContainText(zh ? 'Agent 已上线' : 'Agent is online')
-    await expect(sheet).toContainText(zh ? '移除 Compose 中的 SUMA_AGENT_TOKEN' : 'remove SUMA_AGENT_TOKEN')
-    await expect(sheet.getByRole('button', { name: zh ? '手动刷新令牌' : 'Refresh token manually', exact: true })).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: zh ? '撤销 Agent' : 'Revoke Agent', exact: true }).click()
+    await expect(dialog).toContainText(zh ? 'Agent 已无感上线' : 'Agent is online')
+    await expect(dialog).toContainText(zh ? '移除 SUMA_AGENT_TOKEN' : 'remove SUMA_AGENT_TOKEN')
+    await expect(dialog.getByRole('button', { name: zh ? '重新生成令牌' : 'Regenerate token', exact: true })).toHaveCount(0)
+    await dialog.getByRole('button', { name: zh ? '完成' : 'Done', exact: true }).click()
+
+    await more.click()
+    await page.getByRole('menuitem', { name: zh ? '撤销 Agent 凭据' : 'Revoke Agent credential', exact: true }).click()
     const revoke = page.getByRole('dialog', { name: zh ? '撤销 paired-edge 的 Agent 凭据？' : 'Revoke Agent for paired-edge?' })
     await revoke.getByRole('button', { name: zh ? '撤销凭据' : 'Revoke credential', exact: true }).click()
-    await expect(page.getByRole('cell', { name: /paired-edge/ }).getByText('Agent credential revoked', { exact: true })).toBeVisible()
+    await expect(page.getByRole('cell', { name: /paired-edge/ }).getByText(zh ? 'Agent 凭据已撤销，请重新配对' : 'Agent credential revoked', { exact: true })).toBeVisible()
+    await expect(page.getByText(/等待新主机接入|Waiting for Agent/)).toHaveCount(0)
     expect(writes).toEqual(['/agent-enrollments/local/reissue', '/nodes/local/agent/revoke'])
     expect(errors).toEqual([])
   })
