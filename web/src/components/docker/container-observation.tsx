@@ -5,7 +5,7 @@ import { lazy, Suspense, useState, type ReactElement, type ReactNode } from 'rea
 import { Button } from '../ui/button'
 import { FactGrid, FactHeader, FactNotice, MetaStrip, type FactEntry } from '../ui/detail-facts'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '../ui/sheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Spinner } from '../ui/spinner'
 import { StatusBadge } from '../ui/status-badge'
 import { useDateTime } from '../../lib/time-zone'
@@ -15,7 +15,7 @@ import { hasIPv6, healthPolicySummary, runtimeAnomaly, sizeLabel } from '../../f
 const MetricCharts = lazy(() => import('../../features/containers/metric-charts').then(m => ({ default: m.MetricCharts })))
 export function ObservationOverlay({ open, onOpenChange, trigger, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; trigger: ReactElement; title: string; children: ReactNode }) {
   const small = useSmallScreen()
-  if (small) return <Sheet open={open} onOpenChange={onOpenChange}><SheetTrigger render={trigger} /><SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto"><SheetHeader><SheetTitle>{title}</SheetTitle></SheetHeader><div className="px-4 pb-5">{open && children}</div></SheetContent></Sheet>
+  if (small) return <Dialog open={open} onOpenChange={onOpenChange}><DialogTrigger render={trigger} /><DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"><DialogHeader className="shrink-0 px-4 py-4 pr-12"><DialogTitle>{title}</DialogTitle></DialogHeader><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5">{open && children}</div></DialogContent></Dialog>
   return <Popover open={open} onOpenChange={onOpenChange}><PopoverTrigger render={trigger} /><PopoverContent className="max-h-[75dvh] w-[520px] max-w-[calc(100vw-32px)] overflow-y-auto p-4 shadow-none"><h3 className="font-medium">{title}</h3>{open && children}</PopoverContent></Popover>
 }
 export function QueryMessage({ pending, error, retry, zh }: { pending: boolean; error: boolean; retry: () => void; zh: boolean }) {

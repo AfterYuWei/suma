@@ -12,7 +12,7 @@ import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
 import { useListPagination } from '../components/ui/use-list-pagination'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '../components/ui/sheet'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Spinner } from '../components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Textarea } from '../components/ui/textarea'
@@ -163,23 +163,23 @@ function EditorShell({ title, close, submit, error, pending, children }: { title
   const isZh = /[\u4e00-\u9fff]/.test(title)
   const saveLabel = isZh ? '保存' : 'Save'
   const cancelLabel = isZh ? '取消' : 'Cancel'
-  return <Sheet open onOpenChange={(open) => { if (!open) close() }}>
-    <SheetContent side="right" className="sm:max-w-[520px]">
-      <SheetHeader className="pr-12">
-        <SheetTitle>{title}</SheetTitle>
-      </SheetHeader>
-      <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+  return <Dialog open onOpenChange={(open) => { if (!open) close() }}>
+    <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+      <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+        <DialogTitle>{title}</DialogTitle>
+      </DialogHeader>
+      <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6">
           {children}
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         </div>
-        <SheetFooter className="flex-row justify-end gap-2 bg-surface">
+        <DialogFooter className="m-0 shrink-0 flex-row justify-end gap-2 bg-surface px-4 py-3 sm:px-6">
           <Button type="button" variant="outline" disabled={pending} onClick={close}>{cancelLabel}</Button>
           <Button type="submit" disabled={pending}>{pending && <Spinner />}{saveLabel}</Button>
-        </SheetFooter>
+        </DialogFooter>
       </form>
-    </SheetContent>
-  </Sheet>
+    </DialogContent>
+  </Dialog>
 }
 const gitTypeItems: { value: GitAuthType; label: string }[] = [
   { value: 'http_token', label: 'HTTPS token' },

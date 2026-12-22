@@ -150,7 +150,7 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
  }} /></div>
  return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
   <Tabs value={view} onValueChange={setView} className="shrink-0 px-5 py-3"><TabsList><TabsTrigger value="connection" disabled={action.isPending}>{t('连接配置', 'Connection')}</TabsTrigger><TabsTrigger value="subscriptions" disabled={action.isPending}>{t('通知订阅', 'Subscriptions')}</TabsTrigger></TabsList></Tabs>
-  <fieldset disabled={action.isPending} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-5">
+  <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-5"><fieldset disabled={action.isPending} className="min-w-0 space-y-4">
    {view === 'connection' && <>
    {!saved && <Choice label={t('平台', 'Platform')} value={provider} options={channelPlatforms(language)} onChange={value => { setProvider(value); setCfg(newConfig(language, timeZone)); setName(value === 'feishu_app' ? t('飞书机器人', 'Feishu bot') : value === 'telegram' ? 'Telegram' : 'Webhook'); setSecret(''); setSigning(''); setAuthorization(''); setCredentialMessage(''); setTestResults({}); action.reset() }} />}
    <Field label={t('渠道名称', 'Channel name')}><Input value={name} onChange={event => { setName(event.target.value); action.reset() }} maxLength={128} /></Field>
@@ -195,7 +195,7 @@ export function ChannelEditor({ row, onDone, initialView = 'connection' }: { row
     <ErrorText error={channels.error} />
    </div>}
    <ErrorText error={action.error instanceof ChannelActionError && ['test', 'check'].includes(action.error.stage) ? undefined : action.error} />
-  </fieldset>
+  </fieldset></div>
   <fieldset aria-label={t('渠道操作', 'Channel actions')} disabled={action.isPending} className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-surface px-5 py-3">
    {view === 'subscriptions' && <p className="basis-full text-xs leading-5 text-muted-foreground">{t('订阅和策略修改只影响新事件，已排队消息按原配置继续发送；暂停渠道或移除目标可取消待发送消息。', 'Subscription and policy changes affect new events only. Queued messages keep their original configuration; pause the channel or remove the recipient to cancel pending messages.')}</p>}
    <p role="status" aria-label={t('保存状态', 'Save status')} className="min-w-0 flex-1 basis-20 text-xs text-muted-foreground">{action.isPending ? t('处理中…', 'Working…') : !saved ? t('尚未保存', 'Not saved') : dirty ? t('有未保存的修改', 'Unsaved changes') : t('已保存', 'Saved')}</p>

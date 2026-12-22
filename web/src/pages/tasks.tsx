@@ -5,7 +5,7 @@ import { LoadingState } from '../components/ui/loading-state'
 import { ErrorState } from '../components/ui/error-state'
 import { Button } from '../components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
-import { CleanupNodeSheet } from '../features/cleanup/storage-cleanup'
+import { CleanupNodeDialog } from '../features/cleanup/storage-cleanup'
 import { RecordsTab } from '../features/task-center/records-tab'
 import { SchedulesTab } from '../features/task-center/schedules-tab'
 import { TaskRecordDetail } from '../features/task-center/task-record-detail'
@@ -49,7 +49,7 @@ export function TasksPage() {
           </TabsList></Tabs>
         </div>
       </div>
-      {cleanupOpen && currentNode && <CleanupNodeSheet key={nodeID} node={currentNode} open initialTab="preview" onOpenChange={setCleanupOpen} />}
+      {cleanupOpen && currentNode && <CleanupNodeDialog key={nodeID} node={currentNode} open initialTab="preview" onOpenChange={setCleanupOpen} />}
       {nodes.isError ? <ErrorState description={nodes.error.message} /> : nodes.isPending ? <LoadingState label={zh ? '正在加载节点' : 'Loading nodes'} /> : scope === 'current' && !currentNode ? <p className="py-8 text-center text-sm text-muted-foreground">{zh ? '请选择目标节点' : 'Select a target node'}</p> : <>
         {tab === 'schedules' ? <SchedulesTab key={`${scope}:${nodeID}`} scope={scope} nodeID={nodeID} /> : <RecordsTab key={`${tab}:${scope}:${nodeID}`} scope={scope} nodeID={nodeID} active={tab === 'tasks'} />}
       </>}

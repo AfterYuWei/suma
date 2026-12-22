@@ -9,7 +9,7 @@ import { useDateTime } from '../../lib/time-zone'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { Sheet, SheetContent, SheetTitle } from '../../components/ui/sheet'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { Switch } from '../../components/ui/switch'
 import { LoadingState } from '../../components/ui/loading-state'
 import { ErrorState } from '../../components/ui/error-state'
@@ -30,7 +30,7 @@ export function ImageUpdateSettingsDialog(props: ImageUpdateSettingsProps) {
   const zh = language === 'zh-CN'
   const schedules = useQuery({ queryKey: ['task-schedules', 'image.update', props.node.id], queryFn: () => api<Schedule[]>(`/task-center/schedules?kind=image.update&node_id=${encodeURIComponent(props.node.id)}`), enabled: props.open, refetchInterval: 10_000 })
   const findSchedule = (rows: Schedule[] | undefined) => rows?.find((row) => row.node_id === props.node.id && row.subject === props.project.name)
-  if (!schedules.data) return <Sheet open={props.open} onOpenChange={props.onOpenChange}><SheetContent><SheetTitle>{zh ? '镜像更新设置' : 'Image update settings'}</SheetTitle>{schedules.isError ? <ErrorState description={schedules.error.message} /> : <LoadingState label={zh ? '正在加载计划' : 'Loading plan'} />}</SheetContent></Sheet>
+  if (!schedules.data) return <Dialog open={props.open} onOpenChange={props.onOpenChange}><DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px]"><DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12"><DialogTitle>{zh ? '镜像更新设置' : 'Image update settings'}</DialogTitle></DialogHeader><div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">{schedules.isError ? <ErrorState description={schedules.error.message} /> : <LoadingState label={zh ? '正在加载计划' : 'Loading plan'} />}</div></DialogContent></Dialog>
   return <ImageUpdateSettingsEditor key={`${props.node.id}:${props.project.name}`} {...props} initialSchedule={findSchedule(schedules.data)} reload={async () => {
     const response = await schedules.refetch({ throwOnError: true })
     return findSchedule(response.data)
@@ -162,13 +162,13 @@ function ImageUpdateSettingsEditor({ node, project, open, onOpenChange, initialS
     }
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:w-[720px] data-[side=right]:sm:max-w-[calc(100vw-2rem)]">
-        <div className="space-y-5 p-4">
-          <div className="space-y-1">
-            <SheetTitle className="text-base font-medium">{zh ? '镜像更新设置' : 'Image update settings'}</SheetTitle>
-            <p className="text-xs text-muted-foreground">{project.name} · {node.name} · {zh ? '由任务中心统一调度' : 'Scheduled by the Task Center'}</p>
-          </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px]">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+          <DialogTitle>{zh ? '镜像更新设置' : 'Image update settings'}</DialogTitle>
+          <DialogDescription className="text-xs">{project.name} · {node.name} · {zh ? '由任务中心统一调度' : 'Scheduled by the Task Center'}</DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
           <label className="flex items-center justify-between gap-3 rounded-md bg-muted/40 px-3 py-2.5">
             <span className="space-y-0.5">
               <span className="block text-sm font-medium">{zh ? '定时镜像更新' : 'Scheduled image updates'}</span>
@@ -216,8 +216,8 @@ function ImageUpdateSettingsEditor({ node, project, open, onOpenChange, initialS
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {conflict && <Button variant="outline" disabled={busy} onClick={() => void reloadPlan()}>{zh ? '重新加载计划' : 'Reload plan'}</Button>}
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 

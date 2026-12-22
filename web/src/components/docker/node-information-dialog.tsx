@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../ui/sheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog'
 import { FactGrid, FactRowList } from '../ui/detail-facts'
 import { InlineHelp } from '../ui/inline-help'
 import { Spinner } from '../ui/spinner'
@@ -22,7 +22,7 @@ function InfoSection({ title, hint, children }: { title: string; hint?: string; 
 /** Avoid "Ubuntu 24.04 · 24.04" when the OS name already carries its version. */
 const osLabel = (os?: string, version?: string) => !os ? version : !version || os.includes(version) ? os : `${os} ${version}`
 
-export function NodeInformationSheet({ metadata, node, zh, onClose }: { metadata: DockerNode; node: FleetNode; zh: boolean; onClose: () => void }) {
+export function NodeInformationDialog({ metadata, node, zh, onClose }: { metadata: DockerNode; node: FleetNode; zh: boolean; onClose: () => void }) {
   const available = node.enabled && node.status === 'online'
   const { resources, disk } = useNodeOverviewDetails(metadata, available)
   const { formatDateTime } = useDateTime()
@@ -35,10 +35,10 @@ export function NodeInformationSheet({ metadata, node, zh, onClose }: { metadata
   }
   const resourceCount = (value: number | undefined) => queryValue(value, resources.isPending, resources.isError, () => void resources.refetch(), zh ? '资源数量' : 'Resource counts')
   const transport = node.connection_type === 'unix' ? (zh ? '本地套接字' : 'Local socket') : node.connection_type === 'agent' ? 'HTTPS / WSS' : node.tls_mode === 'required' ? 'mTLS' : (zh ? '明文 TCP' : 'Plain TCP')
-  return <Sheet open onOpenChange={open => { if (!open) onClose() }}>
-    <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]">
-      <SheetHeader className="pr-12"><SheetTitle className="break-words [overflow-wrap:anywhere]">{node.name} · {zh ? '节点信息' : 'Node information'}</SheetTitle></SheetHeader>
-      <div className="min-h-0 space-y-3 overflow-y-auto px-4 pb-4">
+  return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+    <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+      <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12"><DialogTitle className="break-words [overflow-wrap:anywhere]">{node.name} · {zh ? '节点信息' : 'Node information'}</DialogTitle></DialogHeader>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
         <InfoSection title={zh ? '核心规格' : 'Specifications'} hint={zh ? '资源数量每 10 秒刷新，Docker 占用每 60 秒刷新。' : 'Resource counts refresh every 10 seconds. Docker disk usage refreshes every 60 seconds.'}>
           <FactGrid columns={2} entries={[
             { label: 'CPU', value: engineValue(node.cpus > 0 ? `${node.cpus} vCPU` : '—') },
@@ -72,6 +72,6 @@ export function NodeInformationSheet({ metadata, node, zh, onClose }: { metadata
           ]} />
         </InfoSection>
       </div>
-    </SheetContent>
-  </Sheet>
+    </DialogContent>
+  </Dialog>
 }

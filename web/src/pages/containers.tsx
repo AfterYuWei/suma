@@ -1,7 +1,7 @@
 import { useResourceNode } from '../lib/node-resource-context'
 import { NodeResourceError } from '../components/shell/node-resource-route'
 import { MonitoringView } from '../features/monitoring/view'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../components/ui/sheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useLocation } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp, ChartNoAxesCombined, CircleAlert, Cpu, FileText, FolderOpen, HeartPulse, MemoryStick, MoreHorizontal, OctagonX, Pause, Pencil, Play, Plus, RefreshCw, Search, Square, SquareTerminal, Trash2, X } from 'lucide-react'
@@ -369,7 +369,7 @@ function LiveContainersPage() {
           </Table>
         </ListShell><ListPagination {...pagination} zh={zh} /></>)}
     </div>
-      <Sheet open={mobile&&!!expanded} onOpenChange={open=>{if(!open)setExpanded('')}}><SheetContent side="bottom" className="max-h-[85vh] overflow-auto"><SheetHeader><SheetTitle>{query.data?.find(row=>row.id===expanded)?.name} · {zh?'资源趋势':'Resource trends'}</SheetTitle></SheetHeader>{mobile&&expanded&&<div className="px-4 pb-4"><MonitoringView nodeID={nodeID} containerID={expanded} name={query.data?.find(row=>row.id===expanded)?.name} compact /></div>}</SheetContent></Sheet>
+      <Dialog open={mobile&&!!expanded} onOpenChange={open=>{if(!open)setExpanded('')}}><DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"><DialogHeader className="shrink-0 px-4 py-4 pr-12"><DialogTitle>{query.data?.find(row=>row.id===expanded)?.name} · {zh?'资源趋势':'Resource trends'}</DialogTitle></DialogHeader>{mobile&&expanded&&<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4"><MonitoringView nodeID={nodeID} containerID={expanded} name={query.data?.find(row=>row.id===expanded)?.name} compact /></div>}</DialogContent></Dialog>
   </ResourceFrame>
 }
 

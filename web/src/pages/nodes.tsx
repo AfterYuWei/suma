@@ -10,14 +10,13 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
 import { FactNotice, FactRowList } from '../components/ui/detail-facts'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { ListShell } from '../components/ui/list-shell'
 import { ListPagination } from '../components/ui/list-pagination'
 import { useListPagination } from '../components/ui/use-list-pagination'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { Spinner } from '../components/ui/spinner'
 import { StatusBadge } from '../components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
@@ -331,12 +330,13 @@ export function NodesPage() {
       </DialogContent>}
     </Dialog>
 
-    <Sheet open={open} onOpenChange={(next) => setOpen(next)} disablePointerDismissal>
-      <SheetContent side="right" className="w-full sm:max-w-[520px]">
-        <SheetHeader>
-          <SheetTitle>{editing ? (zh ? '编辑节点' : 'Edit node') : (zh ? '添加节点' : 'Add node')}</SheetTitle>
-        </SheetHeader>
-        <form onSubmit={(event) => { event.preventDefault(); void submitNode() }} className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
+    <Dialog open={open} onOpenChange={(next) => setOpen(next)} disablePointerDismissal>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+          <DialogTitle>{editing ? (zh ? '编辑节点' : 'Edit node') : (zh ? '添加节点' : 'Add node')}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={(event) => { event.preventDefault(); void submitNode() }} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6">
           <div className="grid gap-1.5">
             <Label htmlFor="node-name">{zh ? '节点名称' : 'Node name'}</Label>
             <Input id="node-name" required value={values.name} onChange={(event) => update({ name: event.target.value })} />
@@ -407,13 +407,14 @@ export function NodesPage() {
             {zh ? '启用节点' : 'Enable node'}
           </label>
           {(formError || save.isError || enroll.isError) && <Alert variant="destructive"><AlertDescription>{formError || (enroll.error instanceof ApiError && enroll.error.code === 20501 ? agentURLHelp : save.error?.message ?? enroll.error?.message)}</AlertDescription></Alert>}
-          <div className="mt-auto flex justify-end gap-2">
+          </div>
+          <DialogFooter className="m-0 shrink-0 flex-row justify-end gap-2 bg-surface px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{zh ? '取消' : 'Cancel'}</Button>
             <Button type="submit" disabled={save.isPending || enroll.isPending}>{(save.isPending || enroll.isPending) && <Spinner className="size-4" />}{values.connection_type === 'agent' && editing?.connection_type !== 'agent' ? (zh ? '生成配对令牌' : 'Create pairing token') : (zh ? '保存节点' : 'Save node')}</Button>
-          </div>
+          </DialogFooter>
         </form>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
     <Dialog open={replacementNode !== null} onOpenChange={next => { if (!next && !replacing) setReplacementNode(null) }}>
       <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
         <DialogHeader><DialogTitle>{zh ? '更换 Docker Engine' : 'Replace Docker Engine'}</DialogTitle></DialogHeader>
@@ -452,12 +453,12 @@ export function NodesPage() {
         </>}
       </DialogContent>
     </Dialog>
-    <Sheet open={detailNodeID !== undefined} onOpenChange={open => { if (!open) void navigate({ to: '/nodes', search: {}, replace: true }) }}>
-      <SheetContent side="right" className="w-full sm:max-w-[480px]">
-        <SheetHeader>
-          <SheetTitle>{detailNode?.name ?? (zh ? '节点信息' : 'Node information')}</SheetTitle>
-        </SheetHeader>
-        <div className="min-h-0 space-y-4 overflow-auto px-4 pb-4">
+    <Dialog open={detailNodeID !== undefined} onOpenChange={open => { if (!open) void navigate({ to: '/nodes', search: {}, replace: true }) }}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[480px]">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+          <DialogTitle>{detailNode?.name ?? (zh ? '节点信息' : 'Node information')}</DialogTitle>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
           {query.isPending ? <LoadingState rows={3} label={zh ? '正在加载节点' : 'Loading node'} /> : query.isError && !detailNode
             ? <><ErrorState description={query.error.message} /><Button variant="outline" size="sm" onClick={() => void query.refetch()}>{zh ? '重试' : 'Retry'}</Button></>
             : !detailNode || !detailStatus ? <ErrorState description={zh ? '找不到目标 Docker 节点。' : 'The target Docker node was not found.'} />
@@ -480,15 +481,15 @@ export function NodesPage() {
               {test.isError && test.variables === detailNode.id && <ErrorState description={test.error.message} />}
             </>}
         </div>
-      </SheetContent>
-    </Sheet>
-    <Sheet open={pairing !== null} onOpenChange={(next) => { if (!next) setPairing(null) }}>
-      <SheetContent side="right" className="w-full sm:max-w-[620px]">
-        <SheetHeader>
-          <SheetTitle>{zh ? 'Agent 配对' : 'Agent pairing'}</SheetTitle>
-          <SheetDescription>{zh ? '令牌仅显示一次，10 分钟内单次有效；配对后凭据长期保存在数据卷中。请勿提交含令牌的文件到仓库。' : 'Token is shown once and valid for 10 minutes (single use). Paired credentials persist in the data volume. Never commit tokens.'}</SheetDescription>
-        </SheetHeader>
-        {pairing && <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">
+      </DialogContent>
+    </Dialog>
+    <Dialog open={pairing !== null} onOpenChange={(next) => { if (!next) setPairing(null) }}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[620px]">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+          <DialogTitle>{zh ? 'Agent 配对' : 'Agent pairing'}</DialogTitle>
+          <DialogDescription>{zh ? '令牌仅显示一次，10 分钟内单次有效；配对后凭据长期保存在数据卷中。请勿提交含令牌的文件到仓库。' : 'Token is shown once and valid for 10 minutes (single use). Paired credentials persist in the data volume. Never commit tokens.'}</DialogDescription>
+        </DialogHeader>
+        {pairing && <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
           <p className="text-xs text-muted-foreground">{zh ? `连接地址：${pairing.public_url}（需远端主机可达且信任 HTTPS 证书）` : `Endpoint: ${pairing.public_url} (must be reachable with a trusted HTTPS certificate)`}</p>
           <div className="grid gap-1.5"><Label htmlFor="pairing-node-id">{zh ? '节点 ID' : 'Node ID'}</Label><Input id="pairing-node-id" aria-label={zh ? '节点 ID' : 'Node ID'} readOnly value={pairing.node_id} /></div>
           {pairingNode?.engine_change ? reviewButton(pairingNode) : pairingConnected ? <Alert><AlertDescription>{zh ? 'Agent 已上线，请保留 suma-agent-data 卷；现在可移除 Compose 中的 SUMA_AGENT_TOKEN。' : 'Agent is online. Keep the suma-agent-data volume; you can now remove SUMA_AGENT_TOKEN.'}</AlertDescription></Alert> : pairingUsed ? <Alert><AlertDescription>{zh ? '令牌已使用，等待 Agent 连入；请检查网络与 HTTPS 证书。' : 'Token used; waiting for Agent to connect. Check network and HTTPS certificate.'}</AlertDescription></Alert> : pairingExpired ? <Alert variant="destructive"><AlertDescription>{zh ? '配对令牌已过期，请刷新令牌后再部署。' : 'Pairing token expired. Refresh before deploying.'}</AlertDescription></Alert> : <>
@@ -501,7 +502,7 @@ export function NodesPage() {
           {!pairingConnected && !pairingNode?.engine_change && <Button type="button" variant="outline" disabled={reissuing} onClick={() => void reissue(pairing.node_id)}>{reissuing && <Spinner className="size-4" />}<RefreshCw />{zh ? '手动刷新令牌' : 'Refresh token manually'}</Button>}
           <p className="text-xs text-muted-foreground">{zh ? '提示：只读挂载 docker.sock 仍具备节点控制权，生产环境请固定镜像版本。' : 'Note: a read-only docker.sock mount still grants node control. Pin the image version in production.'}</p>
         </div>}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   </ResourceFrame>
 }

@@ -1,7 +1,7 @@
 import { GitBranch, RefreshCw, Trash2, type LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 import type { DockerNode } from '../../lib/nodes'
-import { CleanupNodeSheet } from '../cleanup/storage-cleanup'
+import { CleanupNodeDialog } from '../cleanup/storage-cleanup'
 import type { ImageUpdateSummary, Schedule, TaskRecord } from './types'
 import { ImageUpdateResultView } from './image-update-result'
 import { ImageUpdateSettingsDialog } from './image-update-settings'
@@ -39,7 +39,7 @@ const imageUpdateResult = (task: TaskRecord): ReactNode => <ImageUpdateResultVie
 
 export const taskKinds: TaskKindView[] = [
   { prefix: 'image.update', label: zh => zh ? '镜像更新' : 'Image update', icon: RefreshCw, Editor: ({ node, subject, open, onOpenChange }) => node ? <ImageUpdateSettingsDialog node={node} project={{ name: subject }} open={open} onOpenChange={onOpenChange} /> : null, requiresSubject: true, businessLink: (projectName, node) => node ? { to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node } } : undefined, manualAction: 'check', resultView: imageUpdateResult },
-  { prefix: 'system.cleanup', label: zh => zh ? '存储清理' : 'Storage cleanup', icon: Trash2, Editor: ({ node, open, onOpenChange, manual }) => node ? <CleanupNodeSheet node={node} initialTab={manual ? 'preview' : 'policy'} open={open} onOpenChange={onOpenChange} /> : null, manualAction: 'run', manualViaEditor: true, resultView: task => <CleanupTaskResult task={task} /> },
+  { prefix: 'system.cleanup', label: zh => zh ? '存储清理' : 'Storage cleanup', icon: Trash2, Editor: ({ node, open, onOpenChange, manual }) => node ? <CleanupNodeDialog node={node} initialTab={manual ? 'preview' : 'policy'} open={open} onOpenChange={onOpenChange} /> : null, manualAction: 'run', manualViaEditor: true, resultView: task => <CleanupTaskResult task={task} /> },
   { prefix: 'cd.', label: zh => zh ? '全局 CD' : 'Global CD', icon: GitBranch, Editor: CDScheduleEditor, createHref: '/continuous-delivery/new/project', businessLink: projectName => ({ to: '/continuous-delivery/$projectName', params: { projectName } }), manualAction: 'check', resultView: task => <DeliveryTaskResult task={task} /> },
   { prefix: 'project.cd.', label: zh => zh ? '项目 CD' : 'Project CD', icon: GitBranch, Editor: CDScheduleEditor, createHref: '/projects', businessLink: (projectName, node) => node ? { to: '/projects/$backend/$projectName', params: { backend: 'compose', projectName }, search: { node, view: 'cd' } } : undefined, manualAction: 'check', resultView: task => <DeliveryTaskResult task={task} /> },
 ]

@@ -27,12 +27,12 @@ import {
   SelectValue,
 } from '../../components/ui/select'
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '../../components/ui/sheet'
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog'
 import { InlineStatus } from '../../components/ui/inline-status'
 import { Spinner } from '../../components/ui/spinner'
 import { StatusBadge } from '../../components/ui/status-badge'
@@ -284,7 +284,7 @@ export function StorageCleanup() {
       )}
       {pause.isError && <ErrorState description={pause.error.message} />}
       {node && (
-        <CleanupNodeSheet
+        <CleanupNodeDialog
           key={node.id}
           node={node}
           open
@@ -297,7 +297,7 @@ export function StorageCleanup() {
   )
 }
 
-export function CleanupNodeSheet({
+export function CleanupNodeDialog({
   node,
   open,
   onOpenChange,
@@ -504,25 +504,25 @@ export function CleanupNodeSheet({
   const busy =
     save.isPending || scan.isPending || run.isPending || !!view.data?.active_run
   return (
-    <Sheet
+    <Dialog
       open={open}
       disablePointerDismissal
       onOpenChange={(next) => {
         if (!next && !useDialogStore.getState().request) void close()
       }}
     >
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:w-[780px] data-[side=right]:sm:max-w-[calc(100vw-2rem)]">
-        <SheetHeader className="pr-12">
-          <SheetTitle>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[780px]">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12">
+          <DialogTitle>
             {node.name} · {zh ? '存储清理' : 'Storage cleanup'}
-          </SheetTitle>
-          <SheetDescription>
+          </DialogTitle>
+          <DialogDescription>
             {zh
               ? '保守清理，保护项目资源；删除前实时复核。'
               : 'Conservative cleanup with project protection and live checks before deletion.'}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList>
@@ -792,8 +792,8 @@ export function CleanupNodeSheet({
             </div>
           )}
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
 

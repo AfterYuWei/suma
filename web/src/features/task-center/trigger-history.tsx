@@ -5,7 +5,7 @@ import { ErrorState } from '../../components/ui/error-state'
 import { ListPagination } from '../../components/ui/list-pagination'
 import { LoadingState } from '../../components/ui/loading-state'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
-import { Sheet, SheetContent, SheetTitle } from '../../components/ui/sheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { StatusBadge } from '../../components/ui/status-badge'
 import { api } from '../../lib/api'
 import { useI18n } from '../../lib/i18n'
@@ -28,8 +28,7 @@ export function TriggerHistory({ rule, scope = 'all', nodeID, onClose, onTask }:
   const query = useTriggerRecords({ scope: rule ? 'all' : scope === 'current' ? 'node' : scope, nodeID: !rule && scope === 'current' ? nodeID : undefined, scheduleID: rule?.id ?? scheduleID, source, status, limit: pageSize, offset: page * pageSize })
   const total = query.data?.total ?? 0, pageCount = Math.max(1, Math.ceil(total / pageSize))
   useEffect(() => { if (query.data && page >= pageCount) setPage(pageCount - 1) }, [query.data, page, pageCount])
-  return <Sheet open onOpenChange={open => { if (!open) onClose() }}><SheetContent className="overflow-y-auto"><div className="space-y-4 p-4">
-    <SheetTitle>{zh ? '触发历史' : 'Trigger history'}{rule ? ` · ${rule.name}` : ''}</SheetTitle>
+  return <Dialog open onOpenChange={open => { if (!open) onClose() }}><DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"><DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12"><DialogTitle>{zh ? '触发历史' : 'Trigger history'}{rule ? ` · ${rule.name}` : ''}</DialogTitle></DialogHeader><div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
     <div className="flex flex-wrap gap-2">
       <SourceFilter value={source} onChange={value => { setSource(value); setPage(0) }} zh={zh} />
       <Select value={status} onValueChange={value => { if (value !== null) { setStatus(value); setPage(0) } }}>
@@ -51,7 +50,7 @@ export function TriggerHistory({ rule, scope = 'all', nodeID, onClose, onTask }:
       </section>)}
       <ListPagination total={total} page={Math.min(page, pageCount - 1)} pageCount={pageCount} pageSize={pageSize} setPage={setPage} setPageSize={size => { setPageSize(size); setPage(0) }} zh={zh} />
     </>}
-  </div></SheetContent></Sheet>
+  </div></DialogContent></Dialog>
 }
 
 function TriggerSnapshot({ id, zh }: { id: number; zh: boolean }) {

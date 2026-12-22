@@ -15,7 +15,7 @@ import { Button } from '../ui/button'
 import { InlineHelp } from '../ui/inline-help'
 import { LoadingState } from '../ui/loading-state'
 import { TooltipHint } from '../ui/tooltip-hint'
-import { NodeInformationSheet } from './node-information-sheet'
+import { NodeInformationDialog } from './node-information-dialog'
 
 const NodeTrend = lazy(() => import('../../features/overview/node-trends').then(module => ({ default: module.NodeTrend })))
 type NodeOverview = ReturnType<typeof useNodeOverview>
@@ -53,7 +53,7 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
   metadata: DockerNode; isDragging: boolean; zh: boolean
   onDragStart: () => void; onDragMove: (x: number, y: number) => void; onDragEnd: () => void; onMove: (offset: -1 | 1) => void
 }) {
-  // Filtering unmounts the row and clears its local expansion and sheet state.
+  // Filtering unmounts the row and clears its local expansion and dialog state.
   // One query observer serves both the summary and the expanded content.
   const [expanded, setExpanded] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -132,7 +132,7 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
       {(Object.keys(errors) as (keyof typeof errors)[]).filter(key => errors[key]).map(key => <div key={key} role="alert" className="flex flex-wrap items-center justify-between gap-2 pb-3 text-xs text-destructive"><span>{errorLabels[key]}</span><button type="button" className="underline underline-offset-4" aria-label={zh ? `重试：${errorLabels[key]}` : `Retry: ${errorLabels[key]}`} onClick={retry[key]}>{zh ? '重试' : 'Retry'}</button></div>)}
     </div>
     {expanded && <NodeResourceDetails id={detailID} labelledBy={summaryID} overview={overview} zh={zh} />}
-    {infoOpen && <NodeInformationSheet metadata={metadata} node={node} zh={zh} onClose={() => setInfoOpen(false)} />}
+    {infoOpen && <NodeInformationDialog metadata={metadata} node={node} zh={zh} onClose={() => setInfoOpen(false)} />}
   </motion.div>
 }
 

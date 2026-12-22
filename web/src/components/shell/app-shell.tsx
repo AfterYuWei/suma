@@ -17,7 +17,7 @@ import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue,
 } from '../ui/select'
 import { Separator } from '../ui/separator'
-import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
+import { Dialog, DialogContent, DialogTitle } from '../ui/dialog'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { ThemeToggle } from '../ui/theme-toggle'
@@ -173,12 +173,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigation = (mobile = false) => {
     const collapsed = !sidebarOpen && !mobile
     return (
-      <div className="flex h-full flex-col">
-        <div className={cn('flex h-12 items-center gap-2 px-3', collapsed && 'justify-center px-0')}>
+      <div className={cn('flex flex-col', mobile ? 'min-h-0 flex-1 overflow-hidden' : 'h-full')}>
+        <div className={cn('flex h-12 shrink-0 items-center gap-2 px-3', mobile && 'pr-12', collapsed && 'justify-center px-0')}>
           <LogoMark className="size-6" />
           {!collapsed && <span className="text-sm font-semibold">SUMA</span>}
         </div>
-        <nav aria-label={zh ? '主导航' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2 pb-3">
+        <nav aria-label={zh ? '主导航' : 'Primary navigation'} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {sections.map((section, index) => (
             <div key={section.key}>
               {index > 0 && <Separator className="my-2 opacity-60" />}
@@ -341,12 +341,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-        <SheetContent side="left" className="w-60 p-0">
-          <SheetTitle className="sr-only">{zh ? '主导航' : 'Primary navigation'}</SheetTitle>
+      <Dialog open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-xs flex-col gap-0 overflow-hidden p-0 sm:max-w-xs">
+          <DialogTitle className="sr-only">{zh ? '主导航' : 'Primary navigation'}</DialogTitle>
           {navigation(true)}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
       <CommandPalette nodeID={effectiveNodeID} open={commandOpen} close={() => setCommandOpen(false)} />
     </div>
   )

@@ -5,7 +5,7 @@ import { Plus, Search, X } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { InlineHelp } from '../../components/ui/inline-help'
 import { Input } from '../../components/ui/input'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../../components/ui/sheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { ErrorState } from '../../components/ui/error-state'
 import { LoadingState } from '../../components/ui/loading-state'
@@ -58,7 +58,7 @@ export function NotificationSettings() {
   {tab === 'rules' && <RuleList rules={rules.data || []} channels={channels.data || []} catalog={catalog.data} search={search} pending={action.isPending} onEdit={setRuleEdit} onSubscription={channel => { setChannelView('subscriptions'); setEditing(channel) }} onRemove={row => { void remove(`/notifications/rules/${row.id}`, row.name) }} />}
   {tab === 'deliveries' && <DeliveryList deliveries={deliveries.data || []} channels={channels.data || []} search={search} pending={action.isPending} onResend={row => action.mutate({ path: `/notifications/deliveries/${row.id}/resend` })} />}
   </>}
-  <Sheet open={editing !== null} onOpenChange={open => { if (!open) setEditing(null) }}><SheetContent className="w-full gap-0 data-[side=right]:w-full sm:max-w-xl"><SheetHeader><SheetTitle>{t('配置通知渠道', 'Configure channel')}</SheetTitle></SheetHeader>{editing && <ChannelEditor key={editing === 'new' ? 'new' : editing.id} row={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} initialView={channelView} />}</SheetContent></Sheet>
-  <Sheet open={ruleEdit !== null} onOpenChange={open => { if (!open) setRuleEdit(null) }}><SheetContent className="w-full gap-0 data-[side=right]:w-full sm:max-w-xl"><SheetHeader><SheetTitle>{t('通知规则', 'Notification rule')}</SheetTitle></SheetHeader>{ruleEdit && <RuleEditor key={ruleEdit === 'new' ? 'new' : ruleEdit.id} row={ruleEdit === 'new' ? undefined : ruleEdit} onDone={() => setRuleEdit(null)} />}</SheetContent></Sheet>
+  <Dialog open={editing !== null} onOpenChange={open => { if (!open) setEditing(null) }}><DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"><DialogHeader className="shrink-0 px-5 pt-4 pb-2 pr-12"><DialogTitle>{t('配置通知渠道', 'Configure channel')}</DialogTitle></DialogHeader>{editing && <ChannelEditor key={editing === 'new' ? 'new' : editing.id} row={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} initialView={channelView} />}</DialogContent></Dialog>
+  <Dialog open={ruleEdit !== null} onOpenChange={open => { if (!open) setRuleEdit(null) }}><DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"><DialogHeader className="shrink-0 px-5 pt-4 pb-2 pr-12"><DialogTitle>{t('通知规则', 'Notification rule')}</DialogTitle></DialogHeader>{ruleEdit && <RuleEditor key={ruleEdit === 'new' ? 'new' : ruleEdit.id} row={ruleEdit === 'new' ? undefined : ruleEdit} onDone={() => setRuleEdit(null)} />}</DialogContent></Dialog>
  </section>
 }

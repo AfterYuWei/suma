@@ -21,7 +21,7 @@ export function RuleEditor({ row, onDone, onCancel }: { row?: Rule; onDone: (rul
  const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes') }), groups = useQuery({ queryKey: ['node-groups'], queryFn: () => api<NodeGroup[]>('/node-groups') })
  const save = useMutation({ mutationFn: () => api<Rule>(`/notifications/rules${row ? `/${row.id}` : ''}`, { method: row ? 'PUT' : 'POST', body: JSON.stringify({ name, version: row?.version || 0, config: cfg }) }), onSuccess: rule => { void client.invalidateQueries({ queryKey: ['notification-rules'] }); onDone(rule) } })
  return <form className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" onSubmit={e => { e.preventDefault(); save.mutate() }}>
- <fieldset disabled={save.isPending} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-5">
+ <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-5"><fieldset disabled={save.isPending} className="min-w-0 space-y-4">
  <Field label={t('规则名称', 'Rule name')}><Input value={name} onChange={e => setName(e.target.value)} required /></Field>
  <Choice label={t('使用预设', 'Use preset')} value={preset} options={[[ 'custom', t('自定义', 'Custom') ], ['security', t('账户安全', 'Account security')], ['important', t('重要异常', 'Important incidents')], ['images', t('镜像拉取', 'Image pulls')], ['delivery', t('发布动态', 'Delivery updates')], ['cleanup', t('清理报告', 'Cleanup reports')]]} onChange={key => { setPreset(key); if (catalog.data?.presets[key]) { update('events', catalog.data.presets[key]); if (!name) setName(key) } }} />
  <details open><summary className="mb-2 cursor-pointer text-sm font-medium select-none">{t('事件', 'Events')} · {cfg.events.length}</summary><p className="mb-3 text-xs text-muted-foreground">{t('勾选触发通知的事件，消息正文由订阅模板决定。', 'Select events to trigger notifications; templates control message text.')}</p><div className="grid gap-2 sm:grid-cols-2">{catalog.data?.events.map(e => <Check key={e.type} label={t(e.title, e.title_en)} checked={cfg.events.includes(e.type)} onChange={() => update('events', toggle(cfg.events, e.type))} />)}</div></details>
@@ -35,6 +35,6 @@ export function RuleEditor({ row, onDone, onCancel }: { row?: Rule; onDone: (rul
  </div></details>
  <p className="text-xs text-muted-foreground">{t('在订阅中勾选保存后生效，仅影响新事件。', 'Applies to new events once selected and saved in a subscription.')}</p>
  <ErrorText error={save.error || catalog.error || nodes.error || groups.error} />
- </fieldset><div className="flex shrink-0 items-center justify-end gap-2 bg-surface px-5 py-3">{onCancel && <Button type="button" variant="outline" onClick={onCancel} disabled={save.isPending}>{t('返回订阅', 'Back to subscriptions')}</Button>}<Button type="submit" disabled={save.isPending || !name.trim() || !cfg.events.length}>{t('保存规则', 'Save rule')}</Button></div>
+ </fieldset></div><div className="flex shrink-0 items-center justify-end gap-2 bg-surface px-5 py-3">{onCancel && <Button type="button" variant="outline" onClick={onCancel} disabled={save.isPending}>{t('返回订阅', 'Back to subscriptions')}</Button>}<Button type="submit" disabled={save.isPending || !name.trim() || !cfg.events.length}>{t('保存规则', 'Save rule')}</Button></div>
  </form>
 }

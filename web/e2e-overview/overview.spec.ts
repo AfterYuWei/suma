@@ -462,19 +462,21 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
   })
 }
 
-test('mobile sheet wraps long values and its title stays clear of the close control', async ({ page }) => {
+test('mobile dialog wraps long values and its title stays clear of the close control', async ({ page }) => {
   const state = await setup(page, 'zh-CN', 'light')
   await page.setViewportSize({ width: 320, height: 900 })
   state.overrides.set('/nodes/local/overview/info', { ...info, name: 'very-long-hostname-'.repeat(8), security_options: ['seccomp:'.repeat(20)] })
   await page.goto('/'); await expand(page)
   await row(page, 'local').getByRole('button', { name: '查看 node-local 节点信息' }).click()
-  const sheet = page.getByRole('dialog')
-  await expect(sheet.getByText('1.0 GB', { exact: true })).toBeVisible()
-  expect(await sheet.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
-  expect((await sheet.boundingBox())!.width).toBeCloseTo(320, 1)
-  const title = (await sheet.getByRole('heading', { name: 'node-local · 节点信息' }).boundingBox())!, close = (await sheet.getByRole('button', { name: 'Close', exact: true }).boundingBox())!
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveAttribute('data-slot', 'dialog-content')
+  await expect(dialog.getByText('1.0 GB', { exact: true })).toBeVisible()
+  await dialog.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))))
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  expect((await dialog.boundingBox())!.width).toBeCloseTo(288, 1)
+  const title = (await dialog.getByRole('heading', { name: 'node-local · 节点信息' }).boundingBox())!, close = (await dialog.getByRole('button', { name: 'Close', exact: true }).boundingBox())!
   expect(title.x + title.width).toBeLessThanOrEqual(close.x)
-  await page.keyboard.press('Escape'); await expect(sheet).toHaveCount(0)
+  await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0)
 })
 
 test('many nodes use page scrolling and long names fit with several independent chart pairs', async ({ page }) => {

@@ -25,7 +25,6 @@ import { LoadingState } from '../components/ui/loading-state'
 import { ErrorState } from '../components/ui/error-state'
 import { Progress } from '../components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '../components/ui/sheet'
 import { Spinner } from '../components/ui/spinner'
 import { StatusBadge } from '../components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
@@ -251,10 +250,10 @@ export function ImagesPage() {
       </DialogContent>}
     </Dialog>
 
-    <Sheet open={!!detailImageID} onOpenChange={(open) => { if (!open) setDetailImageID('') }}>
-      <SheetContent side="right" className="w-[448px] max-w-full gap-0 sm:max-w-[448px]">
-        <SheetHeader><SheetTitle className="truncate pr-6">{detail.data?.tags?.[0] || detailImageID.slice(0, 19)}</SheetTitle></SheetHeader>
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+    <Dialog open={!!detailImageID} onOpenChange={(open) => { if (!open) setDetailImageID('') }}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 px-4 py-4 pr-12 sm:px-6 sm:pr-12"><DialogTitle className="truncate">{detail.data?.tags?.[0] || detailImageID.slice(0, 19)}</DialogTitle></DialogHeader>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
           {detail.isPending ? <LoadingState compact embedded rows={5} label={zh ? '正在加载镜像详情' : 'Loading image details'} /> : detail.isError ? <ErrorState description={detail.error.message} /> : detail.data && <>
             <section className="rounded-lg bg-surface p-3">
               <FactGrid columns={3} entries={[
@@ -273,8 +272,8 @@ export function ImagesPage() {
             </section>
           </>}
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   </ResourceFrame>
 }
 
