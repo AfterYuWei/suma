@@ -3,6 +3,7 @@ import { NodeResourceError } from '../components/shell/node-resource-route'
 import {useProjectCDEnvironment, useProjectCDDraftGuard} from '../features/project-cd/environment'
 import {useProjectCD} from '../features/project-cd/queries'
 import { DeliveryCDEnvironment, ProjectCD, ProjectCDEnvironment } from '../features/project-cd/project-cd'
+import { DeliveryProjectReadOnlyView } from '../features/delivery/readonly-view'
 import type { CDEnvironmentVariable } from '../features/delivery/types'
 import { useContainerWorkspace } from '../features/containers/use-container-workspace'
 import { useProjectObservation } from '../features/compose/use-project-observation'
@@ -924,7 +925,7 @@ export function ComposeDetailPage() {
             />
           </>)}
           {view === 'Logs' && <ProjectLogs key={`${nodeID}/${projectName}`} nodeID={nodeID} projectName={projectName} />}
-          {view === 'CD' && (project.delivery_project_name ? <p className="text-sm">{zh?'此项目由全局持续交付管理。':'This project is managed by global Continuous Delivery.'}<Button variant="link" onClick={()=>void navigate({to:'/continuous-delivery/$projectName',params:{projectName:project.delivery_project_name!}})}>{zh?'打开持续交付':'Open Continuous Delivery'}</Button></p> : !project.managed ? <p className="text-sm text-muted-foreground">{zh?'请先接管此项目，再关联 Git 仓库。':'Take over this project before connecting a Git repository.'}</p> : gitops.configuration.data ? <ProjectCD key={`${nodeID}:${projectName}`} environment={gitOpsEnvironment} onDirtyChange={setGitOpsDirty} nodeID={nodeID} projectName={projectName} configuration={gitops.configuration.data} initialEnvironment={project.environment} zh={zh}/> : gitops.configuration.isError ? <ErrorState description={gitops.configuration.error.message}/> : <LoadingState label={zh?'正在加载 CD 配置':'Loading CD settings'}/>)}
+          {view === 'CD' && (project.delivery_project_name ? <DeliveryProjectReadOnlyView key={`${nodeID}:${project.delivery_project_name}`} deliveryProjectName={project.delivery_project_name} nodeID={nodeID} zh={zh} /> : !project.managed ? <p className="text-sm text-muted-foreground">{zh?'请先接管此项目，再关联 Git 仓库。':'Take over this project before connecting a Git repository.'}</p> : gitops.configuration.data ? <ProjectCD key={`${nodeID}:${projectName}`} environment={gitOpsEnvironment} onDirtyChange={setGitOpsDirty} nodeID={nodeID} projectName={projectName} configuration={gitops.configuration.data} initialEnvironment={project.environment} zh={zh}/> : gitops.configuration.isError ? <ErrorState description={gitops.configuration.error.message}/> : <LoadingState label={zh?'正在加载 CD 配置':'Loading CD settings'}/>)}
 
         </div>
       </ResourceFrame>

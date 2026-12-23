@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
+import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { FactGrid, FactNotice, MetaStrip } from '../../components/ui/detail-facts'
 import { InlineHelp } from '../../components/ui/inline-help'
@@ -57,7 +58,7 @@ export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRe
   </div>
 }
 
-export function DeliveryRecords({ projectName, recordID, releases, busy, canDeliver, zh, onRollback, onRetry, onRestoreFailed }: { projectName: string; recordID?: number; releases: DeliveryRelease[]; busy: boolean; canDeliver: boolean; zh: boolean; onRollback: (record: DeliveryRecord) => void; onRetry?: (record: DeliveryRecord) => void; onRestoreFailed?: (record: DeliveryRecord) => void }) {
+export function DeliveryRecords({ projectName, recordID, currentNodeID, releases, busy, canDeliver, zh, onRollback, onRetry, onRestoreFailed }: { projectName: string; recordID?: number; currentNodeID?: string; releases: DeliveryRelease[]; busy: boolean; canDeliver: boolean; zh: boolean; onRollback: (record: DeliveryRecord) => void; onRetry?: (record: DeliveryRecord) => void; onRestoreFailed?: (record: DeliveryRecord) => void }) {
   const [operation, setOperation] = useState('all'), [status, setStatus] = useState('all'), [releaseID, setReleaseID] = useState('all')
   const [page, setPage] = useState(0), [pageSize, setPageSize] = useState<ListPageSize>(20)
   const { formatDateTime } = useDateTime()
@@ -103,7 +104,7 @@ export function DeliveryRecords({ projectName, recordID, releases, busy, canDeli
             ]} />
             {!!record.attempts.length && <div className="space-y-1.5">
               <p className="text-xs font-medium text-muted-foreground">{zh ? '节点结果' : 'Node results'}</p>
-              {record.attempts.map(attempt => <div key={attempt.id} className="flex flex-wrap items-start gap-2 rounded-md bg-background/40 px-3 py-2 text-xs"><span className="font-medium">{attempt.node_name || attempt.node_id}</span><ReleaseStatus status={attempt.status} zh={zh} />{attempt.failure_reason && <span className="min-w-0 break-all text-red-600 dark:text-red-400">{attempt.failure_reason}</span>}{attempt.target_record_id && <span className="text-muted-foreground">{zh ? '配置记录' : 'Configuration record'} #{attempt.target_record_id}</span>}{attempt.target_record_id && attempt.target_record_id !== record.id && <NodeRecordSnapshot projectName={projectName} recordID={attempt.target_record_id} zh={zh} />}</div>)}
+              {record.attempts.map(attempt => <div key={attempt.id} className="flex flex-wrap items-start gap-2 rounded-md bg-background/40 px-3 py-2 text-xs"><span className="font-medium">{attempt.node_name || attempt.node_id}</span>{currentNodeID && attempt.node_id === currentNodeID && <Badge variant="secondary" className="text-[10px]">{zh ? '当前节点' : 'Current'}</Badge>}<ReleaseStatus status={attempt.status} zh={zh} />{attempt.failure_reason && <span className="min-w-0 break-all text-red-600 dark:text-red-400">{attempt.failure_reason}</span>}{attempt.target_record_id && <span className="text-muted-foreground">{zh ? '配置记录' : 'Configuration record'} #{attempt.target_record_id}</span>}{attempt.target_record_id && attempt.target_record_id !== record.id && <NodeRecordSnapshot projectName={projectName} recordID={attempt.target_record_id} zh={zh} />}</div>)}
             </div>}
             {canDeliver && <div className="flex flex-wrap gap-2">{failed > 0 && record.images_pinned && onRetry && <Button size="sm" disabled={busy} onClick={() => onRetry(record)}>{zh ? `重试失败节点（${failed}）` : `Retry failed nodes (${failed})`}</Button>}{failed > 0 && onRestoreFailed && <Button variant="outline" size="sm" disabled={busy} onClick={() => onRestoreFailed(record)}>{zh ? '恢复失败节点' : 'Restore failed nodes'}</Button>}{record.attempts.some(attempt => attempt.status === 'succeeded') && <Button variant="outline" size="sm" disabled={busy || !record.snapshot_complete} onClick={() => onRollback(record)}><RotateCcw />{record.images_pinned ? (zh ? '恢复到此版本' : 'Restore this version') : (zh ? '重新应用历史配置' : 'Reapply historical configuration')}</Button>}</div>}
             <div className="space-y-1.5">
