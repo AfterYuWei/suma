@@ -196,6 +196,34 @@
     background-color: var(--surface);
     padding: 1rem;
   }
+
+  /* Selectable option card: delicate 1px edge with a soft ambient glow when active,
+     instead of heavy multi-pixel border/ring strokes. */
+  .selection-card {
+    border: 1px solid var(--border);
+    transition: border-color 180ms ease, background-color 180ms ease, box-shadow 220ms ease;
+  }
+
+  .selection-card:not(.selection-card-active):hover {
+    background-color: color-mix(in oklab, var(--muted) 42%, transparent);
+  }
+
+  .selection-card-active {
+    border-color: color-mix(in oklab, var(--primary) 26%, transparent);
+    background-color: var(--card);
+    box-shadow:
+      0 0 14px -3px color-mix(in oklab, var(--primary) 13%, transparent),
+      0 1px 4px -1px color-mix(in oklab, var(--primary) 9%, transparent);
+  }
+
+  .dark .selection-card-active {
+    border-color: color-mix(in oklab, var(--primary) 34%, transparent);
+    background-color: color-mix(in oklab, var(--primary) 6%, var(--surface));
+    box-shadow:
+      0 0 18px -2px color-mix(in oklab, var(--primary) 24%, transparent),
+      0 0 6px -1px color-mix(in oklab, var(--primary) 16%, transparent),
+      inset 0 0 14px -5px color-mix(in oklab, var(--primary) 14%, transparent);
+  }
 }
 
 /* Monaco injects unlayered styles; scope this override to the file workspace. */

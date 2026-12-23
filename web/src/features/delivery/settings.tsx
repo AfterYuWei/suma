@@ -584,7 +584,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
             ['manual', zh ? '手动确认' : 'Manual confirmation', zh ? '有更新等待用户审阅并确认发布' : 'Updates await review and confirmation'],
             ['auto', zh ? '自动发布' : 'Automatic publishing', zh ? '验证通过后自动发布；首次发布仍需确认' : 'Publish after validation; first release requires confirmation'],
           ] as [CDConfigureInput['reconcile_mode'], string, string][]).map(([value, label, detail]) => (
-            <label key={value} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors', draft.reconcile_mode === value ? 'border-ring bg-muted/50 ring-ring/50 ring-2' : 'hover:bg-muted/40')}>
+            <label key={value} className={cn('selection-card flex cursor-pointer items-start gap-2.5 rounded-lg p-3', draft.reconcile_mode === value && 'selection-card-active')}>
               <RadioGroupItem value={value} className="mt-0.5" />
               <span className="min-w-0">
                 <span className="block text-sm font-medium">{label}</span>

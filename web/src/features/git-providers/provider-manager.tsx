@@ -383,7 +383,7 @@ function CreateProviderDialog({
                 {(['github', 'gitlab', 'cnb'] as GitProviderType[]).map((item) => (
                   <label
                     key={item}
-                    className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${provider === item ? 'bg-primary/12 text-foreground ring-1 ring-primary/40' : 'bg-muted/35 text-muted-foreground hover:bg-muted/55'}`}
+                    className={`selection-card flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm ${provider === item ? 'selection-card-active text-foreground' : 'bg-muted/25 text-muted-foreground'}`}
                   >
                     <RadioGroupItem value={item} />
                     <GitProviderIcon provider={item} />
@@ -438,11 +438,11 @@ function CreateProviderDialog({
                     }}
                     className="grid grid-cols-2 gap-2"
                   >
-                    <label className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs ${gitlabMode === 'cloud' ? 'bg-primary/12 text-foreground ring-1 ring-primary/40' : 'bg-muted/35 text-muted-foreground'}`}>
+                    <label className={`selection-card flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs ${gitlabMode === 'cloud' ? 'selection-card-active text-foreground' : 'bg-muted/25 text-muted-foreground'}`}>
                       <RadioGroupItem value="cloud" />
                       <span>GitLab.com</span>
                     </label>
-                    <label className={`flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs ${gitlabMode === 'self_hosted' ? 'bg-primary/12 text-foreground ring-1 ring-primary/40' : 'bg-muted/35 text-muted-foreground'}`}>
+                    <label className={`selection-card flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs ${gitlabMode === 'self_hosted' ? 'selection-card-active text-foreground' : 'bg-muted/25 text-muted-foreground'}`}>
                       <RadioGroupItem value="self_hosted" />
                       <span>{zh ? '私有化自部署' : 'Self-hosted'}</span>
                     </label>
