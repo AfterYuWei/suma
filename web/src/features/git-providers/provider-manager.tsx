@@ -132,11 +132,6 @@ export function GitProviderManager({
         <div className="flex w-full flex-col items-center gap-2 rounded-lg bg-surface py-10 text-center">
           <Cloud className="size-6 text-muted-foreground" />
           <p className="text-sm font-medium">{zh ? '暂无已连接的 Git 平台' : 'No Git platforms connected'}</p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            {zh
-              ? '点击右上角连接 GitHub、GitLab 或 CNB；若实例与代码平台不可达，仍可在「Git 凭据」中使用通用仓库认证。'
-              : 'Connect GitHub, GitLab, or CNB to browse repositories directly, or keep using generic Git credentials when platforms are unreachable.'}
-          </p>
         </div>
       ) : (
         <>
@@ -406,8 +401,8 @@ function CreateProviderDialog({
                     <AlertDescription className="flex flex-wrap items-center gap-2">
                       <span>
                         {zh
-                          ? 'GitHub 一键授权需要复用系统设置中的「浏览器来源（security.browser_origin）」作为回跳地址。'
-                          : 'GitHub one-click authorization reuses security.browser_origin from Settings as the redirect origin.'}
+                          ? 'GitHub App 授权需要复用系统设置中的「浏览器来源（security.browser_origin）」作为回调地址。'
+                          : 'GitHub App authorization reuses security.browser_origin from Settings as the callback origin.'}
                       </span>
                       <Button type="button" size="xs" variant="outline" nativeButton={false} render={<Link to="/settings" onClick={close} />}>
                         {zh ? '前往系统设置' : 'Open Settings'}
@@ -417,8 +412,8 @@ function CreateProviderDialog({
                 )}
                 <div className="rounded-lg bg-muted/25 p-3 text-xs text-muted-foreground">
                   {zh
-                    ? '点击下方按钮将跳转至 GitHub 为当前 SUMA 实例创建专属只读 GitHub App（仅申请 Contents/Metadata 只读权限，不开启 Webhook），随后由你勾选要授权的全部或指定仓库。'
-                    : 'This opens GitHub to create a private read-only GitHub App for this SUMA instance (Contents/Metadata read-only, webhooks disabled), then lets you select which repositories to authorize.'}
+                    ? '授权将在 GitHub 创建私有只读 GitHub App（仅 Contents/Metadata 只读权限，不启用 Webhook）并配置授权仓库范围。'
+                    : 'Creates a private read-only GitHub App (Contents/Metadata read-only, webhooks disabled) and configures repository access.'}
                 </div>
                 <FormField label={zh ? '连接名称（可选）' : 'Connection name (optional)'} hint={zh ? '留空时自动使用 GitHub 账号名命名。' : 'Defaults to your GitHub account login when left blank.'}>
                   <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="GitHub (work)" />
@@ -505,7 +500,7 @@ function CreateProviderDialog({
                         render={<a href={gitlabTokenPrefillURL(effectiveGitLabURL)} target="_blank" rel="noreferrer" />}
                       >
                         <ExternalLink data-icon="inline-start" />
-                        {zh ? '前往 GitLab 一键预填生成只读令牌' : 'Open GitLab prefilled token page'}
+                        {zh ? '前往 GitLab 创建只读令牌' : 'Create read-only token on GitLab'}
                       </Button>
                     )}
                   </div>
@@ -559,7 +554,7 @@ function CreateProviderDialog({
             <Button type="submit" disabled={pending || (provider === 'github' && !browserOrigin)}>
               {pending && <Spinner />}
               {provider === 'github'
-                ? (zh ? '前往 GitHub 一键授权' : 'Authorize on GitHub')
+                ? (zh ? '前往 GitHub 授权' : 'Authorize on GitHub')
                 : (zh ? '验证并连接' : 'Verify & connect')}
             </Button>
           </DialogFooter>

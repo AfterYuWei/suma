@@ -37,7 +37,7 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
     const summary = authentication.summary
     const changed = !!(material.secret || material.private_key || material.passphrase || material.known_hosts || material.custom_ca || !summary || material.name !== summary.name || material.auth_type !== summary.auth_type || material.username !== (summary.username || ''))
     if (changed) {
-      const choice = creating ? (authentication.save_to_center ? 'center' : 'project') : await choiceDialog({ title: zh ? '保存项目认证凭据' : 'Save project credential', description: zh ? '该凭据可以仅由当前项目使用，也可以保存到认证中心供其他功能选择。' : 'Keep this credential private to the current project, or save it to the Authentication Center for reuse.', choices: [{ value: 'project', label: zh ? '仅保存到此项目' : 'Only this project' }, { value: 'center', label: zh ? '保存到认证中心并使用' : 'Save to center and use', primary: true }] })
+      const choice = creating ? (authentication.save_to_center ? 'center' : 'project') : await choiceDialog({ title: zh ? '保存项目认证凭据' : 'Save project credential', description: zh ? '可仅用于当前项目，或保存至认证中心供多项目复用。' : 'Keep this credential private to the current project, or save it to the Authentication Center for reuse.', choices: [{ value: 'project', label: zh ? '仅保存到此项目' : 'Only this project' }, { value: 'center', label: zh ? '保存到认证中心并使用' : 'Save to center and use', primary: true }] })
       if (!choice) return null
       authentication = { ...authentication, save_to_center: choice === 'center', credential: choice === 'center' ? { ...material, authorized_node_ids: draft.node_ids } : material }
     } else {
@@ -54,8 +54,8 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
   const nodeName = (nodeID: string) => nodes?.find(node => node.id === nodeID)?.name || nodeID
 
   if (authentication.source === 'provider') {
-    if (!authentication.connection_id) {
-      throw new Error(zh ? '请先选择一个已连接的 Git 平台及仓库。' : 'Select a connected Git platform and repository first.')
+    if (!authentication.connection_id || !draft.repository.clone_url.trim()) {
+      throw new Error(zh ? '请先选择一个 Git 平台连接及仓库。' : 'Select a Git platform connection and repository first.')
     }
     const connections = await client.fetchQuery({...gitProviderConnectionsQuery, staleTime: 0})
     const connection = connections.find(row => row.id === authentication.connection_id)

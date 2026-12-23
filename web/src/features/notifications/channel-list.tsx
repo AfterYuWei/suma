@@ -32,7 +32,6 @@ export function ChannelList({ channels, search, pending, onEdit, onTest, onToggl
   if (filtered.length === 0) return <EmptyState
     icon={<Send />}
     title={channels.length === 0 ? t('暂无通知渠道', 'No notification channels') : t('暂无匹配的通知渠道', 'No matching notification channels')}
-    detail={channels.length === 0 ? t('添加第一个渠道，接收重要事件。', 'Add your first channel to receive important events.') : t('尝试其他渠道名称或平台。', 'Try another channel name or platform.')}
   />
 
   return <>

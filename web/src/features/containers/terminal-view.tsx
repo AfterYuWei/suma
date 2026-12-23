@@ -38,7 +38,7 @@ export function TerminalView({ nodeID, nodeName, containerId, containerName }: {
 
     if (!connected) {
       setStatus('disconnected')
-      terminal.write(`\x1b[90m${zh ? '终端会话已断开，点击「重新连接」恢复。' : 'Session disconnected. Click Reconnect to resume.'}\x1b[0m\r\n`)
+      terminal.write(`\x1b[90m${zh ? '终端会话已断开。' : 'Terminal session disconnected.'}\x1b[0m\r\n`)
       return () => { resize.disconnect(); terminal.dispose(); container.replaceChildren() }
     }
 

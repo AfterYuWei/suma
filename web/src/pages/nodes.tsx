@@ -338,10 +338,10 @@ export function NodesPage() {
     const pairedBefore = Boolean(node && node.connection_type === 'agent' && (node.agent_connected_at || node.engine_id || node.agent_enrollment?.consumed_at))
     if (pairedBefore) {
       const confirmed = await confirmDialog({
-        title: zh ? `重新配对 / 换机重连 ${node?.name ?? ''}？` : `Re-pair / replace host for ${node?.name ?? ''}?`,
+        title: zh ? `重新配对 / 更换主机：${node?.name ?? ''}？` : `Re-pair / replace host for ${node?.name ?? ''}?`,
         description: zh
-          ? '旧 Agent 凭据将立即吊销并断开，同时生成 10 分钟内仅首台主机有效的一次性配对令牌。新主机接入后将无感上线。'
-          : 'The old Agent credential is revoked immediately and a 10-minute single-use pairing token is created. The new host connects seamlessly.',
+          ? '旧 Agent 凭据将立即吊销并断开，同时生成 10 分钟内仅首台主机有效的一次性配对令牌。新主机接入后将自动上线。'
+          : 'The old Agent credential is revoked immediately and a 10-minute single-use pairing token is created. The new host connects automatically.',
         details: zh
           ? [
               '保留原节点 ID、分组、持续交付目标、凭据授权和历史记录',
@@ -427,7 +427,7 @@ export function NodesPage() {
       !await confirmDialog({
         title: zh ? `撤销 ${node.name} 的 Agent 凭据？` : `Revoke Agent for ${node.name}?`,
         description: zh
-          ? 'Agent 将立即断开，重新接入或换机重连时需生成新令牌。'
+          ? 'Agent 将立即断开，重新接入或更换主机时需生成新令牌。'
           : 'The Agent disconnects immediately and requires a new token to pair again.',
         confirmLabel: zh ? '撤销凭据' : 'Revoke credential',
         danger: true,
@@ -695,7 +695,7 @@ export function NodesPage() {
               className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:text-foreground hover:decoration-current"
               onClick={() => void reissue(node.id)}
             >
-              {zh ? '重装 / 换机重连' : 'Re-pair / replace host'}
+              {zh ? '重新配对 / 更换主机' : 'Re-pair / replace host'}
             </button>
           </div>
         )}
@@ -721,7 +721,7 @@ export function NodesPage() {
             onClick={() => void reissue(node.id)}
           >
             <KeyRound className="size-3.5" />
-            {node.status === 'pairing' ? (zh ? '重发令牌' : 'Reissue') : (zh ? '换机重连' : 'Re-pair')}
+            {node.status === 'pairing' ? (zh ? '重发令牌' : 'Reissue') : (zh ? '重新配对' : 'Re-pair')}
           </Button>
         ) : (
           <TooltipHint content={canTest ? (zh ? '测试连接' : 'Test connection') : (zh ? '节点未就绪，暂不可测试' : 'Node unavailable for test')}>
@@ -773,7 +773,7 @@ export function NodesPage() {
                     <KeyRound />
                     {isAgent
                       ? (node.engine_id || node.agent_connected_at
-                          ? (zh ? '重新配对 / 换机重连' : 'Re-pair / replace host')
+                          ? (zh ? '重新配对 / 更换主机' : 'Re-pair / replace host')
                           : (zh ? '重新生成配对令牌' : 'Regenerate pairing token'))
                       : (zh ? '重新生成迁移令牌' : 'Regenerate migration token')}
                   </DropdownMenuItem>
@@ -822,7 +822,7 @@ export function NodesPage() {
                 onClick={() => void confirmRemoval(node)}
               >
                 <Trash2 />
-                {node.id === 'local' ? (zh ? '删除（默认节点不可删）' : 'Delete (default protected)') : (zh ? '删除节点' : 'Delete node')}
+                {node.id === 'local' ? (zh ? '删除（默认节点不可删除）' : 'Delete (default protected)') : (zh ? '删除节点' : 'Delete node')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -1204,7 +1204,7 @@ export function NodesPage() {
                   <InlineHelp label={zh ? '节点连接' : 'node connection'}>
                     {values.connection_type === 'agent'
                       ? (zh
-                          ? '生成 10 分钟内单次有效的配对令牌。Agent 主动回连，重装或换机可直接无感重连。'
+                          ? '生成 10 分钟内单次有效的配对令牌。Agent 主动回连，重装或更换主机时可重新配对接入。'
                           : 'Creates a 10-minute single-use pairing token. Agent connects outbound and supports seamless host replacement.')
                       : (zh
                           ? '修改连接地址或重新启用节点时，SUMA 会先探测目标主机连通性；仅修改名称、分组或停用节点可离线保存。'
@@ -1246,7 +1246,7 @@ export function NodesPage() {
                 <Alert>
                   <AlertDescription className="text-xs">
                     {zh
-                      ? '将发起原位迁移：保存后生成一次性配对令牌，保留当前节点 ID、分组、持续交付目标与凭据授权；新主机接入后无感切换，原主机即使已离线或重装也可直接迁移。'
+                      ? '将发起原位迁移：保存后生成一次性配对令牌，保留当前节点 ID、分组、持续交付目标与凭据授权；新主机接入后自动接管，原主机即使已离线或重装也可完成迁移。'
                       : 'Starts an in-place migration with a one-time pairing token. Node ID, groups, CD targets, and credential grants stay intact even if the previous host is offline or reinstalled.'}
                   </AlertDescription>
                 </Alert>
@@ -1268,7 +1268,7 @@ export function NodesPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface p-3 text-xs">
                   <span className="text-muted-foreground">
                     {zh
-                      ? '重装系统或更换服务器后若原数据卷丢失，可一键生成新令牌无感换机重连。'
+                      ? '原数据卷丢失时，可重新生成令牌以恢复接入。'
                       : 'If the host was reinstalled or replaced without the data volume, issue a fresh token to reconnect seamlessly.'}
                   </span>
                   <Button
@@ -1282,7 +1282,7 @@ export function NodesPage() {
                     }}
                   >
                     <KeyRound className="size-3.5" />
-                    {zh ? '重新配对 / 换机重连' : 'Re-pair / replace host'}
+                    {zh ? '重新配对 / 更换主机' : 'Re-pair / replace host'}
                   </Button>
                 </div>
               )}
@@ -1344,9 +1344,7 @@ export function NodesPage() {
                       </div>
                       {(credentials.data ?? []).length === 0 ? (
                         <div className="rounded-md bg-surface p-3 text-xs text-muted-foreground">
-                          {zh
-                            ? '尚未创建 Docker TLS 凭据，请先前往认证中心上传 CA、客户端证书与私钥。'
-                            : 'No Docker TLS credentials yet. Create one in the Authentication Center first.'}
+                          {zh ? '暂无 Docker TLS 凭据' : 'No Docker TLS credentials'}
                         </div>
                       ) : (
                         <Select<number>
@@ -1550,7 +1548,7 @@ export function NodesPage() {
                   {detailNode.connection_type === 'agent' && (
                     <Button variant="outline" size="sm" disabled={reissuing} onClick={() => void reissue(detailNode.id)}>
                       <KeyRound className="size-3.5" />
-                      {zh ? '重新配对 / 换机重连' : 'Re-pair / replace host'}
+                      {zh ? '重新配对 / 更换主机' : 'Re-pair / replace host'}
                     </Button>
                   )}
                   {detailNode.agent_enrollment && (isPendingMigration(detailNode) || !detailNode.engine_id || !detailNode.agent_enrollment.consumed_at) && (
@@ -1619,13 +1617,13 @@ export function NodesPage() {
                     <Alert>
                       <AlertDescription>
                         {zh
-                          ? 'Agent 已无感上线！请保留 suma-agent-data 卷用于自动重连；如使用 Compose 部署，现在可移除 SUMA_AGENT_TOKEN。'
+                          ? 'Agent 已上线。请保留 suma-agent-data 卷用于自动重连；如使用 Compose 部署，可移除 SUMA_AGENT_TOKEN。'
                           : 'Agent is online! Keep the suma-agent-data volume for automatic reconnects; you can now remove SUMA_AGENT_TOKEN from Compose.'}
                       </AlertDescription>
                     </Alert>
                     <div className="rounded-md bg-surface p-3">
                       <p className="mb-2 text-xs font-medium text-muted-foreground">
-                        {zh ? '重装 / 换机后快捷恢复入口' : 'Quick recovery links'}
+                        {zh ? '重装或更换主机后的恢复入口' : 'Quick recovery links'}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {pairingNode.enabled && (

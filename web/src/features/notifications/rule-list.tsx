@@ -29,7 +29,7 @@ export function RuleList({ rules, channels, catalog, search, pending, onEdit, on
  const query = search.trim().toLowerCase()
  const filtered = rules.filter(rule => `${rule.name} ${rule.config.events.join(' ')} ${eventNames(rule)} ${destinations(rule).map(value => value.label).join(' ')} ${(rule.config.projects || []).join(' ')}`.toLowerCase().includes(query))
  const pagination = useListPagination(filtered, query)
- if (!filtered.length) return <EmptyState icon={<ListFilter />} title={rules.length ? t('暂无匹配的通知规则', 'No matching notification rules') : t('暂无通知规则', 'No notification rules')} detail={rules.length ? t('尝试其他规则名称、事件或渠道。', 'Try another rule name, event or channel.') : t('使用预设创建规则，也可以自选事件。', 'Start with a preset or choose your own events.')} />
+ if (!filtered.length) return <EmptyState icon={<ListFilter />} title={rules.length ? t('暂无匹配的通知规则', 'No matching notification rules') : t('暂无通知规则', 'No notification rules')} />
  return <>
   <ListShell><Table aria-label={t('通知规则列表', 'Notification rules')}>
    <TableHeader><TableRow><TableHead className="min-w-48 pl-3">{t('规则', 'Rule')}</TableHead><TableHead className="min-w-44">{t('事件与范围', 'Events and scope')}</TableHead><TableHead className="min-w-44">{t('订阅位置', 'Subscriptions')}</TableHead><TableHead className="w-16 pr-3 text-right">{t('操作', 'Actions')}</TableHead></TableRow></TableHeader>

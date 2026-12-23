@@ -348,7 +348,7 @@ export function ProjectTakeoverPage() {
   const stepIndex = flow.indexOf(step)
   const selected = file === 'compose' ? { label: 'compose.yml', value: compose, language: 'yaml' } : { label: '.env', value: environment, language: 'plaintext' }
   const stepLabels: Record<TakeoverStep, string> = zh
-    ? { analysis: '项目分析', environment: '环境变量', editor: manual ? '直接填写配置' : canShadowPreview ? '配置编辑 · 可预演' : '配置编辑', confirm: '接管确认' }
+    ? { analysis: '项目分析', environment: '环境变量', editor: manual ? '手动填写配置' : canShadowPreview ? '配置编辑 · 可预演' : '配置编辑', confirm: '接管确认' }
     : { analysis: 'Project analysis', environment: 'Environment', editor: manual ? 'Write configuration' : canShadowPreview ? 'Configuration · preview' : 'Configuration', confirm: 'Confirmation' }
 
   return <div className="flex w-full flex-col gap-4">
@@ -362,7 +362,7 @@ export function ProjectTakeoverPage() {
         {step === 'environment' && <EnvironmentStep variables={draft.variables} choices={choices} revealed={revealed} zh={zh} onChoice={(id, destination) => setChoices((current) => ({ ...current, [id]: destination }))} onReveal={(id) => setRevealed((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })} />}
         {step === 'environment' && render.isError && <Alert variant="destructive"><ShieldAlert /><AlertTitle>{zh ? '无法生成配置草稿' : 'Unable to render draft'}</AlertTitle><AlertDescription>{takeoverMessage(render.error.message, zh)}</AlertDescription></Alert>}
         {step === 'editor' && <Card><CardContent className="flex flex-col gap-3">
-          {manual && <Alert><PencilLine /><AlertTitle>{zh ? '直接填写 Compose 接管' : 'Direct Compose takeover'}</AlertTitle><AlertDescription>{zh ? `原样保存 compose.yml 与 .env 到托管目录；若声明项目名必须为 ${projectName}（暂不支持 file 类型 configs/secrets）。` : `Saves compose.yml and .env verbatim. Any declared project name must be ${projectName} (file-backed configs/secrets unsupported).`}</AlertDescription></Alert>}
+          {manual && <Alert><PencilLine /><AlertTitle>{zh ? '手动填写 Compose 接管' : 'Manual Compose takeover'}</AlertTitle><AlertDescription>{zh ? `原样保存 compose.yml 与 .env 到托管目录；若声明项目名必须为 ${projectName}（暂不支持 file 类型 configs/secrets）。` : `Saves compose.yml and .env verbatim. Any declared project name must be ${projectName} (file-backed configs/secrets unsupported).`}</AlertDescription></Alert>}
           <Tabs value={file} onValueChange={(value) => setFile(value as 'compose' | 'environment')}><TabsList><TabsTrigger value="compose">compose.yml</TabsTrigger><TabsTrigger value="environment">.env</TabsTrigger></TabsList></Tabs>
           <div className="h-[52vh] overflow-hidden rounded-lg ring-1 ring-foreground/10"><Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><Monaco key={selected.label} language={selected.language} theme={dark ? 'vs-dark' : 'light'} value={selected.value} onChange={(value) => { setValidated(''); assessShadow.reset(); if (file === 'compose') setCompose(value ?? ''); else setEnvironment(value ?? '') }} options={{ fontFamily: '"JetBrains Mono", "HarmonyOS Sans SC", monospace', minimap: { enabled: false }, automaticLayout: true, wordWrap: 'on', scrollBeyondLastLine: false, readOnly: shadowSession !== null }} /></Suspense></div>
           {validate.isError && <Alert variant="destructive"><ShieldAlert /><AlertDescription>{takeoverMessage(validate.error.message, zh)}</AlertDescription></Alert>}
@@ -371,12 +371,12 @@ export function ProjectTakeoverPage() {
             <Button variant="outline" disabled={validate.isPending || shadowSession !== null} onClick={() => void validateDraft()}>{validate.isPending ? <Spinner /> : <FileCheck2 />}{zh ? '校验草稿' : 'Validate draft'}</Button></div>
           {validated === contentSignature && <ShadowPreviewPanel zh={zh} assessment={assessShadow.data} assessError={assessShadow.error?.message} operationError={startShadow.error?.message || cleanupShadow.error?.message} assessing={assessShadow.isPending} starting={startShadow.isPending} session={shadowSession} task={shadowTask} status={shadowStatus.data} statusError={shadowStatus.error?.message} cleaning={cleanupShadow.isPending} onAssess={() => assessShadow.mutate()} onStart={() => startShadow.mutate()} onPostpone={() => void postpone()} onReject={() => { if (!shadowSession) return; if (shadowTask?.status === 'failed' || shadowTask?.status === 'canceled') { shadowSessionRef.current = null; setShadowSession(null) } else cleanupShadow.mutate(shadowSession) }} onAccept={async () => { if (shadowSession) await cleanupShadow.mutateAsync(shadowSession); setStep('confirm') }} />}
         </CardContent></Card>}
-        {step === 'confirm' && <Card><CardHeader><CardTitle>{zh ? '确认接管项目' : 'Confirm project takeover'}</CardTitle></CardHeader><CardContent className="flex flex-col gap-4"><p className="text-sm text-muted-foreground">{zh ? '配置来源：' : 'Configuration source: '}{manual ? (zh ? '直接填写的 compose.yml 与 .env' : 'compose.yml and .env written directly') : draft.source === 'mapped' ? (zh ? '由源配置生成并复核的草稿' : 'Draft generated from mapped source') : (zh ? '由运行态重建并复核的草稿' : 'Draft reconstructed from runtime')}</p><Alert><AlertTriangle /><AlertTitle>{zh ? '接管不会触发部署' : 'Takeover will not deploy'}</AlertTitle><AlertDescription>{zh ? '仅保存托管配置文件，现有容器、网络与运行状态均保持不变。' : 'Saves managed files only; existing containers, networks, and runtime stay unchanged.'}</AlertDescription></Alert><div className="space-y-2"><Label htmlFor="project-confirm">{zh ? `输入项目名 ${projectName} 确认` : `Type ${projectName} to confirm`}</Label><Input id="project-confirm" autoComplete="off" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></div>{takeover.isError && <ErrorState description={takeoverMessage(takeover.error.message, zh)} />}</CardContent></Card>}
+        {step === 'confirm' && <Card><CardHeader><CardTitle>{zh ? '确认接管项目' : 'Confirm project takeover'}</CardTitle></CardHeader><CardContent className="flex flex-col gap-4"><p className="text-sm text-muted-foreground">{zh ? '配置来源：' : 'Configuration source: '}{manual ? (zh ? '手动填写的 compose.yml 与 .env' : 'Manually entered compose.yml and .env') : draft.source === 'mapped' ? (zh ? '由源配置生成并复核的草稿' : 'Draft generated from mapped source') : (zh ? '由运行态重建并复核的草稿' : 'Draft reconstructed from runtime')}</p><Alert><AlertTriangle /><AlertTitle>{zh ? '接管不会触发部署' : 'Takeover will not deploy'}</AlertTitle><AlertDescription>{zh ? '仅保存托管配置文件，现有容器、网络与运行状态均保持不变。' : 'Saves managed files only; existing containers, networks, and runtime stay unchanged.'}</AlertDescription></Alert><div className="space-y-2"><Label htmlFor="project-confirm">{zh ? `输入项目名 ${projectName} 确认` : `Type ${projectName} to confirm`}</Label><Input id="project-confirm" autoComplete="off" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></div>{takeover.isError && <ErrorState description={takeoverMessage(takeover.error.message, zh)} />}</CardContent></Card>}
 
         <div className="flex items-center justify-between gap-2">
           <Button variant="outline" disabled={stepIndex <= 0 || render.isPending || takeover.isPending || shadowSession !== null} onClick={() => setStep(flow[Math.max(0, stepIndex - 1)])}><ChevronLeft />{zh ? '上一步' : 'Back'}</Button>
           {step === 'analysis'
-            ? <div className="flex flex-wrap items-center justify-end gap-2"><Button variant="outline" onClick={startManual}><PencilLine />{zh ? '直接填写 Compose 接管' : 'Write Compose directly'}</Button><Button disabled={hasBlockers} onClick={startDraft}>{zh ? '检查环境变量' : 'Review environment'}<ChevronRight /></Button></div>
+            ? <div className="flex flex-wrap items-center justify-end gap-2"><Button variant="outline" onClick={startManual}><PencilLine />{zh ? '手动填写 Compose 接管' : 'Write Compose manually'}</Button><Button disabled={hasBlockers} onClick={startDraft}>{zh ? '检查环境变量' : 'Review environment'}<ChevronRight /></Button></div>
             : step === 'environment'
               ? <Button disabled={render.isPending} onClick={() => render.mutate()}>{render.isPending ? <Spinner /> : null}{zh ? '生成配置草稿' : 'Render draft'}<ChevronRight /></Button>
               : step === 'editor'
@@ -428,7 +428,7 @@ function ShadowPreviewPanel({ zh, assessment, assessError, operationError, asses
           <div><div className="mb-1 flex items-center justify-between gap-2"><p className="text-xs font-medium">{zh ? '预演日志' : 'Preview logs'}</p><LogTailSelect zh={zh} /></div><pre ref={logViewportRef} onScroll={onLogScroll} className="max-h-56 overflow-auto overscroll-contain rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{status.logs}</pre></div>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" disabled={cleaning} onClick={onPostpone}><CirclePause />{zh ? '稍后决定并清理' : 'Decide later and clean up'}</Button>
+          <Button variant="outline" disabled={cleaning} onClick={onPostpone}><CirclePause />{zh ? '暂不接管并清理' : 'Defer and clean up'}</Button>
           <Button variant="outline" disabled={cleaning} onClick={onReject}>{cleaning ? <Spinner /> : <Trash2 />}{zh ? '放弃预演并清理' : 'Reject and clean up'}</Button>
           <Button disabled={cleaning} onClick={() => void onAccept()}>{cleaning ? <Spinner /> : <Check />}{zh ? '采用草稿，继续接管' : 'Accept draft and continue'}</Button>
         </div>
@@ -450,10 +450,10 @@ function AnalysisStep({ draft, zh, cleaning, cleanupError, onCleanup }: { draft:
       <Badge variant="outline">{zh ? `${instanceCount} 个容器实例` : `${instanceCount} Instances`}</Badge>
     </div>
     {draft.blockers.map((message) => <Alert key={message} variant="destructive"><ShieldAlert /><AlertTitle>{zh ? '阻断项' : 'Blocker'}</AlertTitle><AlertDescription>{takeoverMessage(message, zh)}</AlertDescription></Alert>)}
-    {draft.blockers.length > 0 && <p className="text-sm text-muted-foreground">{zh ? '阻断项只影响自动生成的草稿；你仍然可以在下方选择直接填写符合策略的 Compose 配置完成接管。' : 'Blockers only affect the generated draft. You can still take over by writing a policy-compliant Compose configuration directly below.'}</p>}
+    {draft.blockers.length > 0 && <p className="text-sm text-muted-foreground">{zh ? '阻断项仅影响自动生成草稿；仍可通过手动填写符合策略的 Compose 配置完成接管。' : 'Blockers only affect the generated draft. Takeover remains available by writing a policy-compliant Compose configuration.'}</p>}
     {draft.blockers.length > 0 && draft.capabilities.includes('cleanup') && <CleanupProjectCard zh={zh} cleaning={cleaning} error={cleanupError} onCleanup={onCleanup} />}
     {draft.warnings.map((message) => <Alert key={message}><AlertTriangle /><AlertDescription>{takeoverMessage(message, zh)}</AlertDescription></Alert>)}
-    {serviceCount === 0 ? <div className="rounded-lg bg-surface py-10 text-center text-sm text-muted-foreground">{zh ? '当前未观测到任何可分析的服务实例，可使用下方「直接填写 Compose 接管」。' : 'No observable service instances were found. You can write a Compose configuration directly below.'}</div> : <Card><CardContent><Table>
+    {serviceCount === 0 ? <div className="rounded-lg bg-surface py-10 text-center text-sm text-muted-foreground">{zh ? '暂无可分析的服务实例' : 'No observable service instances'}</div> : <Card><CardContent><Table>
       <TableHeader><TableRow><TableHead>{zh ? '服务' : 'Service'}</TableHead><TableHead>{zh ? '副本' : 'Replicas'}</TableHead><TableHead>{zh ? '配置变体' : 'Variants'}</TableHead><TableHead>{zh ? '运行态偏移' : 'Drift'}</TableHead><TableHead>{zh ? '容器实例' : 'Container instances'}</TableHead></TableRow></TableHeader>
       <TableBody>{pagination.items.map((service) => <TableRow key={service.name}>
         <TableCell className="font-medium">{service.name}</TableCell>
@@ -463,7 +463,7 @@ function AnalysisStep({ draft, zh, cleaning, cleanupError, onCleanup }: { draft:
         <TableCell className="text-muted-foreground">{service.instances.length ? service.instances.map((instance) => instance.container_name).join(', ') : (zh ? '无运行实例' : 'No running instances')}</TableCell>
       </TableRow>)}</TableBody>
     </Table><ListPagination {...pagination} zh={zh} hideIfSinglePage /></CardContent></Card>}
-    {(draft.observation.one_off_containers.length > 0 || draft.observation.orphan_containers.length > 0) && <Alert><AlertTriangle /><AlertTitle>{zh ? '不会写入 Service 的运行实例' : 'Runtime instances excluded from Services'}</AlertTitle><AlertDescription>{zh ? `一次性容器（one-off）${draft.observation.one_off_containers.length} 个，孤立容器 ${draft.observation.orphan_containers.length} 个；接管不会删除这些容器。` : `${draft.observation.one_off_containers.length} one-off and ${draft.observation.orphan_containers.length} orphan instances; takeover will not delete them.`}</AlertDescription></Alert>}
+    {(draft.observation.one_off_containers.length > 0 || draft.observation.orphan_containers.length > 0) && <Alert><AlertTriangle /><AlertTitle>{zh ? '不会写入服务的运行实例' : 'Runtime instances excluded from services'}</AlertTitle><AlertDescription>{zh ? `一次性容器（one-off）${draft.observation.one_off_containers.length} 个，孤立容器 ${draft.observation.orphan_containers.length} 个；接管不会删除这些容器。` : `${draft.observation.one_off_containers.length} one-off and ${draft.observation.orphan_containers.length} orphan instances; takeover will not delete them.`}</AlertDescription></Alert>}
   </div>
 }
 
@@ -473,7 +473,7 @@ function CleanupProjectCard({ zh, cleaning, error, onCleanup }: { zh: boolean; c
     <CardContent className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">{zh ? '清理范围固定为整个 Compose Project。容器和 Project-owned 网络将被删除；命名卷必须在确认窗口中单独启用。bind mount 的宿主机目录始终保留。' : 'Cleanup always targets the complete Compose Project. Containers and Project-owned networks are removed; named volumes require a separate option in the confirmation dialog. Bind mount host directories are always preserved.'}</p>
       {error && <Alert variant="destructive"><AlertTriangle /><AlertDescription>{takeoverMessage(error, zh)}</AlertDescription></Alert>}
-      <Button variant="destructive" className="self-end" disabled={cleaning} onClick={onCleanup}>{cleaning ? <Spinner /> : <Trash2 />}{zh ? '删除并清理 Project' : 'Delete and clean Project'}</Button>
+      <Button variant="destructive" className="self-end" disabled={cleaning} onClick={onCleanup}>{cleaning ? <Spinner /> : <Trash2 />}{zh ? '删除并清理项目' : 'Delete and clean project'}</Button>
     </CardContent>
   </Card>
 }

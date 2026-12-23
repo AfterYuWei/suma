@@ -85,9 +85,7 @@ export function DeliveryProjectReadOnlyView({
   if (!isGit) {
     return (
       <section className="section-surface text-sm text-muted-foreground">
-        {zh
-          ? '该全局持续交付项目尚未配置 Git 来源，请点击右上角「打开持续交付」进行配置。'
-          : 'This global Continuous Delivery project does not have a Git source configured yet. Use "Open Continuous Delivery" in the top right to configure it.'}
+        {zh ? '尚未配置 Git 来源' : 'Git source not configured'}
       </section>
     )
   }

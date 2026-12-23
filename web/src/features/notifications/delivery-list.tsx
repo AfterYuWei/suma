@@ -28,7 +28,7 @@ export function DeliveryList({ deliveries, channels, search, pending, onResend }
  const query = search.trim().toLowerCase()
  const filtered = deliveries.filter(row => `${row.id} ${row.channel_id} ${row.chat_id || ''} ${row.matched_rules?.map(rule => rule.id).join(' ') || ''} ${channelName(row)} ${recipientName(row)} ${ruleName(row)} ${sourceName(row)} ${row.origin_delivery_id || ''} ${row.status} ${labels[row.status] || ''} ${reason(row)} ${row.reason || ''}`.toLowerCase().includes(query))
  const pagination = useListPagination(filtered, query)
- if (!filtered.length) return <EmptyState icon={<History />} title={deliveries.length ? t('暂无匹配的发送记录', 'No matching deliveries') : t('暂无发送记录', 'No deliveries')} detail={deliveries.length ? t('尝试其他渠道、接收目标、规则或状态。', 'Try another channel, recipient, rule or status.') : t('发送测试消息或事件通知后，投递结果会显示在这里。', 'Delivery results appear after sending a test or an event notification.')} />
+ if (!filtered.length) return <EmptyState icon={<History />} title={deliveries.length ? t('暂无匹配的发送记录', 'No matching deliveries') : t('暂无发送记录', 'No deliveries')} />
  return <>
   <ListShell><Table aria-label={t('发送记录列表', 'Notification deliveries')}>
    <TableHeader><TableRow><TableHead className="min-w-48 pl-3">{t('投递目标', 'Destination')}</TableHead><TableHead className="min-w-36">{t('关联规则', 'Rule')}</TableHead><TableHead className="min-w-48">{t('投递状态', 'Delivery status')}</TableHead><TableHead className="min-w-48">{t('记录时间', 'Recorded')}</TableHead><TableHead className="w-16 pr-3 text-right">{t('操作', 'Actions')}</TableHead></TableRow></TableHeader>

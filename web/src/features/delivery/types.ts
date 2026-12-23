@@ -324,7 +324,7 @@ export interface DeliveryRecordPage {
 }
 
 export function recordOperationLabel(operation: string, zh: boolean) {
-  const labels: Record<string, [string, string]> = { check: ['检查', 'Check'], deploy: ['发布', 'Deploy'], retry: ['重试', 'Retry'], manual_rollback: ['回滚', 'Roll back'], auto_rollback: ['自动回滚', 'Automatic rollback'], rollback_failed: ['失败节点回滚', 'Roll back failed nodes'], start: ['启动', 'Start'], stop: ['停止', 'Stop'], restart: ['重启', 'Restart'], detach: ['切回手动', 'Return to manual'] }
+  const labels: Record<string, [string, string]> = { check: ['检查', 'Check'], deploy: ['发布', 'Deploy'], retry: ['重试', 'Retry'], manual_rollback: ['回滚', 'Roll back'], auto_rollback: ['自动回滚', 'Automatic rollback'], rollback_failed: ['失败节点回滚', 'Roll back failed nodes'], start: ['启动', 'Start'], stop: ['停止', 'Stop'], restart: ['重启', 'Restart'], detach: ['转为手动', 'Return to manual'] }
   return labels[operation]?.[zh ? 0 : 1] || operation
 }
 

@@ -74,10 +74,10 @@ export function ProviderRepoPicker({
   const repos = useQuery(providerRepositoriesQuery(connectionID, debouncedSearch, page, refreshToken))
   const selectedRepoFullName = repository.remote_repo_full_name || ''
   const selectedRepoID = repository.remote_repo_id || ''
-  const refs = useQuery(providerRefsQuery(connectionID, selectedRepoFullName, selectedRepoID))
+  const refs = useQuery(providerRefsQuery(propConnectionID, selectedRepoFullName, selectedRepoID))
   const discovery = useQuery(
     providerComposeFilesQuery(
-      connectionID,
+      propConnectionID,
       selectedRepoFullName,
       selectedRepoID,
       repository.ref_type === 'commit' ? '' : repository.ref
@@ -95,18 +95,13 @@ export function ProviderRepoPicker({
 
   if (list.length === 0) {
     return (
-      <div className="flex flex-col gap-2.5 rounded-lg bg-muted/25 p-3.5 text-xs">
-        <div className="flex items-center gap-2 font-medium text-foreground">
-          <Cloud className="size-4 text-muted-foreground" />
-          <span>{zh ? '尚未连接 Git 平台' : 'No Git platforms connected yet'}</span>
+      <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/25 p-3.5 text-xs">
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Cloud className="size-4 shrink-0" />
+          <span>{zh ? '暂无已连接的 Git 平台' : 'No connected Git platforms'}</span>
         </div>
-        <p className="text-muted-foreground">
-          {zh
-            ? '先在认证中心连接 GitHub、GitLab 或 CNB，即可直接搜索仓库并自动探测 Compose 文件；也可以切回「通用 Git 仓库地址」手动填写。'
-            : 'Connect GitHub, GitLab, or CNB in Authentication Center to browse repositories and auto-detect Compose files, or switch to manual repository URL.'}
-        </p>
-        <Button type="button" size="xs" variant="outline" className="self-start" nativeButton={false} render={<Link to="/authentication" search={{ tab: 'git-providers' }} />}>
-          {zh ? '前往认证中心连接平台' : 'Connect in Authentication Center'}
+        <Button type="button" size="xs" variant="outline" className="shrink-0" nativeButton={false} render={<Link to="/authentication" search={{ tab: 'git-providers' }} />}>
+          {zh ? '前往认证中心' : 'Authentication Center'}
         </Button>
       </div>
     )
@@ -129,7 +124,7 @@ export function ProviderRepoPicker({
     <div className="flex min-w-0 flex-col gap-3 rounded-lg bg-muted/25 p-3" data-testid="provider-repo-picker">
       <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label>{zh ? '已连接平台账号' : 'Connected platform account'}</Label>
+          <Label>{zh ? 'Git 平台连接' : 'Git platform connection'}</Label>
           <Select
             items={connectionItems}
             value={connectionID ? String(connectionID) : ''}
@@ -184,7 +179,7 @@ export function ProviderRepoPicker({
         </div>
       ) : (repos.data?.items.length ?? 0) === 0 ? (
         <p className="py-3 text-xs text-muted-foreground">
-          {zh ? '未找到匹配的仓库。若为 GitHub 连接，请确认已在 GitHub App 中授权对应仓库。' : 'No matching repositories found. For GitHub, verify repository access in your GitHub App installation.'}
+          {zh ? '暂无匹配的仓库' : 'No matching repositories'}
         </p>
       ) : (
         <div className="flex flex-col gap-1.5">
@@ -229,13 +224,18 @@ export function ProviderRepoPicker({
         </div>
       )}
 
-      {selectedRepoFullName && repository.authentication.source === 'provider' && (
+      {repository.authentication.source === 'provider' && Boolean(repository.clone_url) && (
         <div className="space-y-2.5 rounded-md bg-background/60 p-2.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium text-foreground">
-              {zh ? '已选仓库：' : 'Selected: '}
-              <span className="font-mono">{selectedRepoFullName}</span>
-            </span>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-medium text-foreground">
+                {zh ? '已选仓库：' : 'Selected repository: '}
+                <span className="font-mono">{selectedRepoFullName || repository.clone_url}</span>
+              </div>
+              {selectedRepoFullName && repository.clone_url && (
+                <p className="break-all font-mono text-[11px] text-muted-foreground">{repository.clone_url}</p>
+              )}
+            </div>
             {refs.isFetching && <Spinner />}
           </div>
 
@@ -299,7 +299,7 @@ export function ProviderRepoPicker({
               </div>
             ) : !discovery.isFetching ? (
               <p className="text-[11px] text-muted-foreground">
-                {zh ? '未自动探测到常见 Compose 文件，可在下方部署配置中手动填写路径。' : 'No standard Compose files detected; enter relative paths manually below.'}
+                {zh ? '未探测到 Compose 文件' : 'No Compose files detected'}
               </p>
             ) : null}
 

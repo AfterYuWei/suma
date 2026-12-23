@@ -95,7 +95,7 @@ function NotFoundPage() {
   return <EmptyState
     icon={<Compass className="size-5" />}
     title={zh ? '页面不存在' : 'Page not found'}
-    detail={zh ? '你访问的地址无效或已被移除。' : 'The page you requested does not exist or has moved.'}
+    detail={zh ? '访问的地址无效或已被移除。' : 'The page you requested does not exist or has moved.'}
     action={<Button nativeButton={false} render={<Link to="/" />}>{zh ? '返回概览' : 'Back to overview'}</Button>}
   />
 }

@@ -253,7 +253,7 @@ function LiveContainersPage() {
           </AlertAction>
         </Alert>
       )}
-      {!query.isPending && !query.isError && (rows.length === 0 ? <EmptyState icon={<Search className="size-5" />} title={zh ? '没有匹配的容器' : 'No matching containers'} detail={zh ? '调整筛选条件或新建容器后再试。' : 'Adjust the filter or create a container on this node.'} /> :
+      {!query.isPending && !query.isError && (rows.length === 0 ? <EmptyState icon={<Search className="size-5" />} title={(query.data ?? []).length === 0 ? (zh ? '暂无容器' : 'No containers') : (zh ? '没有匹配的容器' : 'No matching containers')} /> :
         <><ListShell className="@container">
           <Table onMouseEnter={() => setInteracting(true)} onMouseLeave={() => setInteracting(false)} onFocus={() => setInteracting(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false) }} style={{ minWidth: tableMinWidth }} className="table-fixed [&_td]:px-1.5 [&_td]:py-[7px] [&_th]:h-8 [&_th]:px-1.5">
             <TableHeader>

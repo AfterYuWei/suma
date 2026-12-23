@@ -217,7 +217,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
         <section className="section-surface space-y-4">
           <div className="space-y-1">
             <h3 className="text-base font-semibold">{zh ? `交付项目 ${projectName} 已创建` : `Delivery project ${projectName} created`}</h3>
-            <p className="text-xs text-muted-foreground">{zh ? '请先保存下方的 Webhook 信息，离开此页后 Secret 不会再次显示。' : 'Save the webhook details below now. The secret will not be shown again after leaving this page.'}</p>
+            <p className="text-xs text-muted-foreground">{zh ? '请妥善保存 Webhook Secret，离开此页后不再显示。' : 'Save the webhook details now. The secret will not be shown again after leaving this page.'}</p>
           </div>
           <CDWebhookSecretNotice secret={revealedWebhookSecret} webhookURL={webhookURL} zh={zh} />
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -359,23 +359,29 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
   const [urlCopied, setUrlCopied] = useState(false)
   const nonDefaultAdvanced = draft.deployment_timeout !== 120 || draft.auto_rollback
   const [advancedOpen, setAdvancedOpen] = useState(() => !creating && nonDefaultAdvanced)
-  const [sourceMode, setSourceMode] = useState<'provider' | 'manual'>(() =>
+  const sourceMode: 'provider' | 'manual' =
     draft.repository.authentication.source === 'provider' ? 'provider' : 'manual'
+  const manualRepositoryRef = useRef<CDConfigureInput['repository'] | null>(
+    sourceMode === 'provider' ? null : draft.repository
   )
 
   useEffect(() => {
-    if (draft.repository.authentication.source === 'provider') {
-      setSourceMode('provider')
+    if (draft.repository.authentication.source !== 'provider') {
+      manualRepositoryRef.current = draft.repository
     }
-  }, [draft.repository.authentication.source])
+  }, [draft.repository])
 
   const updateRepository = <K extends keyof CDConfigureInput['repository']>(key: K, value: CDConfigureInput['repository'][K]) => {
     setDraft(current => ({ ...current, repository: { ...current.repository, [key]: value } }))
   }
 
   const switchSourceMode = (mode: 'provider' | 'manual') => {
-    setSourceMode(mode)
     if (mode === 'manual' && draft.repository.authentication.source === 'provider') {
+      const savedManual = manualRepositoryRef.current
+      if (!draft.repository.clone_url && savedManual) {
+        setDraft(current => ({ ...current, repository: savedManual }))
+        return
+      }
       setDraft(current => ({
         ...current,
         repository: {
@@ -386,18 +392,26 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
         },
       }))
     } else if (mode === 'provider' && draft.repository.authentication.source !== 'provider') {
+      manualRepositoryRef.current = draft.repository
       const firstID = providerConnections.data?.[0]?.id
-      if (firstID) {
-        setDraft(current => ({
-          ...current,
-          repository: {
-            ...current.repository,
-            authentication: { source: 'provider', connection_id: firstID },
-          },
-        }))
-      }
+      setDraft(current => ({
+        ...current,
+        repository: {
+          ...current.repository,
+          clone_url: '',
+          remote_repo_id: undefined,
+          remote_repo_full_name: undefined,
+          authentication: { source: 'provider', connection_id: firstID },
+        },
+      }))
     }
   }
+
+  const hasProviderRepo =
+    sourceMode === 'provider' &&
+    draft.repository.authentication.source === 'provider' &&
+    Boolean(draft.repository.authentication.connection_id) &&
+    Boolean(draft.repository.clone_url)
 
   const applyDiscoveredComposeFile = (filePath: string) => {
     setComposeFiles((current) => {
@@ -417,7 +431,9 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       {/* 1. Source & connectivity */}
       <SettingsSection
       title={creating ? (zh ? '项目与 Git 来源' : 'Project & Git source') : (zh ? 'Git 来源与连通性' : 'Git source & connectivity')}
-      description={zh ? '先配置仓库地址、分支和认证，点击「测试连接」确认可读取远端引用。' : 'Configure repository URL, reference and authentication, then test connectivity before deploying.'}
+      description={sourceMode === 'provider'
+        ? (zh ? '使用认证中心的 Git 平台连接读取仓库与只读凭据。' : 'Reads repository and read-only credentials from a connected Git platform.')
+        : (zh ? '配置仓库地址、目标引用与认证凭据。' : 'Configure repository URL, reference, and credentials.')}
     >
       {basicsField}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={zh ? '仓库来源方式' : 'Repository source mode'}>
@@ -427,7 +443,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
           variant={sourceMode === 'provider' ? 'secondary' : 'outline'}
           onClick={() => switchSourceMode('provider')}
         >
-          {zh ? '从已连接平台选择' : 'From connected platform'}
+          {zh ? 'Git 平台' : 'Git platform'}
           {(providerConnections.data?.length ?? 0) > 0 && ` (${providerConnections.data?.length})`}
         </Button>
         <Button
@@ -436,83 +452,107 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
           variant={sourceMode === 'manual' ? 'secondary' : 'outline'}
           onClick={() => switchSourceMode('manual')}
         >
-          {zh ? '通用 Git 仓库地址' : 'Manual Git URL'}
+          {zh ? '通用 Git 仓库' : 'Generic Git repository'}
         </Button>
       </div>
 
-      {sourceMode === 'provider' && (
-        <ProviderRepoPicker
-          zh={zh}
-          repository={draft.repository}
-          composeFiles={composeFiles}
-          onSuggestProjectName={onSuggestProjectName}
-          onSelectRepository={(connID, repo) => {
-            setDraft((current) => ({
-              ...current,
-              repository: {
-                ...current.repository,
-                clone_url: repo.clone_url,
-                ref_type: 'branch',
-                ref: repo.default_branch || 'main',
-                remote_repo_id: repo.id,
-                remote_repo_full_name: repo.full_name,
-                authentication: { source: 'provider', connection_id: connID },
-              },
-            }))
-          }}
-          onSelectRef={(refType, ref) => {
-            setDraft((current) => ({
-              ...current,
-              repository: { ...current.repository, ref_type: refType, ref },
-            }))
-          }}
-          onApplyComposeFile={applyDiscoveredComposeFile}
-          onApplyEnvFile={(envFile) => updateRepository('environment_file', envFile)}
-        />
+      {sourceMode === 'provider' ? (
+        <>
+          <ProviderRepoPicker
+            zh={zh}
+            repository={draft.repository}
+            composeFiles={composeFiles}
+            onSuggestProjectName={onSuggestProjectName}
+            onSelectRepository={(connID, repo) => {
+              setDraft((current) => ({
+                ...current,
+                repository: {
+                  ...current.repository,
+                  clone_url: repo.clone_url,
+                  ref_type: 'branch',
+                  ref: repo.default_branch || 'main',
+                  remote_repo_id: repo.id,
+                  remote_repo_full_name: repo.full_name,
+                  authentication: { source: 'provider', connection_id: connID },
+                },
+              }))
+            }}
+            onSelectRef={(refType, ref) => {
+              setDraft((current) => ({
+                ...current,
+                repository: { ...current.repository, ref_type: refType, ref },
+              }))
+            }}
+            onApplyComposeFile={applyDiscoveredComposeFile}
+            onApplyEnvFile={(envFile) => updateRepository('environment_file', envFile)}
+          />
+          {hasProviderRepo && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
+                <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
+                  <Select items={[{ value: 'branch', label: 'Branch' }, { value: 'tag', label: 'Tag' }, { value: 'commit', label: 'Commit' }]} value={draft.repository.ref_type} onValueChange={(value) => updateRepository('ref_type', value as CDConfigureInput['repository']['ref_type'])}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="branch">Branch</SelectItem>
+                      <SelectItem value="tag">Tag</SelectItem>
+                      <SelectItem value="commit">Commit</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label={draft.repository.ref_type === 'commit' ? 'Commit SHA' : (zh ? '引用名称' : 'Reference')}>
+                  <Input required value={draft.repository.ref} onChange={(event) => updateRepository('ref', event.target.value)} placeholder={draft.repository.ref_type === 'branch' ? 'main' : draft.repository.ref_type === 'tag' ? 'v1.0.0' : '40-character commit SHA'} />
+                </Field>
+              </div>
+              <div className="space-y-3 rounded-lg bg-muted/25 p-3">
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-medium text-foreground">{zh ? '平台认证' : 'Platform authentication'}</span>
+                  <InlineHelp label={zh ? '平台认证' : 'Platform authentication'}>{zh ? '使用所选 Git 平台连接的只读凭据拉取代码；若目标节点缺少授权，保存前将提示确认补充授权。' : 'Uses read-only credentials from the selected Git platform connection; missing node grants are confirmed before saving.'}</InlineHelp>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {zh
+                    ? '当前使用所选 Git 平台连接的只读凭据拉取代码（若目标节点缺少授权，保存前会自动提示补充授权）。'
+                    : 'Uses read-only credentials from the selected Git platform connection (missing node grants are confirmed before saving).'}
+                </p>
+                <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <Field label="Git Clone URL" hint={zh ? '支持 HTTPS、ssh:// 和 git@host:path；私有仓库需配置 Git 认证。' : 'Supports HTTPS, ssh:// and git@host:path. Configure Git authentication for private repositories.'}>
+            <Input
+              required
+              value={draft.repository.clone_url}
+              onChange={(event) => updateRepository('clone_url', event.target.value)}
+              placeholder="https://git.example.com/team/deploy.git"
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
+            <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
+              <Select items={[{ value: 'branch', label: 'Branch' }, { value: 'tag', label: 'Tag' }, { value: 'commit', label: 'Commit' }]} value={draft.repository.ref_type} onValueChange={(value) => updateRepository('ref_type', value as CDConfigureInput['repository']['ref_type'])}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="branch">Branch</SelectItem>
+                  <SelectItem value="tag">Tag</SelectItem>
+                  <SelectItem value="commit">Commit</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label={draft.repository.ref_type === 'commit' ? 'Commit SHA' : (zh ? '引用名称' : 'Reference')}>
+              <Input required value={draft.repository.ref} onChange={(event) => updateRepository('ref', event.target.value)} placeholder={draft.repository.ref_type === 'branch' ? 'main' : draft.repository.ref_type === 'tag' ? 'v1.0.0' : '40-character commit SHA'} />
+            </Field>
+          </div>
+          <div className="space-y-3 rounded-lg bg-muted/25 p-3">
+            <div className="flex items-center gap-1">
+              <span className="text-xs font-medium text-foreground">{zh ? 'Git 认证' : 'Git authentication'}</span>
+              <InlineHelp label={zh ? 'Git 认证' : 'Git authentication'}>{zh ? '凭据独立加密保存。公开仓库可选「无需认证」；目标节点缺少授权时，保存前将提示确认。' : 'Credentials are stored separately and encrypted. Choose no authentication for public repos; missing node grants can be confirmed on save.'}</InlineHelp>
+            </div>
+            <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
+            <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
+          </div>
+        </>
       )}
-
-      <Field label="Git Clone URL" hint={sourceMode === 'provider'
-        ? (zh ? '已由所选平台仓库自动填入；克隆协议与主机名需与所选平台连接保持一致。' : 'Auto-filled from the selected repository; scheme and host must match the provider connection.')
-        : (zh ? '支持 HTTPS、ssh:// 和 git@host:path。私有仓库请在下方配置 Git 认证。' : 'Supports HTTPS, ssh:// and git@host:path. Configure Git authentication below for private repositories.')}>
-        <Input
-          required
-          readOnly={sourceMode === 'provider' && draft.repository.authentication.source === 'provider' && Boolean(draft.repository.clone_url)}
-          value={draft.repository.clone_url}
-          onChange={(event) => updateRepository('clone_url', event.target.value)}
-          placeholder="https://git.example.com/team/deploy.git"
-        />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
-        <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
-          <Select items={[{ value: 'branch', label: 'Branch' }, { value: 'tag', label: 'Tag' }, { value: 'commit', label: 'Commit' }]} value={draft.repository.ref_type} onValueChange={(value) => updateRepository('ref_type', value as CDConfigureInput['repository']['ref_type'])}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="branch">Branch</SelectItem>
-              <SelectItem value="tag">Tag</SelectItem>
-              <SelectItem value="commit">Commit</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label={draft.repository.ref_type === 'commit' ? 'Commit SHA' : (zh ? '引用名称' : 'Reference')}>
-          <Input required value={draft.repository.ref} onChange={(event) => updateRepository('ref', event.target.value)} placeholder={draft.repository.ref_type === 'branch' ? 'main' : draft.repository.ref_type === 'tag' ? 'v1.0.0' : '40-character commit SHA'} />
-        </Field>
-      </div>
-      <div className="space-y-3 rounded-lg bg-muted/25 p-3">
-        <div className="flex items-center gap-1">
-          <span className="text-xs font-medium text-foreground">{zh ? 'Git 认证' : 'Git authentication'}</span>
-          <InlineHelp label={zh ? 'Git 认证' : 'Git authentication'}>{zh ? '凭据独立加密保存。公开仓库可选「无需认证」；目标节点缺少授权时，保存前会请你确认。' : 'Credentials are stored separately and encrypted. Choose no authentication for public repos; missing node grants can be confirmed on save.'}</InlineHelp>
-        </div>
-        {sourceMode === 'provider' && draft.repository.authentication.source === 'provider' ? (
-          <p className="text-xs text-muted-foreground">
-            {zh
-              ? '当前使用所选 Git 平台连接的只读凭据拉取代码（若目标节点缺少授权，保存前会自动提示补充授权）。'
-              : 'Uses read-only credentials from the selected Git platform connection (missing node grants are confirmed before saving).'}
-          </p>
-        ) : (
-          <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
-        )}
-        <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
-      </div>
     </SettingsSection>
 
     {/* 2. Deployment definition (Compose + env files + manual env overrides) */}
@@ -550,8 +590,8 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       <SettingsSection
       title={fixedNodeID ? (zh ? '镜像仓库凭据' : 'Registry credentials') : (zh ? '发布目标与镜像访问' : 'Targets & registry access')}
       description={fixedNodeID
-        ? (zh ? '选择发布需要的凭据。目标节点缺少授权时，保存前会请你确认。' : 'Select credentials needed for publishing. You can confirm missing node grants before saving.')
-        : (zh ? '保存后，新发布只使用选中的节点。取消勾选不会停止已有容器；所选凭据缺少节点授权时保存前会提示补充授权。' : 'After saving, new releases use only selected nodes. Existing containers stay running; missing credential node grants can be confirmed before saving.')}
+        ? (zh ? '选择发布需要的凭据。目标节点缺少授权时，保存前将提示确认。' : 'Select credentials needed for publishing. You can confirm missing node grants before saving.')
+        : (zh ? '后续发布仅作用于已选节点，取消勾选不影响现有容器；缺少凭据授权的节点将在保存前提示确认。' : 'Future releases target only selected nodes; unchecking does not stop running containers. Missing node grants prompt before saving.')}
     >
       {!fixedNodeID && (
         <div className="space-y-2">
@@ -726,12 +766,12 @@ export function CredentialSelector({ zh, nodeIDs, value, onChange, creating }: {
 
   return <div className="flex w-full flex-col gap-4">
     <Field label={zh ? '认证来源' : 'Authentication source'}>
-      <Select items={[{ value: 'none', label: zh ? '无需认证（公开仓库）' : 'No authentication (public repository)' }, { value: 'center', label: zh ? '从认证中心选择' : 'Choose from Authentication Center' }, { value: 'project', label: zh ? '使用当前项目凭据' : 'Use a project credential' }]} value={value.source} onValueChange={(next) => selectSource(next as GitAuthentication['source'])}>
+      <Select items={[{ value: 'none', label: zh ? '无需认证（公开仓库）' : 'No authentication (public repository)' }, { value: 'center', label: zh ? '认证中心凭据' : 'Authentication Center credential' }, { value: 'project', label: zh ? '项目独立凭据' : 'Project-specific credential' }]} value={value.source} onValueChange={(next) => selectSource(next as GitAuthentication['source'])}>
         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
           <SelectItem value="none">{zh ? '无需认证（公开仓库）' : 'No authentication (public repository)'}</SelectItem>
-          <SelectItem value="center">{zh ? '从认证中心选择' : 'Choose from Authentication Center'}</SelectItem>
-          <SelectItem value="project">{zh ? '使用当前项目凭据' : 'Use a project credential'}</SelectItem>
+          <SelectItem value="center">{zh ? '认证中心凭据' : 'Authentication Center credential'}</SelectItem>
+          <SelectItem value="project">{zh ? '项目独立凭据' : 'Project-specific credential'}</SelectItem>
         </SelectContent>
       </Select>
     </Field>
@@ -748,7 +788,7 @@ export function CredentialSelector({ zh, nodeIDs, value, onChange, creating }: {
           })}
         </SelectContent>
       </Select>
-      {missingNodeGrant && <p className="text-xs text-muted-foreground">{zh ? '所选目标节点尚未获得此凭据授权；保存前将请你确认补充授权。' : 'Selected target nodes are not yet authorized for this credential; you will confirm granting access before saving.'}</p>}
+      {missingNodeGrant && <p className="text-xs text-muted-foreground">{zh ? '所选目标节点尚未获得此凭据授权；保存前将提示确认补充授权。' : 'Selected target nodes are not yet authorized for this credential; you will confirm granting access before saving.'}</p>}
     </Field>}
     {value.source === 'project' && <Card size="sm" className="w-full"><CardContent className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">

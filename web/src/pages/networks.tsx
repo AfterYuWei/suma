@@ -154,7 +154,7 @@ export function NetworksPage() {
   return <ResourceFrame title={t('networks')} detail={zh ? `${query.data?.length ?? 0} 个网络` : `${query.data?.length ?? 0} networks`} action={action}>
     <div className="flex w-full flex-col items-start gap-4">
       {!!operationError && <Alert variant="destructive" className="w-full"><CircleAlert /><AlertDescription>{operationError}</AlertDescription><AlertAction><Button variant="ghost" size="icon-xs" aria-label={zh ? '关闭' : 'Dismiss'} onClick={() => setOperationError('')}><X /></Button></AlertAction></Alert>}
-      {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载网络' : 'Loading networks'} /> : query.isError ? <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} /> : allRows.length === 0 ? <EmptyState icon={<NetworkIcon />} title={zh ? '暂无网络' : 'No networks'} /> : rows.length === 0 ? <EmptyState icon={<Search />} title={zh ? '没有匹配的网络' : 'No matching networks'} detail={zh ? '调整筛选条件后再试。' : 'Adjust the filter and try again.'} /> : <><ListShell>
+      {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载网络' : 'Loading networks'} /> : query.isError ? <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} /> : allRows.length === 0 ? <EmptyState icon={<NetworkIcon />} title={zh ? '暂无网络' : 'No networks'} /> : rows.length === 0 ? <EmptyState icon={<Search />} title={zh ? '没有匹配的网络' : 'No matching networks'} /> : <><ListShell>
         <Table>
           <TableHeader>
             <TableRow>

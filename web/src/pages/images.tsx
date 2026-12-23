@@ -167,7 +167,7 @@ export function ImagesPage() {
         <AlertAction><Button variant="ghost" size="icon-xs" aria-label={zh ? '关闭' : 'Dismiss'} onClick={() => setOperationError('')}><X /></Button></AlertAction>
       </Alert>
     )}
-    {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载镜像' : 'Loading images'} /> : query.isError ? <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} /> : (query.data ?? []).length === 0 ? <EmptyState icon={<Package size={20} />} title={zh ? '暂无本地镜像' : 'No local images'} /> : rows.length === 0 ? <EmptyState icon={<Search size={20} />} title={zh ? '没有匹配的镜像' : 'No matching images'} detail={zh ? '调整筛选条件后再试。' : 'Adjust the filter and try again.'} /> :
+    {query.isPending ? <LoadingState compact rows={7} label={zh ? '正在加载镜像' : 'Loading images'} /> : query.isError ? <NodeResourceError node={node} error={query.error} retry={() => void query.refetch()} /> : (query.data ?? []).length === 0 ? <EmptyState icon={<Package size={20} />} title={zh ? '暂无本地镜像' : 'No local images'} /> : rows.length === 0 ? <EmptyState icon={<Search size={20} />} title={zh ? '没有匹配的镜像' : 'No matching images'} /> :
       <><ListShell>
         <Table>
           <TableHeader>

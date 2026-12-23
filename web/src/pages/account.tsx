@@ -298,7 +298,7 @@ function TwoFactorSettings({ zh }: { zh: boolean }) {
           <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
             {setupData.qr_code_data_url && <div className="shrink-0 rounded-lg bg-white p-2 ring-1 ring-black/10"><img src={setupData.qr_code_data_url} className="size-44" alt={zh ? '认证器设置二维码' : 'Authenticator setup QR code'} /></div>}
             <div className="min-w-0 flex-1 space-y-2 text-sm">
-              <p className="text-muted-foreground">{zh ? '无法扫描？手动输入此密钥：' : 'Cannot scan? Enter this key manually:'}</p>
+              <p className="text-muted-foreground">{zh ? '手动配置密钥：' : 'Manual setup key:'}</p>
               <code className="block break-all rounded-lg bg-muted px-3 py-2 font-mono text-xs tracking-wider">{setupData.secret}</code>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(setupData.secret)}><Copy />{zh ? '复制密钥' : 'Copy key'}</Button>
@@ -330,11 +330,11 @@ function TwoFactorSettings({ zh }: { zh: boolean }) {
 
     <Dialog open={recoveryCodes !== null} onOpenChange={(open) => { if (!open) { setRecoveryCodes(null); setCopied(false) } }}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>{zh ? '保存恢复码' : 'Save your recovery codes'}</DialogTitle><DialogDescription>{zh ? '每枚恢复码只能使用一次。请立即保存到密码管理器；关闭后将无法再次查看。' : 'Each code works once. Save them in a password manager now; they cannot be viewed again after closing.'}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{zh ? '保存恢复码' : 'Save recovery codes'}</DialogTitle><DialogDescription>{zh ? '每个恢复码仅限单次使用，关闭后不再显示，请妥善保存。' : 'Each code is single-use and will not be shown again after closing.'}</DialogDescription></DialogHeader>
         <div className="grid grid-cols-2 gap-2 rounded-md bg-background/40 p-3">
           {(recoveryCodes ?? []).map((code) => <code key={code} className="select-all text-center font-mono text-xs sm:text-sm">{code}</code>)}
         </div>
-        <DialogFooter><Button variant="outline" onClick={() => { void navigator.clipboard.writeText((recoveryCodes ?? []).join('\n')); setCopied(true) }}><Copy />{copied ? (zh ? '已复制' : 'Copied') : (zh ? '复制全部' : 'Copy all')}</Button><Button onClick={() => { setRecoveryCodes(null); setCopied(false) }}>{zh ? '我已保存' : 'I saved them'}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={() => { void navigator.clipboard.writeText((recoveryCodes ?? []).join('\n')); setCopied(true) }}><Copy />{copied ? (zh ? '已复制' : 'Copied') : (zh ? '复制全部' : 'Copy all')}</Button><Button onClick={() => { setRecoveryCodes(null); setCopied(false) }}>{zh ? '已保存' : 'Done'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>
@@ -416,7 +416,7 @@ function PasskeySettings({ zh, twoFactorEnabled }: { zh: boolean; twoFactorEnabl
 
     <Dialog open={remove !== null} onOpenChange={(open) => { if (!open) closeDelete() }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{zh ? `删除“${remove?.name ?? ''}”？` : `Delete “${remove?.name ?? ''}”?`}</DialogTitle><DialogDescription>{zh ? '删除后，这枚 Passkey 将不能再登录 SUMA。其他设备上的会话也会退出。' : 'This passkey will no longer sign in to SUMA. Sessions on other devices will also be signed out.'}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{zh ? `删除“${remove?.name ?? ''}”？` : `Delete “${remove?.name ?? ''}”?`}</DialogTitle><DialogDescription>{zh ? '删除后该 Passkey 将失效，其他设备上的会话同步退出。' : 'This passkey will be invalidated and sessions on other devices will be signed out.'}</DialogDescription></DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); deletePasskey.mutate() }}>
           <Field label={zh ? '当前密码' : 'Current password'} htmlFor="passkey-delete-password"><Input id="passkey-delete-password" autoFocus required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
           {twoFactorEnabled && <Field label={zh ? '验证码或恢复码' : 'Verification or recovery code'} htmlFor="passkey-delete-code"><Input id="passkey-delete-code" required autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} /></Field>}

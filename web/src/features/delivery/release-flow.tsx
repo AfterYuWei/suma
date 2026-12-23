@@ -109,7 +109,7 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
   if (plan.data?.release_id && !versions.some(version => version.value === String(plan.data?.release_id))) versions.push({value: String(plan.data.release_id), label: `${plan.data.commit_sha.slice(0, 8)} · ${plan.data.commit_message}`})
   const errors = [restore.error, prepare.error, task.error, plan.error, confirm.error, cancel.error].filter(Boolean)
   const description = preparationFailed
-    ? (zh ? '处理下方问题后，可重新准备发布。' : 'Resolve the issue below, then prepare the release again.')
+    ? (zh ? '修正以下问题后重新准备发布。' : 'Resolve the issues below and prepare again.')
     : ui.phase === 'running'
       ? (zh ? '正在按固定方案执行发布，可收起到后台继续查看进度。' : 'Executing the frozen release plan. You can continue in the background.')
       : ui.phase === 'result'
@@ -171,7 +171,7 @@ export function useReleaseFlow({base, projectName, zh, singleNode = false, inlin
         </section>
         {(plan.data.warnings ?? []).map(warning => <InlineStatus key={warning} tone="pending">{warning}</InlineStatus>)}
         {operation === 'retry' && <p className="text-sm text-muted-foreground">{zh ? `重试发布记录 #${plan.data.source_record_id} 的失败节点，沿用原配置和固定镜像；不会应用新设置。` : `Retry failed nodes from publication #${plan.data.source_record_id} using its original configuration and images. New settings are excluded.`}</p>}
-        {recovering && <InlineStatus tone={operation === 'reapply' ? 'error' : 'pending'}>{operation === 'reapply' ? (zh ? '历史镜像未固定：本次重新应用旧配置，使用刚刚解析的镜像内容，不能保证恢复原版本。' : 'Historical images were not pinned. This reapplies old configuration with images resolved now, and cannot restore the original image version.') : (zh ? '使用历史成功发布的配置和固定镜像。' : 'Use configuration and pinned images from the successful publication.')} {zh ? '确认后切换为手动确认；保留数据卷，数据库内容不会回退。' : 'Confirmation switches to manual delivery. Volumes remain; database contents are not restored.'}</InlineStatus>}
+        {recovering && <InlineStatus tone={operation === 'reapply' ? 'error' : 'pending'}>{operation === 'reapply' ? (zh ? '历史镜像未固定：本次重新应用旧配置，使用当前解析的镜像内容，不能保证恢复原版本。' : 'Historical images were not pinned. This reapplies old configuration with images resolved now, and cannot restore the original image version.') : (zh ? '使用历史成功发布的配置和固定镜像。' : 'Use configuration and pinned images from the successful publication.')} {zh ? '确认后切换为手动确认；保留数据卷，数据库内容不会回退。' : 'Confirmation switches to manual delivery. Volumes remain; database contents are not restored.'}</InlineStatus>}
         {sharedConfigDiff && (
           <section className="rounded-lg bg-muted/25 p-3">
             <ComposeDiffDetails

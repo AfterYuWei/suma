@@ -43,7 +43,7 @@ function ComposeActionContent({ operation, task, logs, submitting, loading, erro
           : loading || status === 'pending' ? zh ? '等待执行' : 'Waiting to start'
             : phaseLabel
   const description = success
-    ? action === 'update' ? zh ? '镜像拉取与服务重建已完成。容器运行状态可在服务列表查看。' : 'Image pull and service recreation completed. Check the service list for container runtime status.' : zh ? 'Docker Compose 已完成本次操作。' : 'Docker Compose completed this operation.'
+    ? action === 'update' ? zh ? '镜像拉取与服务重建已完成。' : 'Image pull and service recreation completed.' : zh ? 'Docker Compose 操作已完成。' : 'Docker Compose operation completed.'
     : canceled ? zh ? '操作已停止，已完成的变更会保留。' : 'The operation stopped. Changes already applied are retained.'
       : submitting ? zh ? '正在创建后台任务…' : 'Creating the background task…'
         : loading ? zh ? '正在读取任务状态…' : 'Loading task status…'

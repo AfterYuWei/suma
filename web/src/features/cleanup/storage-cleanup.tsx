@@ -652,7 +652,7 @@ export function CleanupNodeDialog({
                   <div className="space-y-1 rounded-md bg-surface p-3">
                     <p className="text-xs text-muted-foreground">
                       {zh
-                        ? '已保存策略接下来的三次计划（暂停时不执行）'
+                        ? '已保存策略后续三次计划（暂停时不执行）'
                         : 'Next three occurrences of the saved policy (paused policies do not execute)'}
                     </p>
                     {view.data.next_runs.map((value) => (
@@ -1088,7 +1088,7 @@ function PolicyFields({
       </details>
       <p className="text-xs text-muted-foreground">
         {zh
-          ? '离线或错过的计划不补跑。重启不会重放删除；暂停不撤销已完成操作。'
+          ? '离线或错过的计划不补执行。重启不会重放删除；暂停不撤销已完成操作。'
           : 'Offline or missed schedules are not replayed. Restart never replays deletions; pausing cannot undo completed work.'}
       </p>
     </fieldset>

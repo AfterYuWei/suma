@@ -173,7 +173,7 @@ export function DeliveryUpdatePanel({
             <p className="text-xs text-muted-foreground">
               {hasSuccessfulRelease
                 ? (zh ? 'Git 来源已变更，需人工审阅并完成一次确认发布后，自动发布才会恢复。' : 'Git source changed. Review and confirm one release before automatic publishing resumes.')
-                : (zh ? '尚未完成首次发布。点击下方按钮拉取配置、核对镜像变更并确认上线。' : 'No release published yet. Prepare a plan to review configuration and image changes before deploying.')}
+                : (zh ? '尚未完成首次发布。发布前需拉取配置、核对镜像变更并确认执行。' : 'No release published yet. Prepare a plan to review configuration and image changes before deploying.')}
             </p>
           ) : hasNewCandidate && candidate ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

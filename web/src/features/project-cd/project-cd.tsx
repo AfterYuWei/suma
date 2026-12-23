@@ -138,8 +138,8 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
                     <span className="text-xs font-medium text-foreground">{zh ? '导入原项目 .env（可选）' : 'Import original .env (optional)'}</span>
                     <InlineHelp label={zh ? '导入原项目 .env' : 'import original .env'}>
                       {zh
-                        ? '以下为原项目 .env 的脱敏预览（复杂表达式需先在手动模式整理）。导入后将填入下方手动环境变量，不导入也可直接保存。'
-                        : 'Masked preview of the current .env (resolve complex expressions in manual mode first). Importing fills the manual variables below; you can also save without importing.'}
+                        ? '原项目 .env 脱敏预览（含复杂表达式需先展开）；可选导入至手动环境变量。'
+                        : 'Masked preview of the current .env (resolve complex expressions first); optional import into manual variables.'}
                     </InlineHelp>
                   </div>
                   {reviewed && <span className="text-xs text-emerald-600 dark:text-emerald-400">{zh ? '已导入原 .env' : 'Original .env imported'}</span>}
@@ -174,8 +174,8 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
           {configuration.enabled && <Button type="button" variant="outline" className="text-muted-foreground hover:text-destructive sm:mr-auto" disabled={busy || dirty} onClick={async () => {
-            if (await confirmDialog({title: zh ? '切回手动模式？' : 'Return to manual mode?', description: zh ? '导出最近成功配置，未应用草稿不保留。运行容器不变，原镜像自动更新策略将恢复。' : 'Export the last successful configuration. Unapplied drafts are discarded. Containers stay running and the original image update policy resumes.', danger: true})) action.mutate('/detach')
-          }}>{zh ? '切回手动配置模式' : 'Return to manual configuration'}</Button>}
+            if (await confirmDialog({title: zh ? '切换为手动配置模式？' : 'Return to manual mode?', description: zh ? '导出最近成功配置，未应用草稿不保留。运行容器不变，原镜像自动更新策略将恢复。' : 'Export the last successful configuration. Unapplied drafts are discarded. Containers stay running and the original image update policy resumes.', danger: true})) action.mutate('/detach')
+          }}>{zh ? '切换为手动配置' : 'Return to manual configuration'}</Button>}
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             <Button variant="outline" type="submit" disabled={busy}>{zh ? '仅保存设置' : 'Save settings only'}</Button>
             <Button type="button" disabled={busy || draft.reconcile_mode === 'observe'} onClick={() => void prepareRelease().catch(() => setShowSettings(true))}>
@@ -359,8 +359,8 @@ export function DeliveryCDEnvironment({
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>
             {zh
-              ? '由全局持续交付托管，如需修改请前往持续交付。'
-              : 'Managed by global Continuous Delivery. Open Continuous Delivery to edit.'}
+              ? '由全局持续交付托管，当前为只读视图。'
+              : 'Managed by global Continuous Delivery (read-only).'}
           </span>
           <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={onOpenDelivery}>
             {zh ? '打开持续交付' : 'Open Continuous Delivery'}

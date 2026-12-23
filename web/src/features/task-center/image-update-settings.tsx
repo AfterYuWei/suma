@@ -210,7 +210,7 @@ function ImageUpdateSettingsEditor({ node, project, open, onOpenChange, initialS
                 <ImageUpdateServiceTable services={status.last_result.services} zh={zh} />
               </div>
             ) : (
-              !running && <p className="text-sm text-muted-foreground">{zh ? '尚未检测，点击「立即检测」获取各服务镜像状态' : 'No results yet — run a check to see per-service image status'}</p>
+              !running && <p className="text-sm text-muted-foreground">{zh ? '尚未检测镜像更新状态。' : 'Image update status not checked yet.'}</p>
             )}
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

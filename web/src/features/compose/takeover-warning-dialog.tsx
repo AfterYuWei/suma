@@ -17,7 +17,7 @@ export function TakeoverWarningDialog({ open, projectName, zh, onOpenChange, onC
       </ul>
       <DialogFooter>
         <Button variant="outline" onClick={() => onOpenChange(false)}>{zh ? '取消' : 'Cancel'}</Button>
-        <Button onClick={onContinue}>{zh ? '确认，开始分析' : 'Understand and analyze'}</Button>
+        <Button onClick={onContinue}>{zh ? '开始分析' : 'Start analysis'}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

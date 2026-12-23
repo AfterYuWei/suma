@@ -384,7 +384,7 @@ export function ProjectConfiguration(props: EditorProps) {
   const changeWorkspace = async (change: () => void) => {
     if (pendingKeys.current.size > 0 && !(await confirmDialog({
       title: zh ? '放弃尚未提交的表单？' : 'Discard the unfinished form?',
-      description: zh ? '已写入配置的内容会保留。请先添加或保存当前映射，也可以取消后继续编辑。' : 'Committed configuration stays intact. Apply the current mapping first, or cancel to keep editing.',
+      description: zh ? '已写入的配置将保留；请完成保存或取消当前未提交的映射后再继续。' : 'Committed configuration stays intact. Save or cancel the pending mapping before continuing.',
       danger: true
     }))) return
     change()
@@ -623,14 +623,12 @@ export function ProjectConfiguration(props: EditorProps) {
                 <ServiceForm key={`${props.nodeID}:${service}`} context={ctx} tab={serviceTab} onTabChange={value => void changeWorkspace(() => setServiceTab(value))} />
               ) : props.readOnly ? (
                 <div className="space-y-2 py-10" data-testid="project-empty-services">
-                  <h3 className="font-medium">{zh ? '暂无可展示的服务配置' : 'No service configuration available'}</h3>
-                  <p className="max-w-lg text-sm text-muted-foreground">{zh ? '当前配置尚未包含可解析的服务定义，可切换到源码或 .env 查看原始内容。' : 'No parsed service definitions are available yet. Switch to Compose or .env to inspect the raw configuration.'}</p>
+                  <h3 className="font-medium text-muted-foreground">{zh ? '暂无服务配置' : 'No service configuration'}</h3>
                 </div>
               ) : (
                 <div className="space-y-3 py-10" data-testid="project-empty-services">
-                  <h3 className="font-medium">{zh ? '先添加第一个服务' : 'Add your first service'}</h3>
-                  <p className="max-w-lg text-sm text-muted-foreground">{zh ? '填写服务名称和镜像，再为这个服务配置端口、环境变量、网络和存储。' : 'Start with a name and image, then configure this service’s ports, environment, networks and storage.'}</p>
-                  <Button hidden={props.readOnly} onClick={createService}><Plus />{zh ? '添加第一个服务' : 'Add first service'}</Button>
+                  <h3 className="font-medium text-muted-foreground">{zh ? '暂无服务' : 'No services'}</h3>
+                  <Button hidden={props.readOnly} onClick={createService}><Plus />{zh ? '添加服务' : 'Add service'}</Button>
                 </div>
               )}
             </fieldset>
