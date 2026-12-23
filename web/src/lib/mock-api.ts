@@ -36,16 +36,23 @@ let demoRecoveryCodesRemaining = 0
 
 const nodes: DockerNode[] = [
   { id: 'local', name: 'homelab-01', connection_type: 'unix', endpoint: 'unix:///var/run/docker.sock', tls_mode: 'disabled', enabled: true, engine_id: 'engine-homelab', engine_version: '28.3.3', status: 'online', last_latency_ms: 12, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 2] },
-  { id: 'edge-hk', name: 'edge-hk', connection_type: 'tcp', endpoint: 'tcp://10.20.0.8:2376', tls_mode: 'required', tls_credential_id: 1, enabled: true, engine_id: 'engine-edge-hk', engine_version: '28.3.3', status: 'online', last_latency_ms: 46, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 3] },
+  { id: 'edge-hk', name: 'edge-hk', connection_type: 'tcp', endpoint: 'tcp://10.20.0.8:2376', tls_mode: 'required', tls_credential_id: 1, enabled: true, engine_id: 'engine-edge-hk', engine_version: '28.3.3', status: 'online', last_latency_ms: 46, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 3, 4] },
   { id: 'nas-prod', name: 'nas-prod', connection_type: 'unix', endpoint: 'unix:///var/run/docker.sock', tls_mode: 'disabled', enabled: true, engine_id: 'engine-nas-prod', engine_version: '27.5.1', status: 'online', last_latency_ms: 21, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 2] },
+  { id: 'agent-tokyo', name: 'tokyo-agent', connection_type: 'agent', endpoint: 'agent://agent-tokyo', tls_mode: 'disabled', enabled: true, engine_id: 'engine-tokyo-agent', engine_version: '28.3.3', status: 'online', agent_version: '0.1.2', agent_connected_at: earlier, last_latency_ms: 68, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 3, 4] },
+  { id: 'agent-sg', name: 'sg-worker', connection_type: 'agent', endpoint: 'agent://agent-sg', tls_mode: 'disabled', enabled: true, engine_id: 'engine-sg-worker', engine_version: '28.2.0', status: 'online', agent_version: '0.1.2', agent_connected_at: earlier, last_latency_ms: 82, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 3, 4] },
+  { id: 'tcp-staging', name: 'staging-vps', connection_type: 'tcp', endpoint: 'tcp://100.64.0.19:2375', tls_mode: 'disabled', enabled: true, engine_id: 'engine-staging-vps', engine_version: '28.1.1', status: 'online', last_latency_ms: 35, last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 4] },
+  { id: 'agent-eu', name: 'eu-backup', connection_type: 'agent', endpoint: 'agent://agent-eu', tls_mode: 'disabled', enabled: true, engine_id: 'engine-eu-backup', engine_version: '28.0.4', status: 'offline', agent_version: '0.1.2', agent_connected_at: earlier, last_error: 'Agent disconnected', last_checked_at: now, created_at: earlier, updated_at: now, group_ids: [1, 4] },
+  { id: 'agent-lab', name: 'lab-pairing', connection_type: 'agent', endpoint: 'agent://agent-lab', tls_mode: 'disabled', enabled: false, status: 'pairing', agent_enrollment: { node_id: 'agent-lab', expires_at: new Date(Date.now() + 8 * 60_000).toISOString() }, created_at: now, updated_at: now, group_ids: [1, 2] },
+  { id: 'node-retired', name: 'archive-box', connection_type: 'tcp', endpoint: 'tcp://10.20.0.99:2376', tls_mode: 'required', tls_credential_id: 2, enabled: false, engine_id: 'engine-archive-box', engine_version: '26.1.4', status: 'offline', last_error: 'Docker node is disabled', last_checked_at: earlier, created_at: earlier, updated_at: now, group_ids: [1] },
 ]
 
 const mockCleanup = createMockCleanup(nodes)
 
 const nodeGroups: NodeGroup[] = [
-  { id: 1, name: 'Default', description: 'Default node group', is_default: true, node_count: 3, created_at: earlier, updated_at: now },
-  { id: 2, name: 'HomeLab', description: 'Local home infrastructure', is_default: false, node_count: 2, created_at: earlier, updated_at: now },
-  { id: 3, name: 'Edge', description: 'Remote edge engines', is_default: false, node_count: 1, created_at: earlier, updated_at: now },
+  { id: 1, name: 'Default', description: 'Default node group', is_default: true, node_count: 9, created_at: earlier, updated_at: now },
+  { id: 2, name: 'HomeLab', description: 'Local home infrastructure', is_default: false, node_count: 3, created_at: earlier, updated_at: now },
+  { id: 3, name: 'Edge', description: 'Remote edge engines', is_default: false, node_count: 3, created_at: earlier, updated_at: now },
+  { id: 4, name: 'Production', description: 'Production delivery targets', is_default: false, node_count: 5, created_at: earlier, updated_at: now },
 ]
 const syncNodeGroupCounts = () => nodeGroups.forEach((group) => { group.node_count = nodes.filter((node) => node.group_ids.includes(group.id)).length })
 
@@ -61,19 +68,35 @@ const containerSets: Record<string, ContainerSummary[]> = {
     makeContainer('b', 'gateway-db', 'postgres:17-alpine', 'running', 2.1, 386_924_544, { 'com.docker.compose.project': 'gateway-prod', 'com.docker.compose.service': 'database' }, [{ private_port: 5432, type: 'tcp' }]),
     makeContainer('c', 'immich-server', 'ghcr.io/immich-app/immich-server:v1.138.0', 'running', 12.8, 1_126_400_000, { 'com.docker.compose.project': 'media-stack', 'com.docker.compose.service': 'server' }, [{ private_port: 2283, public_port: 2283, type: 'tcp', ip: '0.0.0.0' }]),
     makeContainer('d', 'redis-cache', 'redis:8-alpine', 'running', 0.8, 73_400_320, { 'com.docker.compose.project': 'media-stack', 'com.docker.compose.service': 'redis' }, [{ private_port: 6379, type: 'tcp' }]),
-    makeContainer('e', 'legacy-worker', 'ghcr.io/example/worker:2026.07', 'exited', 0, 0, {}, []),
+    makeContainer('e', 'legacy-worker', 'ghcr.io/example/worker:2026.07', 'exited', 0, 0, { 'com.docker.compose.project': 'legacy-tools', 'com.docker.compose.service': 'worker' }, []),
+    makeContainer('8', 'edge-portal-web', 'ghcr.io/suma-demo/edge-portal:2.3.0', 'running', 3.4, 152_043_520, { 'com.docker.compose.project': 'edge-portal', 'com.docker.compose.service': 'web' }, [{ private_port: 8080, public_port: 8090, type: 'tcp', ip: '0.0.0.0' }]),
+    makeContainer('9', 'edge-portal-api', 'ghcr.io/suma-demo/edge-portal-api:2.3.0', 'running', 5.2, 214_958_080, { 'com.docker.compose.project': 'edge-portal', 'com.docker.compose.service': 'api' }, [{ private_port: 3000, type: 'tcp' }]),
+    makeContainer('0', 'obs-prometheus', 'prom/prometheus:v3.2.1', 'running', 2.9, 318_767_104, { 'com.docker.compose.project': 'observability-stack', 'com.docker.compose.service': 'prometheus' }, [{ private_port: 9090, public_port: 9090, type: 'tcp', ip: '127.0.0.1' }]),
   ],
   'edge-hk': [
     makeContainer('f', 'edge-proxy', 'caddy:2.10-alpine', 'running', 3.2, 96_468_992, { 'com.docker.compose.project': 'edge-stack', 'com.docker.compose.service': 'proxy' }, [{ private_port: 443, public_port: 443, type: 'tcp', ip: '0.0.0.0' }]),
     makeContainer('1', 'edge-api', 'ghcr.io/afteryuwei/api:2.4.1', 'running', 8.6, 244_318_208, { 'com.docker.compose.project': 'edge-stack', 'com.docker.compose.service': 'api' }, [{ private_port: 3000, type: 'tcp' }]),
     makeContainer('2', 'uptime-agentless', 'louislam/uptime-kuma:1', 'running', 1.4, 164_626_432, {}, [{ private_port: 3001, public_port: 3001, type: 'tcp', ip: '127.0.0.1' }]),
     makeContainer('3', 'old-proxy', 'nginx:1.27-alpine', 'exited', 0, 0, {}, []),
+    makeContainer('8', 'edge-portal-web', 'ghcr.io/suma-demo/edge-portal:2.3.0', 'running', 2.8, 146_800_640, { 'com.docker.compose.project': 'edge-portal', 'com.docker.compose.service': 'web' }, [{ private_port: 8080, public_port: 8090, type: 'tcp', ip: '0.0.0.0' }]),
   ],
   'nas-prod': [
     makeContainer('4', 'media-indexer', 'ghcr.io/example/indexer:4.2', 'running', 7.4, 534_773_760, { 'com.docker.compose.project': 'media-stack', 'com.docker.compose.service': 'indexer' }, []),
     makeContainer('5', 'minio', 'minio/minio:RELEASE.2026-08-13', 'running', 3.9, 427_819_008, { 'com.docker.compose.project': 'storage-stack', 'com.docker.compose.service': 'minio' }, [{ private_port: 9000, public_port: 9000, type: 'tcp', ip: '0.0.0.0' }]),
     makeContainer('6', 'backup-index', 'postgres:17-alpine', 'running', 1.7, 293_601_280, { 'com.docker.compose.project': 'storage-stack', 'com.docker.compose.service': 'database' }, [{ private_port: 5432, type: 'tcp' }]),
     makeContainer('7', 'transcoder', 'ghcr.io/example/transcoder:6.1', 'exited', 0, 0, { 'com.docker.compose.project': 'media-stack', 'com.docker.compose.service': 'transcoder' }, []),
+  ],
+  'agent-tokyo': [
+    makeContainer('a1', 'edge-portal-web', 'ghcr.io/suma-demo/edge-portal:2.3.0', 'running', 4.1, 161_480_704, { 'com.docker.compose.project': 'edge-portal', 'com.docker.compose.service': 'web' }, [{ private_port: 8080, public_port: 8090, type: 'tcp', ip: '0.0.0.0' }]),
+    makeContainer('a2', 'edge-portal-api', 'ghcr.io/suma-demo/edge-portal-api:2.3.0', 'running', 6.3, 230_686_720, { 'com.docker.compose.project': 'edge-portal', 'com.docker.compose.service': 'api' }, [{ private_port: 3000, type: 'tcp' }]),
+    makeContainer('a3', 'tokyo-caddy', 'caddy:2.10-alpine', 'running', 1.9, 88_080_384, {}, [{ private_port: 443, public_port: 443, type: 'tcp', ip: '0.0.0.0' }]),
+  ],
+  'agent-sg': [
+    makeContainer('b1', 'sg-queue-worker', 'ghcr.io/suma-demo/worker:3.1.4', 'running', 9.2, 268_435_456, { 'com.docker.compose.project': 'worker-pool', 'com.docker.compose.service': 'worker' }, []),
+    makeContainer('b2', 'sg-redis', 'redis:8-alpine', 'running', 1.1, 67_108_864, { 'com.docker.compose.project': 'worker-pool', 'com.docker.compose.service': 'redis' }, [{ private_port: 6379, type: 'tcp' }]),
+  ],
+  'tcp-staging': [
+    makeContainer('c1', 'staging-api', 'ghcr.io/suma-demo/staging-api:main', 'running', 2.4, 178_257_920, { 'com.docker.compose.project': 'staging-app', 'com.docker.compose.service': 'api' }, [{ private_port: 8080, public_port: 18080, type: 'tcp', ip: '0.0.0.0' }]),
   ],
 }
 
@@ -83,6 +106,8 @@ const projects: ProjectSummary[] = [
   { ref: { backend: 'compose', scope: { kind: 'engine', id: 'local' }, native_name: 'gateway-prod' }, backend: 'compose', scope: { kind: 'engine', id: 'local' }, node_id: 'local', name: 'gateway-prod', native_name: 'gateway-prod', managed: true, source: 'managed', capabilities: projectCapabilities, service_count: 2, instance_count: 2, status: 'running', created_at: earlier, updated_at: now },
   { ref: { backend: 'compose', scope: { kind: 'engine', id: 'local' }, native_name: 'media-stack' }, backend: 'compose', scope: { kind: 'engine', id: 'local' }, node_id: 'local', name: 'media-stack', native_name: 'media-stack', managed: true, source: 'managed', capabilities: projectCapabilities, service_count: 3, instance_count: 3, status: 'running', created_at: earlier, updated_at: now },
   { ref: { backend: 'compose', scope: { kind: 'engine', id: 'local' }, native_name: 'legacy-tools' }, backend: 'compose', scope: { kind: 'engine', id: 'local' }, node_id: 'local', name: 'legacy-tools', native_name: 'legacy-tools', managed: false, source: 'external', capabilities: ['view', 'services', 'logs', 'takeover', 'cleanup'], service_count: 1, instance_count: 1, status: 'stopped', created_at: earlier, updated_at: now },
+  { ref: { backend: 'compose', scope: { kind: 'engine', id: 'local' }, native_name: 'edge-portal' }, backend: 'compose', scope: { kind: 'engine', id: 'local' }, node_id: 'local', name: 'edge-portal', native_name: 'edge-portal', delivery_project_name: 'edge-portal', managed: false, source: 'external', capabilities: ['view', 'services', 'logs'], service_count: 2, instance_count: 2, status: 'running', declared_service_names: ['web', 'api'], created_at: earlier, updated_at: now },
+  { ref: { backend: 'compose', scope: { kind: 'engine', id: 'local' }, native_name: 'observability-stack' }, backend: 'compose', scope: { kind: 'engine', id: 'local' }, node_id: 'local', name: 'observability-stack', native_name: 'observability-stack', managed: true, source: 'managed', deployment_mode: 'cd', capabilities: projectCapabilities, service_count: 1, instance_count: 1, status: 'running', declared_service_names: ['prometheus'], created_at: earlier, updated_at: now },
 ]
 
 for (const project of projects) if (project.managed) project.declared_service_names = [...new Set(containerSets.local.filter(row => row.labels['com.docker.compose.project'] === project.name).map(row => row.labels['com.docker.compose.service']).filter(Boolean))]
@@ -91,6 +116,66 @@ const projectConfigurations = new Map<string, Project>()
 const projectCDConfigurations = new Map<string,ProjectCDConfiguration>()
 const projectCDRecords = new Map<string,ProjectCDRecord[]>()
 const projectCDValues = new Map<string,Record<string,string>>()
+projectCDConfigurations.set('local/observability-stack', {
+  configured: true,
+  enabled: true,
+  revision: 2,
+  repository: {
+    clone_url: 'https://github.com/suma-demo/observability.git',
+    ref_type: 'branch',
+    ref: 'main',
+    remote_repo_id: 'gh-2',
+    remote_repo_full_name: 'suma-demo/observability',
+    authentication: { source: 'provider', connection_id: 1, summary: { name: 'GitHub (suma-demo)', auth_type: 'http_token', username: 'suma-demo' } },
+    compose_files: ['compose.yml'],
+    environment_file: '.env',
+  },
+  environment: [{ name: 'PROM_RETENTION', has_value: true }],
+  registry_credential_ids: [1],
+  deployment_timeout: 120,
+  sync_interval_seconds: 300,
+  automation_enabled: true,
+  timer_enabled: true,
+  reconcile_mode: 'manual',
+  auto_rollback: true,
+  initial_application_required: false,
+  webhook_enabled: false,
+  last_run_at: earlier,
+  next_run_at: new Date(Date.now() + 240_000).toISOString(),
+  applied: {
+    id: 901,
+    operation: 'apply',
+    status: 'succeeded',
+    task_id: 'task-obs-apply-1',
+    actor: 'admin',
+    revision: 2,
+    commit_sha: 'b2c91a44e0f10000000000000000000000000000',
+    commit_message: 'chore: upgrade prometheus v3.2.1',
+    config_hash: 'obs-cfg-hash-1',
+    created_at: earlier,
+    failure_reason: '',
+    images_pinned: true,
+  },
+  candidate: {
+    id: 902,
+    operation: 'check',
+    status: 'succeeded',
+    task_id: 'task-obs-check-2',
+    actor: 'system',
+    revision: 2,
+    commit_sha: 'f91d8c22a4e70000000000000000000000000000',
+    commit_message: 'feat: add node-exporter scrape job',
+    config_hash: 'obs-cfg-hash-2',
+    created_at: now,
+    failure_reason: '',
+    images_pinned: true,
+  },
+})
+projectCDRecords.set('local/observability-stack', [
+  projectCDConfigurations.get('local/observability-stack')!.candidate!,
+  projectCDConfigurations.get('local/observability-stack')!.applied!,
+])
+projectCDValues.set('local/observability-stack', { PROM_RETENTION: '15d' })
 let projectRevision = 0
 const projectDetail = (row: ProjectSummary): Project => ({ ...row, path: `/srv/compose/${row.name}`, can_manage: row.managed, config_files: ['compose.yml'], services: row.service_count, containers: row.instance_count, compose: 'services:\n' + (row.declared_service_names ?? ['app']).map(name => `  ${name}:\n    image: ghcr.io/example/${row.name}:latest\n    restart: unless-stopped\n`).join(''), environment: 'APP_ENV=production\n', metadata: { origin: row.managed ? 'created' : 'takeover', claimed_at: earlier, last_deployed_at: now } })
 
@@ -114,8 +199,11 @@ const volumes = [
 ]
 
 const tasks: TaskRecord[] = [
+  { id: 'task-release-190', scope: 'control_plane', type: 'cd.deploy', name: 'Deploy edge-portal release #190', status: 'success', progress: 100, message: 'Health gate passed on 3 nodes', triggered_by: 'manual', params: { project: 'edge-portal', release_id: 190 }, result: { project: 'edge-portal', release_id: 190, record_id: 1190 }, created_at: '2026-08-29T08:22:00.000Z', finished_at: '2026-08-29T08:23:05.000Z' },
+  { id: 'task-release-189', scope: 'control_plane', type: 'cd.deploy', name: 'Deploy edge-portal release #189', status: 'failed', progress: 100, message: '1/3 nodes failed health gate (tokyo-agent)', triggered_by: 'webhook', params: { project: 'edge-portal', release_id: 189 }, result: { project: 'edge-portal', release_id: 189, record_id: 1189 }, created_at: '2026-08-29T07:55:00.000Z', finished_at: '2026-08-29T07:56:40.000Z' },
   { id: 'task-release-184', scope: 'control_plane', type: 'cd.deploy', name: 'Deploy gateway-prod release #184', status: 'success', progress: 100, message: 'Health gate passed on 2 nodes', triggered_by: 'webhook', params: { project: 'gateway-prod', release_id: 184 }, result: { project: 'gateway-prod', release_id: 184, record_id: 1184 }, created_at: '2026-08-29T08:14:00.000Z', finished_at: '2026-08-29T08:15:12.000Z' },
   { id: 'task-pull-183', scope: 'node', node_id: 'local', node_name: 'homelab-01', type: 'image.pull', name: 'Pull ghcr.io/afteryuwei/gateway:1.8.2', status: 'success', progress: 100, message: 'Image pulled', triggered_by: 'manual', params: { reference: 'ghcr.io/afteryuwei/gateway:1.8.2' }, created_at: '2026-08-29T07:52:00.000Z', finished_at: '2026-08-29T07:52:40.000Z' },
+  { id: 'task-pull-failed', scope: 'node', node_id: 'agent-tokyo', node_name: 'tokyo-agent', type: 'image.pull', name: 'Pull registry.cn-hangzhou.aliyuncs.com/team/api:2.4', status: 'failed', progress: 100, message: 'unauthorized: registry credential not granted to node', triggered_by: 'manual', params: { reference: 'registry.cn-hangzhou.aliyuncs.com/team/api:2.4' }, created_at: '2026-08-29T07:45:00.000Z', finished_at: '2026-08-29T07:45:08.000Z' },
   { id: 'task-prune-182', scope: 'node', node_id: 'local', node_name: 'homelab-01', type: 'system.cleanup', name: 'Docker system prune', status: 'success', progress: 100, message: 'Reclaimed 768 MB', triggered_by: 'manual', created_at: '2026-08-28T22:30:00.000Z', finished_at: '2026-08-28T22:30:18.000Z' },
 ]
 const createdContainerIDs = new Map<string, string>()
@@ -129,22 +217,108 @@ const audits = [
 ]
 
 const deliveryProjects: DeliveryProject[] = [
-  { id: 1, name: 'gateway-prod', configured: true, automation_enabled: true, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', desired_commit: '7a31f0c87aa1', observed_commit: '7a31f0c87aa1', active_release_id: 184, created_at: earlier, updated_at: now, node_ids: ['local', 'edge-hk'] },
-  { id: 2, name: 'media-stack', configured: true, automation_enabled: true, repository_url: 'https://github.com/example/media-stack.git', git_ref: 'stable', desired_commit: 'f4c9a82e10d2', observed_commit: 'f4c9a82e10d2', active_release_id: 181, created_at: earlier, updated_at: now, node_ids: ['local', 'nas-prod'] },
+  { id: 1, name: 'gateway-prod', deployment_name: 'gateway-prod', configured: true, automation_enabled: true, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', desired_commit: '7a31f0c87aa1', observed_commit: '7a31f0c87aa1', active_release_id: 184, created_at: earlier, updated_at: now, node_ids: ['local', 'edge-hk'] },
+  { id: 2, name: 'media-stack', deployment_name: 'media-stack', configured: true, automation_enabled: true, repository_url: 'https://github.com/example/media-stack.git', git_ref: 'stable', desired_commit: 'f4c9a82e10d2', observed_commit: 'f4c9a82e10d2', active_release_id: 181, created_at: earlier, updated_at: now, node_ids: ['local', 'nas-prod'] },
+  { id: 3, name: 'edge-portal', deployment_name: 'edge-portal', configured: true, automation_enabled: true, repository_url: 'https://github.com/suma-demo/gateway-stack.git', git_ref: 'main', desired_commit: '9f42e1b8c304', observed_commit: 'c83a1d77b902', active_release_id: 190, created_at: earlier, updated_at: now, node_ids: ['local', 'edge-hk', 'agent-tokyo'] },
+  { id: 4, name: 'billing-audit', deployment_name: 'billing-audit', configured: true, automation_enabled: true, repository_url: 'http://10.0.0.12:8929/platform/billing-deploy.git', git_ref: 'main', desired_commit: '4e1209ab7c33', observed_commit: '', created_at: earlier, updated_at: now, node_ids: ['local', 'tcp-staging'] },
 ]
 
 const deliveryConfigurations = new Map<string, CDConfiguration>()
 const deliveryRecords = new Map<string, DeliveryRecord[]>()
-const deliveryEnvironments = new Map<string, Record<string, string>>()
-const cdConfiguration = (name: string): CDConfiguration => ({ configured: true, automation_enabled: true, repository: { clone_url: `https://github.com/example/${name}.git`, ref_type: 'branch', ref: name === 'gateway-prod' ? 'main' : 'stable', authentication: { source: 'center', credential_id: 1, summary: { name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo' } }, compose_files: ['compose.yml'], environment_file: '.env' }, reconcile_mode: name === 'gateway-prod' ? 'auto' : 'manual', sync_interval_seconds: 300, desired_commit: name === 'gateway-prod' ? '7a31f0c87aa1' : 'f4c9a82e10d2', observed_commit: name === 'gateway-prod' ? '7a31f0c87aa1' : 'f4c9a82e10d2', active_release_id: name === 'gateway-prod' ? 184 : 181, auto_rollback: true, deployment_timeout: 180, webhook_enabled: true, webhook_id: `demo-${name}`, webhook_secret: '', node_ids: name === 'gateway-prod' ? ['local', 'edge-hk'] : ['local', 'nas-prod'], registry_credential_ids: [1] })
+const deliveryEnvironments = new Map<string, Record<string, string>>([
+  ['edge-portal', { PORTAL_DOMAIN: 'portal.suma.demo', JWT_SECRET: 'demo-jwt-secret-value' }],
+])
+const cdConfiguration = (name: string): CDConfiguration => {
+  if (name === 'edge-portal') {
+    return {
+      configured: true,
+      automation_enabled: true,
+      repository: {
+        clone_url: 'https://github.com/suma-demo/gateway-stack.git',
+        ref_type: 'branch',
+        ref: 'main',
+        remote_repo_id: 'gh-1',
+        remote_repo_full_name: 'suma-demo/gateway-stack',
+        authentication: { source: 'provider', connection_id: 1, summary: { name: 'GitHub (suma-demo)', auth_type: 'http_token', username: 'suma-demo' } },
+        compose_files: ['compose.yml', 'compose.prod.yml'],
+        environment_file: '.env',
+      },
+      environment: [{ name: 'PORTAL_DOMAIN', has_value: true }, { name: 'JWT_SECRET', has_value: true }],
+      reconcile_mode: 'manual',
+      sync_interval_seconds: 300,
+      desired_commit: '9f42e1b8c304',
+      observed_commit: 'c83a1d77b902',
+      active_release_id: 190,
+      auto_rollback: true,
+      deployment_timeout: 180,
+      webhook_enabled: true,
+      webhook_id: 'demo-edge-portal',
+      webhook_secret: '',
+      node_ids: ['local', 'edge-hk', 'agent-tokyo'],
+      registry_credential_ids: [1, 3],
+    }
+  }
+  if (name === 'billing-audit') {
+    return {
+      configured: true,
+      automation_enabled: true,
+      repository: {
+        clone_url: 'http://10.0.0.12:8929/platform/billing-deploy.git',
+        ref_type: 'branch',
+        ref: 'main',
+        remote_repo_id: '42',
+        remote_repo_full_name: 'platform/billing-deploy',
+        authentication: { source: 'provider', connection_id: 2, summary: { name: 'Corp GitLab (HTTP)', auth_type: 'http_token', username: 'ops-bot' } },
+        compose_files: ['compose.yml'],
+        environment_file: '',
+      },
+      reconcile_mode: 'observe',
+      sync_interval_seconds: 600,
+      desired_commit: '4e1209ab7c33',
+      observed_commit: '',
+      initial_application_required: true,
+      auto_rollback: false,
+      deployment_timeout: 120,
+      webhook_enabled: false,
+      webhook_secret: '',
+      last_trigger_error: 'GitLab rate limit exceeded (429); retrying on next interval',
+      node_ids: ['local', 'tcp-staging'],
+      registry_credential_ids: [5],
+    }
+  }
+  return {
+    configured: true,
+    automation_enabled: true,
+    repository: { clone_url: `https://github.com/example/${name}.git`, ref_type: 'branch', ref: name === 'gateway-prod' ? 'main' : 'stable', authentication: { source: 'center', credential_id: 1, summary: { name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo' } }, compose_files: ['compose.yml'], environment_file: '.env' },
+    reconcile_mode: name === 'gateway-prod' ? 'auto' : 'manual',
+    sync_interval_seconds: 300,
+    desired_commit: name === 'gateway-prod' ? '7a31f0c87aa1' : 'f4c9a82e10d2',
+    observed_commit: name === 'gateway-prod' ? '7a31f0c87aa1' : 'f4c9a82e10d2',
+    active_release_id: name === 'gateway-prod' ? 184 : 181,
+    auto_rollback: true,
+    deployment_timeout: 180,
+    webhook_enabled: true,
+    webhook_id: `demo-${name}`,
+    webhook_secret: '',
+    node_ids: name === 'gateway-prod' ? ['local', 'edge-hk'] : ['local', 'nas-prod'],
+    registry_credential_ids: [1],
+  }
+}
 
 const releases: DeliveryRelease[] = [
+  { id: 191, project_id: 3, repository_url: 'https://github.com/suma-demo/gateway-stack.git', git_ref: 'main', commit_sha: '9f42e1b8c304', commit_message: 'feat: add edge rate-limit middleware', commit_author: 'Demo Maintainer', config_hash: 'cfg-191', image_references: JSON.stringify(['ghcr.io/suma-demo/edge-portal:2.4.0', 'ghcr.io/suma-demo/edge-portal-api:2.4.0']), status: 'awaiting_approval', trigger_type: 'webhook', trigger_actor: 'github', previous_release_id: 190, compose_files: JSON.stringify(['compose.yml', 'compose.prod.yml']), created_at: now, updated_at: now, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [] },
+  { id: 190, project_id: 3, repository_url: 'https://github.com/suma-demo/gateway-stack.git', git_ref: 'main', commit_sha: 'c83a1d77b902', commit_message: 'feat: enable gzip compression on portal', commit_author: 'Demo Maintainer', config_hash: 'cfg-190', image_references: JSON.stringify(['ghcr.io/suma-demo/edge-portal:2.3.0', 'ghcr.io/suma-demo/edge-portal-api:2.3.0']), task_id: 'task-release-190', status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', previous_release_id: 189, compose_files: JSON.stringify(['compose.yml', 'compose.prod.yml']), approved_by: 1, approved_by_name: user.username, approved_at: now, started_at: now, finished_at: now, health_summary: '3/3 targets healthy', created_at: now, updated_at: now, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 10, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 10, deployment_id: 10, operation: 'deploy', target_release_id: 190, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }, { id: 11, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 11, deployment_id: 11, operation: 'deploy', target_release_id: 190, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }, { id: 12, node_id: 'agent-tokyo', node_name: 'tokyo-agent', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 12, deployment_id: 12, operation: 'deploy', target_release_id: 190, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }] },
+  { id: 189, project_id: 3, repository_url: 'https://github.com/suma-demo/gateway-stack.git', git_ref: 'main', commit_sha: '6d10b4a2e511', commit_message: 'chore: bump portal base image', commit_author: 'Demo Maintainer', config_hash: 'cfg-189', image_references: JSON.stringify(['ghcr.io/suma-demo/edge-portal:2.2.9']), task_id: 'task-release-189', status: 'partial_failed', failure_reason: '1/3 nodes failed health gate (tokyo-agent)', trigger_type: 'webhook', trigger_actor: 'github', compose_files: JSON.stringify(['compose.yml', 'compose.prod.yml']), started_at: earlier, finished_at: earlier, health_summary: '2/3 targets healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: ['agent-tokyo'], rollback_failed_node_ids: ['agent-tokyo'] }, deployments: [{ id: 13, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 13, deployment_id: 13, operation: 'deploy', target_release_id: 189, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }, { id: 14, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 14, deployment_id: 14, operation: 'deploy', target_release_id: 189, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }, { id: 15, node_id: 'agent-tokyo', node_name: 'tokyo-agent', status: 'failed', failure_reason: 'Container edge-portal-api health check timed out after 30s', health_summary: 'unhealthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 15, deployment_id: 15, operation: 'deploy', target_release_id: 189, status: 'failed', failure_reason: 'Container edge-portal-api health check timed out after 30s', health_summary: 'unhealthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }] },
   { id: 184, project_id: 1, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', commit_sha: '7a31f0c87aa1', commit_message: 'feat: expose fleet overview', commit_author: 'Demo Maintainer', config_hash: 'cfg-184', image_references: JSON.stringify(['ghcr.io/afteryuwei/gateway:1.8.2']), task_id: 'task-release-184', status: 'succeeded', trigger_type: 'webhook', trigger_actor: 'github', previous_release_id: 183, compose_files: JSON.stringify(['compose.yml']), approved_by: 1, approved_by_name: user.username, approved_at: now, started_at: now, finished_at: now, health_summary: '2/2 targets healthy', created_at: now, updated_at: now, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 1, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 1, deployment_id: 1, operation: 'deploy', target_release_id: 184, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }, { id: 2, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, attempts: [{ id: 2, deployment_id: 2, operation: 'deploy', target_release_id: 184, status: 'succeeded', health_summary: 'healthy', started_at: now, finished_at: now, created_at: now }] }] },
   { id: 183, project_id: 1, repository_url: 'https://github.com/example/gateway.git', git_ref: 'main', commit_sha: 'a81d3e90d4c2', commit_message: 'fix: retain proxy headers', commit_author: 'Demo Maintainer', config_hash: 'cfg-183', image_references: JSON.stringify(['ghcr.io/afteryuwei/gateway:1.8.1']), status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', compose_files: JSON.stringify(['compose.yml']), started_at: earlier, finished_at: earlier, health_summary: '2/2 targets healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 3, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 3, deployment_id: 3, operation: 'deploy', target_release_id: 183, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }, { id: 4, node_id: 'edge-hk', node_name: 'edge-hk', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 4, deployment_id: 4, operation: 'deploy', target_release_id: 183, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }] },
   { id: 181, project_id: 2, repository_url: 'https://github.com/example/media-stack.git', git_ref: 'stable', commit_sha: 'f4c9a82e10d2', commit_message: 'Demo media deployment', commit_author: 'Demo Maintainer', config_hash: 'cfg-181', image_references: JSON.stringify(['ghcr.io/immich-app/immich-server:v1.138.0']), status: 'succeeded', trigger_type: 'manual', trigger_actor: 'admin', compose_files: JSON.stringify(['compose.yml']), started_at: earlier, finished_at: earlier, health_summary: 'Demo media services healthy', created_at: earlier, updated_at: earlier, remediation: { retry_failed_node_ids: [], rollback_failed_node_ids: [] }, deployments: [{ id: 5, node_id: 'local', node_name: 'homelab-01', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 5, deployment_id: 5, operation: 'deploy', target_release_id: 181, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }, { id: 6, node_id: 'nas-prod', node_name: 'nas-prod', status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, attempts: [{ id: 6, deployment_id: 6, operation: 'deploy', target_release_id: 181, status: 'succeeded', health_summary: 'healthy', started_at: earlier, finished_at: earlier, created_at: earlier }] }] },
 ]
 
-const gitCredentials: GitCredential[] = [{ id: 1, name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo', fingerprint: 'sha256:3c92…7ab1', created_at: earlier, updated_at: now, last_used_at: now, used_by: 2, authorized_node_ids: ['local', 'edge-hk', 'nas-prod'] }]
+const gitCredentials: GitCredential[] = [
+  { id: 1, name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo', fingerprint: 'sha256:3c92…7ab1', created_at: earlier, updated_at: now, last_used_at: now, used_by: 2, authorized_node_ids: ['local', 'edge-hk', 'nas-prod'] },
+  { id: 2, name: 'Deploy SSH Key', auth_type: 'ssh_key', fingerprint: 'SHA256:4F:92:1A:8E:CD', created_at: earlier, updated_at: now, last_used_at: earlier, used_by: 0, authorized_node_ids: ['local', 'agent-tokyo', 'agent-sg'] },
+  { id: 3, name: 'Internal Gitea Basic', auth_type: 'http_basic', username: 'ci-reader', fingerprint: 'sha256:9a10…4fe2', created_at: earlier, updated_at: now, used_by: 0, authorized_node_ids: ['local', 'nas-prod'] },
+]
 const gitProviderConnections: GitProviderConnection[] = [
   {
     id: 1,
@@ -162,8 +336,8 @@ const gitProviderConnections: GitProviderConnection[] = [
     last_used_at: now,
     created_at: earlier,
     updated_at: now,
-    authorized_node_ids: ['local', 'edge-hk'],
-    used_by: 1,
+    authorized_node_ids: ['local', 'edge-hk', 'agent-tokyo'],
+    used_by: 2,
     app_slug: 'suma-gitops-demo',
     app_html_url: 'https://github.com/apps/suma-gitops-demo',
     has_custom_ca: false,
@@ -182,8 +356,8 @@ const gitProviderConnections: GitProviderConnection[] = [
     last_verified_at: now,
     created_at: earlier,
     updated_at: now,
-    authorized_node_ids: ['local'],
-    used_by: 0,
+    authorized_node_ids: ['local', 'tcp-staging'],
+    used_by: 1,
     has_custom_ca: false,
   },
   {
@@ -200,9 +374,28 @@ const gitProviderConnections: GitProviderConnection[] = [
     last_verified_at: now,
     created_at: earlier,
     updated_at: now,
-    authorized_node_ids: ['local'],
+    authorized_node_ids: ['local', 'nas-prod'],
     used_by: 0,
     has_custom_ca: false,
+  },
+  {
+    id: 4,
+    provider_type: 'gitlab',
+    name: 'GitLab Staging (Expired)',
+    base_url: 'https://gitlab.staging.internal',
+    allow_private: true,
+    external_account_id: '209',
+    external_account_login: 'deploy-bot',
+    external_account_type: 'user',
+    token_fingerprint: 'deadbeef12345678',
+    status: 'error',
+    last_error: 'GitLab verification failed (401): Personal access token expired or revoked',
+    last_verified_at: earlier,
+    created_at: earlier,
+    updated_at: now,
+    authorized_node_ids: ['tcp-staging'],
+    used_by: 0,
+    has_custom_ca: true,
   },
 ]
 const demoProviderRepos: Record<number, RemoteRepository[]> = {
@@ -216,9 +409,19 @@ const demoProviderRepos: Record<number, RemoteRepository[]> = {
   3: [
     { id: 'cnb-1', name: 'media-compose', full_name: 'suma-cnb/media-compose', namespace: 'suma-cnb', clone_url: 'https://cnb.cool/suma-cnb/media-compose.git', web_url: 'https://cnb.cool/suma-cnb/media-compose', default_branch: 'main', private: true, archived: false, description: 'CNB hosted compose definitions', updated_at: now },
   ],
+  4: [],
 }
-const registryCredentials = [{ id: 1, name: 'GHCR Demo', server_address: 'ghcr.io', auth_type: 'token', username: 'suma-demo', fingerprint: 'sha256:8d14…2f09', created_at: earlier, updated_at: now, last_used_at: now, authorized_node_ids: ['local', 'edge-hk', 'nas-prod'] }]
-const tlsCredentials = [{ id: 1, name: 'Edge Docker mTLS', fingerprint: 'SHA256:91:42:7A:DE:MO', authorized_node_ids: ['edge-hk'], created_at: earlier, updated_at: now }]
+const registryCredentials = [
+  { id: 1, name: 'GHCR Demo', server_address: 'ghcr.io', auth_type: 'token', username: 'suma-demo', fingerprint: 'sha256:8d14…2f09', created_at: earlier, updated_at: now, last_used_at: now, authorized_node_ids: ['local', 'edge-hk', 'nas-prod', 'agent-tokyo'] },
+  { id: 2, name: 'Docker Hub Team', server_address: 'index.docker.io', auth_type: 'basic', username: 'sumateam', fingerprint: 'sha256:41aa…9c01', created_at: earlier, updated_at: now, last_used_at: earlier, authorized_node_ids: ['local', 'edge-hk', 'agent-tokyo', 'agent-sg'] },
+  { id: 3, name: 'Alibaba ACR', server_address: 'registry.cn-hangzhou.aliyuncs.com', auth_type: 'basic', username: 'acr-puller', fingerprint: 'sha256:7b32…11ef', created_at: earlier, updated_at: now, last_used_at: earlier, authorized_node_ids: ['local', 'edge-hk'] },
+  { id: 4, name: 'CNB Registry', server_address: 'docker.cnb.cool', auth_type: 'token', username: 'cnb', fingerprint: 'sha256:5c80…e319', created_at: earlier, updated_at: now, authorized_node_ids: ['local', 'nas-prod', 'agent-tokyo'] },
+  { id: 5, name: 'Private Harbor', server_address: 'harbor.internal.local', auth_type: 'basic', username: 'robot$suma', fingerprint: 'sha256:2f08…66ab', created_at: earlier, updated_at: now, authorized_node_ids: ['local', 'tcp-staging'] },
+]
+const tlsCredentials = [
+  { id: 1, name: 'Edge Docker mTLS', fingerprint: 'SHA256:91:42:7A:DE:MO', authorized_node_ids: ['edge-hk'], created_at: earlier, updated_at: now },
+  { id: 2, name: 'Archive Cluster mTLS', fingerprint: 'SHA256:38:C0:11:AB:9E', authorized_node_ids: ['node-retired'], created_at: earlier, updated_at: now },
+]
 
 const settings = { 'general.server_name': 'SUMA Demo', 'general.timezone': sessionStorage.getItem('suma-demo-timezone') || 'system', 'docker.compose_command': 'docker compose', 'storage.compose_root': '/data/compose', 'storage.data_root': '/data', 'storage.backup_root': '/data/backups', 'security.browser_origin': '', 'security.trusted_proxies': '', 'registry.default': 'ghcr.io' }
 
@@ -316,7 +519,7 @@ function syncDeliveryRule(name: string, configuration: CDConfiguration, timerEna
   configuration.timer_enabled = rule.timer_enabled
   configuration.next_run_at = rule.next_run_at
   configuration.last_run_at = rule.last_run_at
-  configuration.last_trigger_error = rule.last_error
+  configuration.last_trigger_error = rule.last_error || configuration.last_trigger_error
   const project = deliveryProjects.find(project => project.name === name)
   if (project) project.automation_version = rule.version
 }
@@ -326,7 +529,7 @@ function syncProjectRule(nodeID: string, name: string, configuration: ProjectCDC
   configuration.timer_enabled = rule.timer_enabled
   configuration.next_run_at = rule.next_run_at
   configuration.last_run_at = rule.last_run_at
-  configuration.last_trigger_error = rule.last_error
+  configuration.last_trigger_error = rule.last_error || configuration.last_trigger_error
 }
 function syncCleanupRule(policy: CleanupPolicy) {
   taskCenter.upsert({ name: `Storage cleanup ${policy.node_id}`, kind: 'system.cleanup', node_id: policy.node_id, params: {}, cron: `${policy.schedule.minute} ${policy.schedule.hour} * * ${policy.schedule.frequency === 'weekly' ? policy.schedule.weekday : '*'}`, timezone: policy.schedule.timezone, schedule_type: 'cron', enabled: policy.enabled, timer_enabled: policy.enabled, next_run_at: policy.next_run_at })
@@ -338,9 +541,11 @@ for (const project of deliveryProjects) {
 taskCenter.upsert({ name: 'media-stack image check', kind: 'image.update', node_id: 'local', subject: 'media-stack', params: { project: 'media-stack', auto_apply: false }, cron: '0 4 * * *', timezone: 'UTC', schedule_type: 'cron', enabled: false })
 
 function demoRecordForRelease(project: DeliveryProject, release: DeliveryRelease): DeliveryRecord {
+  const cfg = deliveryConfigurations.get(project.name)
   return {
     id: release.id + 1000, project_id: project.id, release_id: release.id, operation: 'deploy', actor_name: release.trigger_actor, trigger_type: release.trigger_type, status: release.status,
-    snapshot_complete: true, config_hash: release.config_hash, image_references: release.image_references, compose_files: release.compose_files, environment_file: '.env', environment: [], node_ids: [...project.node_ids], registry_credential_ids: [1], deployment_timeout: 180, auto_rollback: true, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: release.created_at,
+    failure_reason: release.failure_reason,
+    snapshot_complete: true, images_pinned: true, config_hash: release.config_hash, image_references: release.image_references, compose_files: release.compose_files, environment_file: cfg?.repository.environment_file ?? '.env', environment: cfg?.environment ?? [], node_ids: [...project.node_ids], registry_credential_ids: cfg?.registry_credential_ids ?? [1], deployment_timeout: cfg?.deployment_timeout ?? 180, auto_rollback: cfg?.auto_rollback ?? true, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: release.created_at,
     task_id: release.task_id, attempts: (release.deployments || []).flatMap(deployment => (deployment.attempts || []).map(attempt => ({ ...attempt, node_id: deployment.node_id, node_name: deployment.node_name }))),
   }
 }
@@ -552,11 +757,18 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       local: { cpus: 8, memory: 16 * 1024 ** 3 },
       'edge-hk': { cpus: 4, memory: 8 * 1024 ** 3 },
       'nas-prod': { cpus: 12, memory: 32 * 1024 ** 3 },
+      'agent-tokyo': { cpus: 4, memory: 8 * 1024 ** 3 },
+      'agent-sg': { cpus: 4, memory: 8 * 1024 ** 3 },
+      'tcp-staging': { cpus: 2, memory: 4 * 1024 ** 3 },
+      'agent-eu': { cpus: 4, memory: 8 * 1024 ** 3 },
+      'agent-lab': { cpus: 2, memory: 4 * 1024 ** 3 },
+      'node-retired': { cpus: 4, memory: 8 * 1024 ** 3 },
     }
     const groupID = Number(url.searchParams.get('group_id'))
     const fleetSource = groupID > 0 ? nodes.filter((node) => node.group_ids.includes(groupID)) : nodes
     const fleetNodes = fleetSource.map((node, index) => {
-      const containers = nodeContainers(node.id)
+      const online = node.enabled && node.status === 'online'
+      const containers = online ? nodeContainers(node.id) : []
       const metricContainers = containers
         .filter((item) => item.state === 'running')
         .map((item, containerIndex) => {
@@ -602,7 +814,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
         default_runtime: 'runc',
         live_restore: index !== 1,
         security_options: ['name=apparmor', 'name=seccomp,profile=builtin'],
-        metrics_available: true,
+        metrics_available: online,
         container_cpu_percent: metricContainers.reduce((sum, item) => sum + item.cpu_percent, 0),
         container_memory_bytes: metricContainers.reduce((sum, item) => sum + item.memory_bytes, 0),
         container_network_rx_bytes: metricContainers.reduce((sum, item) => sum + item.network_rx_bytes, 0),
@@ -615,7 +827,46 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     })
     return clone({ nodes: fleetNodes }) as T
   }
-  if (pathname === '/cd/overview') return clone({ projects: deliveryProjects.map((project) => ({ name: project.name, configured: project.configured, automation_enabled: project.automation_enabled, repository_url: project.repository_url, git_ref: project.git_ref, reconcile_mode: project.name === 'gateway-prod' ? 'auto' : 'manual', node_ids: project.node_ids, runtime: { total: project.node_ids.length, known: project.active_release_id ? project.node_ids.length : 0, healthy: project.active_release_id ? project.node_ids.length : 0, unpublished: project.active_release_id ? 0 : project.node_ids.length, degraded: false }, latest_publication: latestDemoPublication(project), drifted: false, runtime_healthy: true, active_release: { id: project.active_release_id, status: 'succeeded', commit_sha: project.desired_commit, trigger_type: 'webhook', created_at: now }, latest_release: { id: project.active_release_id, status: 'succeeded', commit_sha: project.desired_commit, trigger_type: 'webhook', created_at: now }, awaiting_approval: false, releasing: false })), totals: { projects: 2, configured: 2, releasing: 0, awaiting_approval: 0, drifted: 0, healthy: 2 } }) as T
+  if (pathname === '/cd/overview') {
+    const overviewProjects = deliveryProjects.map((project) => {
+      const config = deliveryConfigurations.get(project.name) || cdConfiguration(project.name)
+      const projectReleases = releases.filter((release) => release.project_id === project.id)
+      const latestRelease = projectReleases[0]
+      const activeRelease = projectReleases.find((release) => release.id === project.active_release_id)
+      const awaitingApproval = projectReleases.some((release) => release.status === 'awaiting_approval')
+      const drifted = Boolean(project.desired_commit && project.observed_commit && project.desired_commit !== project.observed_commit)
+      const known = project.active_release_id ? project.node_ids.filter((id) => nodes.some((n) => n.id === id && n.enabled && n.status === 'online')).length : 0
+      const unpublished = project.active_release_id ? 0 : project.node_ids.length
+      return {
+        name: project.name,
+        configured: project.configured,
+        automation_enabled: project.automation_enabled,
+        repository_url: project.repository_url,
+        git_ref: project.git_ref,
+        reconcile_mode: config.reconcile_mode,
+        node_ids: project.node_ids,
+        runtime: { total: project.node_ids.length, known, healthy: known, unpublished, degraded: false },
+        latest_publication: latestDemoPublication(project),
+        drifted,
+        runtime_healthy: known === project.node_ids.length && project.node_ids.length > 0,
+        active_release: activeRelease ? { id: activeRelease.id, status: activeRelease.status, commit_sha: activeRelease.commit_sha, trigger_type: activeRelease.trigger_type, created_at: activeRelease.created_at } : undefined,
+        latest_release: latestRelease ? { id: latestRelease.id, status: latestRelease.status, commit_sha: latestRelease.commit_sha, trigger_type: latestRelease.trigger_type, created_at: latestRelease.created_at } : undefined,
+        awaiting_approval: awaitingApproval,
+        releasing: false,
+      }
+    })
+    return clone({
+      projects: overviewProjects,
+      totals: {
+        projects: overviewProjects.length,
+        configured: overviewProjects.filter((item) => item.configured).length,
+        releasing: 0,
+        awaiting_approval: overviewProjects.filter((item) => item.awaiting_approval).length,
+        drifted: overviewProjects.filter((item) => item.drifted).length,
+        healthy: overviewProjects.filter((item) => item.runtime_healthy && !item.drifted).length,
+      },
+    }) as T
+  }
 
   if (pathname === '/tasks') {
     const scope = url.searchParams.get('scope') || 'control_plane'
@@ -738,9 +989,54 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     return {} as T
   }
   if (pathname === '/credentials/docker-tls' && method === 'GET') return clone(tlsCredentials) as T
-  if (pathname.startsWith('/credentials/git')) return clone(gitCredentials[0]) as T
-  if (pathname.startsWith('/credentials/registries')) return clone(registryCredentials[0]) as T
-  if (pathname.startsWith('/credentials/docker-tls')) return clone(tlsCredentials[0]) as T
+  const gitCredItem = pathname.match(/^\/credentials\/git(?:\/(\d+))?$/)
+  if (gitCredItem) {
+    const id = gitCredItem[1] ? Number(gitCredItem[1]) : 0
+    if (method === 'POST') {
+      const created: GitCredential = { id: Math.max(0, ...gitCredentials.map(r => r.id)) + 1, name: String(body.name || 'Git credential'), auth_type: (body.auth_type as GitCredential['auth_type']) || 'http_token', username: typeof body.username === 'string' ? body.username : undefined, fingerprint: `sha256:demo…${Math.random().toString(16).slice(2, 6)}`, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), used_by: 0, authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : [] }
+      gitCredentials.push(created)
+      return clone(created) as T
+    }
+    const idx = gitCredentials.findIndex(r => r.id === id)
+    if (method === 'PUT' && idx >= 0) {
+      gitCredentials[idx] = { ...gitCredentials[idx], name: String(body.name || gitCredentials[idx].name), auth_type: (body.auth_type as GitCredential['auth_type']) || gitCredentials[idx].auth_type, username: typeof body.username === 'string' ? body.username : gitCredentials[idx].username, authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : gitCredentials[idx].authorized_node_ids, updated_at: new Date().toISOString() }
+      return clone(gitCredentials[idx]) as T
+    }
+    if (method === 'DELETE' && idx >= 0) { gitCredentials.splice(idx, 1); return { id } as T }
+    return clone(gitCredentials[idx] ?? gitCredentials[0]) as T
+  }
+  const regCredItem = pathname.match(/^\/credentials\/registries(?:\/(\d+))?$/)
+  if (regCredItem) {
+    const id = regCredItem[1] ? Number(regCredItem[1]) : 0
+    if (method === 'POST') {
+      const created = { id: Math.max(0, ...registryCredentials.map(r => r.id)) + 1, name: String(body.name || 'Registry'), server_address: String(body.server_address || 'ghcr.io'), auth_type: String(body.auth_type || 'token'), username: String(body.username || ''), fingerprint: `sha256:demo…${Math.random().toString(16).slice(2, 6)}`, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_used_at: now, authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : [] }
+      registryCredentials.push(created)
+      return clone(created) as T
+    }
+    const idx = registryCredentials.findIndex(r => r.id === id)
+    if (method === 'PUT' && idx >= 0) {
+      registryCredentials[idx] = { ...registryCredentials[idx], name: String(body.name || registryCredentials[idx].name), server_address: String(body.server_address || registryCredentials[idx].server_address), auth_type: String(body.auth_type || registryCredentials[idx].auth_type), username: typeof body.username === 'string' ? body.username : registryCredentials[idx].username, authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : registryCredentials[idx].authorized_node_ids, updated_at: new Date().toISOString() }
+      return clone(registryCredentials[idx]) as T
+    }
+    if (method === 'DELETE' && idx >= 0) { registryCredentials.splice(idx, 1); return { id } as T }
+    return clone(registryCredentials[idx] ?? registryCredentials[0]) as T
+  }
+  const tlsCredItem = pathname.match(/^\/credentials\/docker-tls(?:\/(\d+))?$/)
+  if (tlsCredItem) {
+    const id = tlsCredItem[1] ? Number(tlsCredItem[1]) : 0
+    if (method === 'POST') {
+      const created = { id: Math.max(0, ...tlsCredentials.map(r => r.id)) + 1, name: String(body.name || 'Docker TLS'), fingerprint: `SHA256:DE:MO:${Math.random().toString(16).slice(2, 4).toUpperCase()}:99`, authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : [], created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
+      tlsCredentials.push(created)
+      return clone(created) as T
+    }
+    const idx = tlsCredentials.findIndex(r => r.id === id)
+    if (method === 'PUT' && idx >= 0) {
+      tlsCredentials[idx] = { ...tlsCredentials[idx], name: String(body.name || tlsCredentials[idx].name), authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : tlsCredentials[idx].authorized_node_ids, updated_at: new Date().toISOString() }
+      return clone(tlsCredentials[idx]) as T
+    }
+    if (method === 'DELETE' && idx >= 0) { tlsCredentials.splice(idx, 1); return { id } as T }
+    return clone(tlsCredentials[idx] ?? tlsCredentials[0]) as T
+  }
   if (pathname === '/settings' && method === 'GET') return clone(settings) as T
   if (pathname === '/settings' && method === 'PUT') {
     if ('general.timezone' in body && (typeof body['general.timezone'] !== 'string' || (body['general.timezone'] !== 'system' && !validTimeZone(body['general.timezone'])))) throw new ApiError('Invalid timezone', 400, 400)
@@ -813,15 +1109,18 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     if (suffix === '/environment' && method === 'GET') return clone(deliveryEnvironments.get(name) ?? {}) as T
     if (suffix === '/preview' && method === 'GET') {
       const config = deliveryConfigurations.get(name) || cdConfiguration(name)
-      const compose = `services:\n  app:\n    image: ghcr.io/example/${name}:latest\n    restart: unless-stopped\n`
+      const compose = name === 'edge-portal'
+        ? `services:\n  web:\n    image: ghcr.io/suma-demo/edge-portal:2.3.0\n    ports:\n      - "8090:8080"\n    restart: unless-stopped\n  api:\n    image: ghcr.io/suma-demo/edge-portal-api:2.3.0\n    environment:\n      - PORTAL_DOMAIN=\${PORTAL_DOMAIN}\n    restart: unless-stopped\n`
+        : `services:\n  app:\n    image: ghcr.io/example/${name}:latest\n    restart: unless-stopped\n`
+      const prodOverride = `services:\n  web:\n    deploy:\n      replicas: 1\n  api:\n    healthcheck:\n      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]\n`
       return clone({
-        record_id: 1,
+        record_id: project.active_release_id ? project.active_release_id + 1000 : 1,
         release_id: project.active_release_id ?? 1,
         commit_sha: project.observed_commit || project.desired_commit || '7a31f0c87aa1b239536f00223344556677889900',
         applied: Boolean(project.active_release_id || project.observed_commit),
         compose,
-        files: config.repository.compose_files.map((path, index) => ({ path, content: index === 0 ? compose : 'services: {}\n' })),
-        repository_environment: 'APP_ENV=production\n',
+        files: config.repository.compose_files.map((path, index) => ({ path, content: index === 0 ? compose : prodOverride })),
+        repository_environment: name === 'edge-portal' ? 'APP_ENV=production\nLOG_LEVEL=info\n' : 'APP_ENV=production\n',
         environment: config.environment ?? []
       }) as T
     }
@@ -857,7 +1156,40 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       }
       return clone(deliveryConfigurations.get(name) || cdConfiguration(name)) as T
     }
-    if (suffix === '/drift') return clone({ drifted: false, status: 'healthy', desired_commit: project.desired_commit ?? '', observed_commit: project.observed_commit ?? '', active_commit: project.observed_commit ?? '', active_release_id: project.active_release_id, runtime_healthy: true, checked_at: now, nodes: project.node_ids.map((nodeID) => ({ node_id: nodeID, node_name: nodes.find((item) => item.id === nodeID)?.name ?? nodeID, runtime_available: true, runtime_healthy: true, health_checks: 1, runtime_containers: 1, status: 'healthy' as const, drifted: false, active_release_id: project.active_release_id, active_commit: project.observed_commit, health_summary: '[{"State":"running","Health":"healthy"}]', checked_at: now })) } satisfies CDDrift) as T
+    if (suffix === '/drift') {
+      const drifted = Boolean(project.desired_commit && project.observed_commit && project.desired_commit !== project.observed_commit)
+      const driftNodes = project.node_ids.map((nodeID) => {
+        const node = nodes.find((item) => item.id === nodeID)
+        const online = Boolean(node && node.enabled && node.status === 'online')
+        const deployed = Boolean(project.observed_commit)
+        return {
+          node_id: nodeID,
+          node_name: node?.name ?? nodeID,
+          runtime_available: online,
+          runtime_healthy: online && deployed,
+          health_checks: online && deployed ? 2 : 0,
+          runtime_containers: online && deployed ? 2 : 0,
+          status: (!online ? 'unknown' : !deployed || drifted ? 'degraded' : 'healthy') as 'healthy' | 'degraded' | 'unknown',
+          drifted: !deployed || drifted,
+          active_release_id: project.active_release_id,
+          active_commit: project.observed_commit || undefined,
+          reason: !online ? 'Node is offline' : !deployed ? 'Not yet published' : undefined,
+          health_summary: online && deployed ? '[{"State":"running","Health":"healthy"}]' : '[]',
+          checked_at: now,
+        }
+      })
+      return clone({
+        drifted,
+        status: !project.observed_commit || drifted ? 'degraded' : 'healthy',
+        desired_commit: project.desired_commit ?? '',
+        observed_commit: project.observed_commit ?? '',
+        active_commit: project.observed_commit ?? '',
+        active_release_id: project.active_release_id,
+        runtime_healthy: driftNodes.every((item) => item.runtime_healthy),
+        checked_at: now,
+        nodes: driftNodes,
+      } satisfies CDDrift) as T
+    }
     const projectRecords = demoPublicationRecords(project)
     if (suffix.startsWith('/release-plans') || suffix === '/release-activity') {
       const config = clone(deliveryConfigurations.get(name) || cdConfiguration(name))
@@ -895,7 +1227,7 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
       return clone({ items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, page_size: pageSize, counts: Object.fromEntries(['deploy', 'retry', 'manual_rollback', 'auto_rollback', 'rollback_failed'].map(operation => [operation, projectRecords.filter(record => record.operation === operation).length])) }) as T
     }
     const recordMatch = suffix.match(/^\/records\/(\d+)(\/environment)?$/)
-    if (recordMatch) return clone(recordMatch[2] ? {} : projectRecords.find(record => record.id === Number(recordMatch[1]))) as T
+    if (recordMatch) return clone(recordMatch[2] ? (deliveryEnvironments.get(name) ?? {}) : projectRecords.find(record => record.id === Number(recordMatch[1]))) as T
     const actionMatch = suffix.match(/^\/releases\/(\d+)\/(deploy|rollback|reject)$/)
     if (actionMatch && method === 'POST') {
       const release = releases.find(release => release.id === Number(actionMatch[1]) && release.project_id === project.id)
