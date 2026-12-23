@@ -101,8 +101,8 @@ export function DiagnosticsContent({ nodeID, containerID, zh, healthOnly = false
       {!healthOnly && <RuntimeFacts data={data} zh={zh} columns={3} />}
       <HealthFacts data={data} zh={zh} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs">
-        <Link {...linkProps} hash="logs" className="hover:underline">{zh ? '查看日志' : 'View logs'}</Link>
-        <Link {...linkProps} hash="events" className="hover:underline">{zh ? '查看事件' : 'View events'}</Link>
+        <Link {...linkProps} hash="logs" className="underline decoration-foreground/35 underline-offset-4 hover:decoration-foreground">{zh ? '查看日志' : 'View logs'}</Link>
+        <Link {...linkProps} hash="events" className="underline decoration-foreground/35 underline-offset-4 hover:decoration-foreground">{zh ? '查看事件' : 'View events'}</Link>
         <span className="ml-auto text-muted-foreground">{zh ? '数据更新时间' : 'Observed'}：{data.runtime.observed_at ? formatDateTime(data.runtime.observed_at) : '—'}</span>
       </div>
     </>}
@@ -137,7 +137,7 @@ export function ContainerOverviewDiagnostics({ nodeID, row, zh }: { nodeID: stri
 }
 export function CopyValue({ value, label }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false)
-  return <button type="button" className="break-all text-left font-mono text-xs hover:underline" title={value} aria-label={`Copy ${value}`} onClick={() => { void navigator.clipboard.writeText(value).then(() => setCopied(true)).catch(() => setCopied(false)) }}>{label ?? value}{copied && ' ✓'}</button>
+  return <button type="button" className="cursor-pointer break-all text-left font-mono text-xs underline-offset-3 hover:underline" title={value} aria-label={`Copy ${value}`} onClick={() => { void navigator.clipboard.writeText(value).then(() => setCopied(true)).catch(() => setCopied(false)) }}>{label ?? value}{copied && ' ✓'}</button>
 }
 export function ContainerTopologyContent({ data, zh }: { data: Pick<ContainerDetail, 'networks' | 'mounts'> & { network_mode?: string | null }; zh: boolean }) {
   const unassigned = <span className="font-normal text-muted-foreground">{zh ? '未分配' : 'Unassigned'}</span>
@@ -175,5 +175,5 @@ export function MemoryBar({ used, limit, zh }: { used?: number; limit?: number |
 export function ResourceTrend({ points, limit, unavailable, nodeID, containerID, zh }: { points: MetricPoint[]; limit?: number | null; unavailable: boolean; nodeID: string; containerID: string; zh: boolean }) {
   const [minutes, setMinutes] = useState(1), last = points.at(-1)
   const { formatDateTime } = useDateTime()
-  return <div className="space-y-3 text-left"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{unavailable ? zh ? '数据不可用' : 'Data unavailable' : !points.length ? zh ? '采样中' : 'Sampling' :  `CPU ${last?.cpu != null ? `${last.cpu.toFixed(1)}%` : '—'} · ${last?.memory != null ? sizeLabel(last.memory) : '—'} / ${limit == null ? '—' : limit === 0 ? '∞' : sizeLabel(limit)}${limit != null && limit > 0 && last?.memory != null ? ` · ${(last.memory / limit * 100).toFixed(1)}%` : ''}`}</span><div className="flex gap-1">{[1, 5].map(m => <Button key={m} size="xs" variant={m === minutes ? 'secondary' : 'ghost'} onClick={() => setMinutes(m)}>{m} min</Button>)}</div></div><Suspense fallback={<Spinner />}><MetricCharts points={points} minutes={minutes} compact /></Suspense><MemoryBar used={!unavailable && last?.memory != null ? last.memory : undefined} limit={limit} zh={zh} /><Link to="/containers/$containerId" params={{ containerId: containerID }} search={{ node: nodeID }} hash="stats" className="text-xs hover:underline">{zh ? '查看完整统计' : 'View full statistics'}</Link><p className="text-xs text-muted-foreground">{zh ? '数据更新时间' : 'Updated'}: {last ? formatDateTime(new Date(last.time).toISOString()) : '—'}</p><span className="sr-only">{nodeID}</span></div>
+  return <div className="space-y-3 text-left"><div className="flex items-center justify-between"><span className="text-xs text-muted-foreground">{unavailable ? zh ? '数据不可用' : 'Data unavailable' : !points.length ? zh ? '采样中' : 'Sampling' :  `CPU ${last?.cpu != null ? `${last.cpu.toFixed(1)}%` : '—'} · ${last?.memory != null ? sizeLabel(last.memory) : '—'} / ${limit == null ? '—' : limit === 0 ? '∞' : sizeLabel(limit)}${limit != null && limit > 0 && last?.memory != null ? ` · ${(last.memory / limit * 100).toFixed(1)}%` : ''}`}</span><div className="flex gap-1">{[1, 5].map(m => <Button key={m} size="xs" variant={m === minutes ? 'secondary' : 'ghost'} onClick={() => setMinutes(m)}>{m} min</Button>)}</div></div><Suspense fallback={<Spinner />}><MetricCharts points={points} minutes={minutes} compact /></Suspense><MemoryBar used={!unavailable && last?.memory != null ? last.memory : undefined} limit={limit} zh={zh} /><Link to="/containers/$containerId" params={{ containerId: containerID }} search={{ node: nodeID }} hash="stats" className="text-xs underline decoration-foreground/35 underline-offset-4 hover:decoration-foreground">{zh ? '查看完整统计' : 'View full statistics'}</Link><p className="text-xs text-muted-foreground">{zh ? '数据更新时间' : 'Updated'}: {last ? formatDateTime(new Date(last.time).toISOString()) : '—'}</p><span className="sr-only">{nodeID}</span></div>
 }

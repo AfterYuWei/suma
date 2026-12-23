@@ -1314,7 +1314,7 @@ function MapFields({ context: c, path }: { context: FormContext; path: ConfigPat
           <div className="flex min-w-0 flex-col gap-1.5"><Label htmlFor={`${id}-value`}>{labels ? c.zh ? '标签值' : 'Label value' : c.zh ? '选项值' : 'Option value'}</Label><div className="flex items-center gap-1"><Input id={`${id}-value`} type={sensitiveKey(key) && !reveal ? 'password' : 'text'} value={draft} autoComplete="off" placeholder={labels ? 'api' : '10m'} onChange={event => { setDraft(event.target.value); setError('') }} />{sensitiveKey(key) && <Button type="button" size="icon-sm" variant="ghost" aria-label={c.zh ? '切换敏感值显示' : 'Toggle sensitive value'} onClick={() => setReveal(!reveal)}>{reveal ? <EyeOff /> : <Eye />}</Button>}</div></div>
         </div>
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-        <div className="flex gap-2"><Button type="submit" size="sm">{addLabel}</Button><Button type="button" size="sm" variant="ghost" onClick={() => { setAdding(false); setKey(''); setDraft(''); setError('') }}>{c.zh ? '取消' : 'Cancel'}</Button></div>
+        <div className="flex gap-2"><Button type="submit" size="sm">{addLabel}</Button><Button type="button" size="sm" variant="outline" onClick={() => { setAdding(false); setKey(''); setDraft(''); setError('') }}>{c.zh ? '取消' : 'Cancel'}</Button></div>
       </form> : <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus />{addLabel}</Button>}
     </>}
   </section>
@@ -1543,7 +1543,7 @@ function EnvironmentFields({ context: c }: { context: FormContext }) {
           <Plus />
           {c.zh ? '添加变量' : 'Add variable'}
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => setBulk(true)}>
+        <Button variant="outline" size="sm" onClick={() => setBulk(true)}>
           {c.zh ? '批量粘贴' : 'Paste variables'}
         </Button>
       </div>

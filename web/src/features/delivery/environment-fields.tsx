@@ -27,8 +27,8 @@ return <>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={(variables.length) >= 100} onClick={() => onChange([...variables,{name:'',value:undefined}])}><Plus />{zh ? '添加环境变量' : 'Add variable'}</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => setQuickEnvironment(true)}>{zh ? '快速添加' : 'Quick add'}</Button>
-        {!!variables.length && <Button type="button" variant="ghost" size="sm" disabled={environmentLoading} aria-busy={environmentLoading} aria-pressed={showEnvironment} onClick={() => void toggleEnvironment()}>{environmentLoading ? <Spinner aria-hidden="true" /> : showEnvironment ? <EyeOff /> : <Eye />}{environmentLoading ? (zh ? '读取中…' : 'Loading…') : showEnvironment ? (zh ? '隐藏变量值' : 'Hide variable values') : (zh ? '显示变量值' : 'Show variable values')}</Button>}
+        <Button type="button" variant="outline" size="sm" onClick={() => setQuickEnvironment(true)}>{zh ? '快速添加' : 'Quick add'}</Button>
+        {!!variables.length && <Button type="button" variant="outline" size="sm" disabled={environmentLoading} aria-busy={environmentLoading} aria-pressed={showEnvironment} onClick={() => void toggleEnvironment()}>{environmentLoading ? <Spinner aria-hidden="true" /> : showEnvironment ? <EyeOff /> : <Eye />}{environmentLoading ? (zh ? '读取中…' : 'Loading…') : showEnvironment ? (zh ? '隐藏变量值' : 'Hide variable values') : (zh ? '显示变量值' : 'Show variable values')}</Button>}
       </div>
       {environmentError && <p role="alert" className="text-sm text-destructive">{environmentError}</p>}
       {quickEnvironment && <EnvironmentQuickAdd variables={variables} zh={zh} onAdd={onChange} onClose={() => setQuickEnvironment(false)} />}

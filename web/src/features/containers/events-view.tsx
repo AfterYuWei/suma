@@ -50,7 +50,7 @@ function EventTimeline({ nodeID, containerId }: { nodeID: string; containerId: s
           {[['all', zh ? '全部事件' : 'All events'], ['lifecycle', zh ? '生命周期' : 'Lifecycle'], ['health', zh ? '健康' : 'Health'], ['abnormal', zh ? '异常' : 'Abnormal']].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
         </SelectContent>
       </Select>
-      <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>{zh ? '刷新' : 'Refresh'}</Button>
+      <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{zh ? '刷新' : 'Refresh'}</Button>
       <span className="text-xs text-muted-foreground">{demoMode ? zh ? '演示实时事件' : 'Demo live events' : ({ connecting: zh ? '连接中' : 'Connecting', live: zh ? '实时监听中' : 'Live', offline: zh ? '连接中断，正在重试' : 'Disconnected; retrying', paused: zh ? '后台暂停' : 'Paused in background' }[status])}</span>
     </div>
     {query.isPending && <p>{zh ? '正在读取事件…' : 'Loading events…'}</p>}{query.isError && <p className="text-destructive">{zh ? '事件读取失败，请重试。' : 'Unable to read events. Retry.'}</p>}

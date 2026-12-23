@@ -71,7 +71,7 @@ function PortMappingForm({ context: c, port, index, onClose }: { context: Contex
     </div>
     <details open={!!port?.host_ip} className="text-xs text-muted-foreground"><summary className="cursor-pointer py-1">{c.zh ? '绑定地址 · 可选' : 'Bind address · optional'}{host ? ` · ${host}` : ''}</summary><div className="max-w-sm space-y-1.5 py-2"><Label htmlFor={`${id}-host`}>{c.zh ? '绑定地址' : 'Bind address'}</Label><Input id={`${id}-host`} value={host} placeholder={c.zh ? '默认所有地址；如 127.0.0.1' : 'All addresses; e.g. 127.0.0.1'} onChange={event => { setHost(event.target.value); setError('') }} onBlur={() => { if (index !== undefined) apply() }} /></div></details>
     {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-    {(index === undefined || dirty) && <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" disabled={c.disabled}>{index === undefined ? (c.zh ? '添加映射' : 'Add mapping') : (c.zh ? '保存映射' : 'Save mapping')}</Button>{index === undefined && <Button type="button" variant="outline" size="sm" disabled={c.disabled} onClick={() => apply(true)}>{c.zh ? '添加并继续' : 'Add & continue'}</Button>}<Button type="button" size="sm" variant="ghost" onClick={() => { if (index === undefined) onClose?.(); else { setPublished(String(port?.published ?? '')); setTarget(String(port?.target ?? '')); setProtocol(String(port?.protocol ?? 'tcp')); setHost(String(port?.host_ip ?? '')); setError('') } }}>{c.zh ? '取消' : 'Cancel'}</Button></div>}
+    {(index === undefined || dirty) && <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" disabled={c.disabled}>{index === undefined ? (c.zh ? '添加映射' : 'Add mapping') : (c.zh ? '保存映射' : 'Save mapping')}</Button>{index === undefined && <Button type="button" variant="outline" size="sm" disabled={c.disabled} onClick={() => apply(true)}>{c.zh ? '添加并继续' : 'Add & continue'}</Button>}<Button type="button" size="sm" variant="outline" onClick={() => { if (index === undefined) onClose?.(); else { setPublished(String(port?.published ?? '')); setTarget(String(port?.target ?? '')); setProtocol(String(port?.protocol ?? 'tcp')); setHost(String(port?.host_ip ?? '')); setError('') } }}>{c.zh ? '取消' : 'Cancel'}</Button></div>}
   </form>
 }
 
@@ -89,7 +89,7 @@ export function PortMappings({ context: c, sourceLink }: { context: Context; sou
         : <PortMappingForm key={index} context={c} port={port} index={index} />
     })}
     {adding && <PortMappingForm context={c} onClose={() => setAdding(false)} />}
-    <div className="flex flex-wrap gap-2 py-2">{!adding && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus />{c.zh ? '添加端口映射' : 'Add port mapping'}</Button>}<Button variant="ghost" size="sm" onClick={() => setBulk(!bulk)}>{c.zh ? '批量填写' : 'Fill in bulk'}</Button></div>
+    <div className="flex flex-wrap gap-2 py-2">{!adding && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><Plus />{c.zh ? '添加端口映射' : 'Add port mapping'}</Button>}<Button variant="outline" size="sm" onClick={() => setBulk(!bulk)}>{c.zh ? '批量填写' : 'Fill in bulk'}</Button></div>
     {bulk && <form className="section-surface space-y-3" data-testid="bulk-port-mappings" onSubmit={event => {
       event.preventDefault()
       if (c.disabled) return
@@ -104,6 +104,6 @@ export function PortMappings({ context: c, sourceLink }: { context: Context; sou
         }
         c.onCompose(next); setPaste(''); setBulk(false); setError('')
       } catch (failure) { setError(portError(failure, c.zh)) }
-    }}><Label htmlFor={`bulk-ports-${c.service}`}>{c.zh ? '每行一条 主机端口:容器端口[/协议]' : 'One host:container[/protocol] mapping per line'}</Label><Textarea id={`bulk-ports-${c.service}`} value={paste} onChange={event => { setPaste(event.target.value); setError('') }} placeholder={'8080:80\n8443:443\n5353:53/udp'} rows={4} />{error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}<div className="flex gap-2"><Button size="sm" type="submit">{c.zh ? '添加全部' : 'Add all'}</Button><Button size="sm" type="button" variant="ghost" onClick={() => { setBulk(false); setPaste(''); setError('') }}>{c.zh ? '取消' : 'Cancel'}</Button></div></form>}
+    }}><Label htmlFor={`bulk-ports-${c.service}`}>{c.zh ? '每行一条 主机端口:容器端口[/协议]' : 'One host:container[/protocol] mapping per line'}</Label><Textarea id={`bulk-ports-${c.service}`} value={paste} onChange={event => { setPaste(event.target.value); setError('') }} placeholder={'8080:80\n8443:443\n5353:53/udp'} rows={4} />{error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}<div className="flex gap-2"><Button size="sm" type="submit">{c.zh ? '添加全部' : 'Add all'}</Button><Button size="sm" type="button" variant="outline" onClick={() => { setBulk(false); setPaste(''); setError('') }}>{c.zh ? '取消' : 'Cancel'}</Button></div></form>}
   </div>
 }

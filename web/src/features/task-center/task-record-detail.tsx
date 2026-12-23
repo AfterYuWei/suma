@@ -90,12 +90,12 @@ export function TaskRecordDetail({ id: initialID, open, onOpenChange }: { id: st
             <div className="flex flex-wrap gap-2">
               {businessLink && <Button size="sm" variant="outline" nativeButton={false} render={<Link {...businessLink} />}>{zh ? '查看业务来源' : 'View business source'}</Button>}
               {task.parent_task_id && <Button size="sm" variant="outline" onClick={() => setID(task.parent_task_id)}>{zh ? '查看父任务' : 'View parent task'}</Button>}
-              {id !== initialID && <Button size="sm" variant="ghost" onClick={() => setID(initialID)}>{zh ? '返回原任务' : 'Back to original task'}</Button>}
+              {id !== initialID && <Button size="sm" variant="outline" onClick={() => setID(initialID)}>{zh ? '返回原任务' : 'Back to original task'}</Button>}
               {['pending', 'running'].includes(task.status) && <Button size="sm" variant="outline" disabled={cancel.isPending || cancel.isSuccess} onClick={() => { if (id) cancel.mutate(id) }}>{cancel.isSuccess ? (zh ? '正在取消…' : 'Canceling…') : zh ? '取消任务' : 'Cancel task'}</Button>}
             </div>
             {cancel.isError && <ErrorState description={cancel.error.message} />}
             {children.isError && <ErrorState title={zh ? '无法加载关联执行' : 'Unable to load child tasks'} description={children.error.message} />}
-            {!!children.data?.length && <RecordSection title={zh ? '关联子任务' : 'Child tasks'}><div className="flex flex-col items-start gap-1">{children.data.map(child => <Button key={child.id} size="sm" variant="ghost" className="h-auto max-w-full whitespace-normal text-left" onClick={() => setID(child.id)}>{child.node_name || child.node_id} · {child.name} · {statusLabel(child.status, zh)}</Button>)}</div></RecordSection>}
+            {!!children.data?.length && <RecordSection title={zh ? '关联子任务' : 'Child tasks'}><div className="flex flex-col items-start gap-1.5">{children.data.map(child => <Button key={child.id} size="sm" variant="outline" className="h-auto w-full max-w-full justify-start py-1.5 whitespace-normal text-left" onClick={() => setID(child.id)}>{child.node_name || child.node_id} · {child.name} · {statusLabel(child.status, zh)}</Button>)}</div></RecordSection>}
             {task.params != null && (
               <RecordSection title={zh ? '入参' : 'Input parameters'}>
                 <details><summary className="cursor-pointer text-xs text-muted-foreground">{zh ? '展开原始入参' : 'Show recorded input'}</summary><JSONView value={task.params} /></details>

@@ -61,10 +61,8 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
   const checkBusy = !!checkTaskID && !['success', 'failed', 'canceled'].includes(checkTask.data?.status ?? '')
   const busy = action.isPending || save.isPending || flow.pending || checkBusy
   const canPublish = configuration.reconcile_mode !== 'observe'
-  const needsEnvironmentReview = !configuration.enabled && !!initialEnvironment && !reviewed
   const settingsTitle = zh ? '发布设置' : 'Release settings'
   const prepareRelease = async () => {
-    if (needsEnvironmentReview) return
     if (dirty || !configuration.enabled) { const value = await save.mutateAsync(); if (!value) return }
     setShowSettings(false); flow.start()
   }
@@ -107,35 +105,13 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
         <InlineHelp label={settingsTitle}>{zh ? '仅部署预构建镜像。首次发布和更改 Git 来源后的发布均需人工确认。' : 'Deploys prebuilt images only. The first release and releases after changing the Git source require confirmation.'}</InlineHelp>
       </header>
       <form
-        onSubmit={event => { event.preventDefault(); if (!busy && !needsEnvironmentReview) save.mutate() }}
+        onSubmit={event => { event.preventDefault(); if (!busy) save.mutate() }}
         className="flex min-w-0 flex-col gap-5"
         aria-label={zh ? '交付项目配置' : 'Delivery project configuration'}
       >
         {(save.error || action.error || automation.error) && <InlineStatus tone="error">{(save.error || action.error || automation.error)?.message}</InlineStatus>}
         <CDWebhookSecretNotice secret={secret} zh={zh} />
         <fieldset disabled={busy} className="flex min-w-0 flex-col gap-5">
-          {!configuration.enabled && initialEnvironment && <div className="section-surface space-y-2.5" data-testid="project-cd-env-review">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium">{zh ? '关联前请审阅并导入原 .env' : 'Review and import the original .env before connecting'}</p>
-              {reviewed && <span className="text-xs text-emerald-600 dark:text-emerald-400">{zh ? '已导入原 .env' : 'Original .env imported'}</span>}
-            </div>
-            <p className="text-xs text-muted-foreground">{zh ? '以下为原项目 .env 的脱敏预览（复杂表达式需先在手动模式整理）。确认导入后可保存并准备首次发布。' : 'Masked preview of the current .env (resolve complex expressions in manual mode first). Import to unlock saving and first release.'}</p>
-            <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-2.5 font-mono text-[11px]">{initialEnvPreview}</pre>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant={reviewed ? 'ghost' : 'outline'} onClick={() => {
-                try {
-                  if (initialEnvironment.includes('$') || initialEnvironment.includes('\\')) throw new Error(zh ? '原 .env 含插值或转义，请先整理为实际值。' : 'Resolve interpolation and escapes first.')
-                  environment.setVariables(parseEnvironmentInput(initialEnvironment, zh))
-                  setReviewed(true)
-                  setImportError('')
-                } catch (error) {
-                  setImportError(error instanceof Error ? error.message : String(error))
-                }
-              }}>{zh ? '审阅并导入原 .env' : 'Review and import original .env'}</Button>
-              {!!environment.variables.length && <p className="text-xs text-muted-foreground">{environment.variables.map(variable => variable.name).join(' · ')}</p>}
-            </div>
-          </div>}
-          {importError && <InlineStatus tone="error">{importError}</InlineStatus>}
           <CDSettingsFields
             projectName={projectName}
             configuration={configuration}
@@ -155,16 +131,54 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
             connectionEndpoint={`${path}/test-connection`}
             webhookURL={configuration.webhook_id ? `${window.location.origin}/api/v1/webhooks/gitops/${configuration.webhook_id}` : ''}
             environmentValues={environment.values}
+            deploymentExtra={!configuration.enabled && initialEnvironment ? (
+              <div className="space-y-2.5 rounded-lg bg-muted/25 p-3" data-testid="project-cd-env-review">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs font-medium text-foreground">{zh ? '导入原项目 .env（可选）' : 'Import original .env (optional)'}</span>
+                    <InlineHelp label={zh ? '导入原项目 .env' : 'import original .env'}>
+                      {zh
+                        ? '以下为原项目 .env 的脱敏预览（复杂表达式需先在手动模式整理）。导入后将填入下方手动环境变量，不导入也可直接保存。'
+                        : 'Masked preview of the current .env (resolve complex expressions in manual mode first). Importing fills the manual variables below; you can also save without importing.'}
+                    </InlineHelp>
+                  </div>
+                  {reviewed && <span className="text-xs text-emerald-600 dark:text-emerald-400">{zh ? '已导入原 .env' : 'Original .env imported'}</span>}
+                </div>
+                <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background/60 p-2 font-mono text-[11px]">{initialEnvPreview}</pre>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      try {
+                        if (initialEnvironment.includes('$') || initialEnvironment.includes('\\')) throw new Error(zh ? '原 .env 含插值或转义，请先整理为实际值。' : 'Resolve interpolation and escapes first.')
+                        environment.setVariables(parseEnvironmentInput(initialEnvironment, zh))
+                        setReviewed(true)
+                        setImportError('')
+                      } catch (error) {
+                        setImportError(error instanceof Error ? error.message : String(error))
+                      }
+                    }}
+                  >
+                    {reviewed
+                      ? (zh ? '重新导入原 .env' : 'Re-import original .env')
+                      : (zh ? '审阅并导入原 .env' : 'Review and import original .env')}
+                  </Button>
+                  {!!environment.variables.length && <p className="text-xs text-muted-foreground">{environment.variables.map(variable => variable.name).join(' · ')}</p>}
+                </div>
+                {importError && <InlineStatus tone="error">{importError}</InlineStatus>}
+              </div>
+            ) : undefined}
           />
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
-          {configuration.enabled && <Button type="button" variant="ghost" className="text-muted-foreground sm:mr-auto" disabled={busy || dirty} onClick={async () => {
+          {configuration.enabled && <Button type="button" variant="outline" className="text-muted-foreground hover:text-destructive sm:mr-auto" disabled={busy || dirty} onClick={async () => {
             if (await confirmDialog({title: zh ? '切回手动模式？' : 'Return to manual mode?', description: zh ? '导出最近成功配置，未应用草稿不保留。运行容器不变，原镜像自动更新策略将恢复。' : 'Export the last successful configuration. Unapplied drafts are discarded. Containers stay running and the original image update policy resumes.', danger: true})) action.mutate('/detach')
           }}>{zh ? '切回手动配置模式' : 'Return to manual configuration'}</Button>}
-          {needsEnvironmentReview && <p className="text-xs text-muted-foreground">{zh ? '请先完成上方原 .env 审阅并导入后保存。' : 'Review and import the original .env above to enable saving.'}</p>}
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-            <Button variant="outline" type="submit" disabled={busy || needsEnvironmentReview}>{zh ? '仅保存设置' : 'Save settings only'}</Button>
-            <Button type="button" disabled={busy || draft.reconcile_mode === 'observe' || needsEnvironmentReview} onClick={() => void prepareRelease().catch(() => setShowSettings(true))}>
+            <Button variant="outline" type="submit" disabled={busy}>{zh ? '仅保存设置' : 'Save settings only'}</Button>
+            <Button type="button" disabled={busy || draft.reconcile_mode === 'observe'} onClick={() => void prepareRelease().catch(() => setShowSettings(true))}>
               {configuration.enabled ? (zh ? '保存并准备发布' : 'Save and prepare release') : (zh ? '保存并准备首次发布' : 'Save and prepare first release')}
             </Button>
           </div>
@@ -214,7 +228,7 @@ export function ProjectCD({nodeID, projectName, configuration, initialEnvironmen
         </section>
         {latest && ['failed', 'interrupted'].includes(latest.status) && <section className="section-surface space-y-3"><InlineStatus tone="error">{zh ? `发布 #${latest.id} 失败` : `Publication #${latest.id} failed`}: {latest.failure_reason}</InlineStatus><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy || !canPublish || !latest.images_pinned} onClick={() => flow.start({operation: 'retry', source_record_id: latest.id})}>{zh ? '重试失败节点' : 'Retry failed node'}</Button><Button variant="outline" size="sm" onClick={() => flow.resume(latest.task_id)}>{zh ? '查看本次结果' : 'Inspect publication'}</Button></div></section>}
       </>}
-      {configuration.configured && <details className="section-surface"><summary className="cursor-pointer text-sm font-medium">{zh ? '发布记录' : 'Publication history'}</summary><div className="mt-4 space-y-3"><Button variant="ghost" size="sm" onClick={() => {setIncludeChecks(value => !value); setPage(1)}}>{includeChecks ? (zh ? '隐藏纯检查记录' : 'Hide checks') : (zh ? '包含检查历史' : 'Include checks')}</Button>{records.data?.items.map(record => <details key={record.id} className="rounded-md bg-muted/30 p-3 text-xs"><summary className="flex cursor-pointer flex-wrap items-center gap-2"><span className="font-medium">#{record.id} · {projectOperation(record.operation, zh)}</span><ReleaseStatus status={record.status} zh={zh} /><span className="font-mono text-muted-foreground">{record.commit_sha.slice(0, 8)}</span><span className="ml-auto text-muted-foreground">{record.actor} · {new Date(record.created_at).toLocaleString()}</span></summary><div className="mt-3 space-y-3"><p className="break-words">{record.commit_message}</p>{record.failure_reason && <InlineStatus tone="error">{record.failure_reason}</InlineStatus>}<div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => flow.resume(record.task_id)}>{zh ? '任务与日志' : 'Task and logs'}</Button>{record.status === 'succeeded' && ['apply', 'retry', 'rollback', 'auto_rollback'].includes(record.operation) && <Button variant="outline" size="sm" disabled={busy || dirty || !canPublish} onClick={() => flow.start({operation: record.images_pinned ? 'restore' : 'reapply', source_record_id: record.id})}>{record.images_pinned ? (zh ? '恢复到此版本' : 'Restore this version') : (zh ? '重新应用历史配置' : 'Reapply historical configuration')}</Button>}</div></div></details>)}{records.error && <InlineStatus tone="error">{records.error.message}</InlineStatus>}<div className="flex items-center gap-2"><Button size="sm" variant="ghost" disabled={page === 1} onClick={() => setPage(value => value - 1)}>{zh ? '上一页' : 'Previous'}</Button><span className="text-xs">{page}</span><Button size="sm" variant="ghost" disabled={page * 20 >= (records.data?.total ?? 0)} onClick={() => setPage(value => value + 1)}>{zh ? '下一页' : 'Next'}</Button></div></div></details>}
+      {configuration.configured && <details className="section-surface"><summary className="cursor-pointer text-sm font-medium">{zh ? '发布记录' : 'Publication history'}</summary><div className="mt-4 space-y-3"><Button variant="outline" size="sm" onClick={() => {setIncludeChecks(value => !value); setPage(1)}}>{includeChecks ? (zh ? '隐藏纯检查记录' : 'Hide checks') : (zh ? '包含检查历史' : 'Include checks')}</Button>{records.data?.items.map(record => <details key={record.id} className="rounded-md bg-muted/30 p-3 text-xs"><summary className="flex cursor-pointer flex-wrap items-center gap-2"><span className="font-medium">#{record.id} · {projectOperation(record.operation, zh)}</span><ReleaseStatus status={record.status} zh={zh} /><span className="font-mono text-muted-foreground">{record.commit_sha.slice(0, 8)}</span><span className="ml-auto text-muted-foreground">{record.actor} · {new Date(record.created_at).toLocaleString()}</span></summary><div className="mt-3 space-y-3"><p className="break-words">{record.commit_message}</p>{record.failure_reason && <InlineStatus tone="error">{record.failure_reason}</InlineStatus>}<div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => flow.resume(record.task_id)}>{zh ? '任务与日志' : 'Task and logs'}</Button>{record.status === 'succeeded' && ['apply', 'retry', 'rollback', 'auto_rollback'].includes(record.operation) && <Button variant="outline" size="sm" disabled={busy || dirty || !canPublish} onClick={() => flow.start({operation: record.images_pinned ? 'restore' : 'reapply', source_record_id: record.id})}>{record.images_pinned ? (zh ? '恢复到此版本' : 'Restore this version') : (zh ? '重新应用历史配置' : 'Reapply historical configuration')}</Button>}</div></div></details>)}{records.error && <InlineStatus tone="error">{records.error.message}</InlineStatus>}<div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(value => value - 1)}>{zh ? '上一页' : 'Previous'}</Button><span className="text-xs">{page}</span><Button size="sm" variant="outline" disabled={page * 20 >= (records.data?.total ?? 0)} onClick={() => setPage(value => value + 1)}>{zh ? '下一页' : 'Next'}</Button></div></div></details>}
     </div>
   </div>
 }
@@ -224,7 +238,7 @@ function projectOperation(value: string, zh: boolean) { if (!zh) return value; c
 export function ProjectCDEnvironment({repositoryEnvironment,zh,environment}:{repositoryEnvironment:string;zh:boolean;environment:ProjectCDEnvironmentDraft}){
  const [showRepository,setShowRepository]=useState(false)
  return <div className="min-w-0 space-y-4" data-testid="gitops-environment">
-  <section className="section-surface space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{zh?'仓库环境文件（只读）':'Repository environment (read only)'}</h3><Button size="sm" variant="ghost" onClick={()=>setShowRepository(!showRepository)}>{showRepository?(zh?'隐藏仓库变量值':'Hide repository values'):(zh?'显示仓库变量值':'Reveal repository values')}</Button></div><pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">{(showRepository?repositoryEnvironment:maskEnvironment(repositoryEnvironment)) || (zh?'未配置仓库变量':'No repository variables')}</pre></section>
+  <section className="section-surface space-y-2"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{zh?'仓库环境文件（只读）':'Repository environment (read only)'}</h3><Button size="sm" variant="outline" onClick={()=>setShowRepository(!showRepository)}>{showRepository?(zh?'隐藏仓库变量值':'Hide repository values'):(zh?'显示仓库变量值':'Reveal repository values')}</Button></div><pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all text-xs">{(showRepository?repositoryEnvironment:maskEnvironment(repositoryEnvironment)) || (zh?'未配置仓库变量':'No repository variables')}</pre></section>
   <fieldset disabled={environment.save.isPending} className="min-w-0"><CDEnvironmentSettings variables={environment.variables} onChange={environment.setVariables} zh={zh} values={environment.values}>
    <div className="flex flex-wrap items-center gap-3"><Button className="self-start" disabled={!environment.dirty||environment.save.isPending} onClick={()=>environment.save.mutate()}>{zh?'保存变量':'Save variables'}</Button>{environment.save.error&&<InlineStatus tone="error">{environment.save.error.message}</InlineStatus>}</div>
   </CDEnvironmentSettings></fieldset>
@@ -269,7 +283,7 @@ export function DeliveryCDEnvironment({
           <h3 className="text-sm font-semibold">
             {zh ? '仓库环境文件（只读）' : 'Repository environment (read only)'}
           </h3>
-          <Button size="sm" variant="ghost" onClick={() => setShowRepository(!showRepository)}>
+          <Button size="sm" variant="outline" onClick={() => setShowRepository(!showRepository)}>
             {showRepository
               ? zh
                 ? '隐藏仓库变量值'
@@ -292,7 +306,7 @@ export function DeliveryCDEnvironment({
           {variables.length > 0 && (
             <Button
               size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={revealValues.isPending}
               onClick={() => {
                 if (showValues) {

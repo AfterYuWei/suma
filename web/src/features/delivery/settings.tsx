@@ -10,21 +10,20 @@ import { Checkbox } from '../../components/ui/checkbox'
 import { Input } from '../../components/ui/input'
 import { InlineHelp } from '../../components/ui/inline-help'
 import { Label } from '../../components/ui/label'
-import { ListPagination } from '../../components/ui/list-pagination'
 import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Spinner } from '../../components/ui/spinner'
 import { Switch } from '../../components/ui/switch'
 import { Textarea } from '../../components/ui/textarea'
-import { useListPagination } from '../../components/ui/use-list-pagination'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/utils'
-import { gitCredentialsQuery, prepareCDSettingsInput, registryCredentialsQuery } from './settings-input'
+import { gitCredentialsQuery, prepareCDSettingsInput } from './settings-input'
 import type { DockerNode } from '../../lib/nodes'
 import { useUIStore } from '../../stores/ui'
 import { GitConnectionTest } from './connection-test'
 import { PollIntervalInput } from './poll-interval-input'
 import { EnvironmentFields } from './environment-fields'
+import { RegistryCredentialSelector } from './registry-credential-select'
 import { ProviderRepoPicker } from '../git-providers/repo-picker'
 import { gitProviderConnectionsQuery } from '../git-providers/queries'
 import {
@@ -332,7 +331,7 @@ export function CDEnvironmentSettings({ variables, onChange, zh, values, childre
   )
 }
 
-export function CDSettingsFields({ projectName, configuration, draft, setDraft, composeFiles, setComposeFiles, zh, creating = false, created = false, showAutomationToggle = true, showTaskCenterLink = false, fixedNodeID, connectionEndpoint, webhookURL, environmentValues, basicsField, onSuggestProjectName }: {
+export function CDSettingsFields({ projectName, configuration, draft, setDraft, composeFiles, setComposeFiles, zh, creating = false, created = false, showAutomationToggle = true, showTaskCenterLink = false, fixedNodeID, connectionEndpoint, webhookURL, environmentValues, basicsField, deploymentExtra, onSuggestProjectName }: {
   projectName: string
   configuration: Pick<CDConfiguration, 'webhook_id' | 'webhook_secret'>
   draft: CDConfigureInput
@@ -349,6 +348,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
   webhookURL: string
   environmentValues: EnvironmentValues
   basicsField?: ReactNode
+  deploymentExtra?: ReactNode
   onSuggestProjectName?: (suggested: string) => void
 }) {
   const automationID = useId()
@@ -534,6 +534,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       <Field label={zh ? '环境变量文件（仓库根目录相对路径）' : 'Environment file (relative to repository root)'} hint={zh ? '可选，用于 Compose 中的 ${VARIABLE} 插值。' : 'Optional. Used for ${VARIABLE} interpolation in Compose files.'}>
         <Input value={draft.repository.environment_file} onChange={(event) => updateRepository('environment_file', event.target.value)} placeholder="env/production.env" />
       </Field>
+      {deploymentExtra}
       <div className="space-y-2.5 rounded-lg bg-muted/25 p-3">
         <div className="flex items-center gap-1">
           <span className="text-xs font-medium text-foreground">{zh ? '手动环境变量' : 'Manual environment variables'}</span>
@@ -794,33 +795,6 @@ export function TargetSelector({ nodes, value, zh, onChange }: { nodes: DockerNo
       triggerAriaLabel={zh ? '目标节点' : 'Target nodes'}
     />
   )
-}
-
-function RegistryCredentialSelector({ nodeIDs, value, zh, onChange }: { nodeIDs: string[]; value: number[]; zh: boolean; onChange: (value: number[]) => void }) {
-  const registries = useQuery(registryCredentialsQuery)
-  const rows = registries.data || []
-  const pagination = useListPagination(rows)
-  if (registries.isPending) return <p role="status" className="text-sm text-muted-foreground">{zh ? '正在加载凭据…' : 'Loading credentials…'}</p>
-  if (registries.isError && !registries.data) return <p role="alert" className="text-sm text-destructive">{registries.error.message}</p>
-  const unavailable = value.filter(id => !rows.some(row => row.id === id))
-  return <div className="flex flex-col gap-2">
-    {pagination.items.map((row) => (
-      <label key={row.id} className="flex cursor-pointer items-start gap-2">
-        <Checkbox checked={value.includes(row.id)} onCheckedChange={() => onChange(value.includes(row.id) ? value.filter((id) => id !== row.id) : [...value, row.id])} className="mt-0.5" />
-        <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
-          <span className="text-sm">{row.name}</span>
-          <span className="text-xs text-muted-foreground">{row.server_address}</span>
-          {nodeIDs.some(id => !row.authorized_node_ids?.includes(id)) && <span className="text-xs text-muted-foreground">{zh ? '目标节点待授权' : 'Target node access needed'}</span>}
-        </span>
-      </label>
-    ))}
-    {unavailable.map(id => <label key={id} className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-      <Checkbox checked onCheckedChange={() => onChange(value.filter(selected => selected !== id))} />
-      <span>{zh ? `凭据 #${id} 不可用` : `Credential #${id} unavailable`}</span>
-    </label>)}
-    {rows.length === 0 && unavailable.length === 0 && <p className="text-sm text-muted-foreground">{zh ? '没有镜像仓库凭据' : 'No registry credentials'}</p>}
-    {pagination.total > pagination.pageSize && <ListPagination {...pagination} zh={zh} />}
-  </div>
 }
 
 function authLabel(value: GitAuthType, zh: boolean) {

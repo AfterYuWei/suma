@@ -205,7 +205,7 @@ function LiveContainersPage() {
       <Button size="sm" variant="outline" disabled={batch.isPending} onClick={() => void runBatch('stop')}>{batch.isPending ? <Spinner /> : <Square />}{zh ? '停止' : 'Stop'}</Button>
       <Button size="sm" variant="outline" disabled={batch.isPending} onClick={() => void runBatch('restart')}>{batch.isPending ? <Spinner /> : <RefreshCw />}{zh ? '重启' : 'Restart'}</Button>
       <Button size="sm" variant="destructive" disabled={batch.isPending} onClick={() => void runBatch('remove')}>{batch.isPending ? <Spinner /> : <Trash2 />}{zh ? '删除' : 'Remove'}</Button>
-      <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => setSelected(new Set())}>{zh ? '取消选择' : 'Clear selection'}</Button>
+      <Button size="sm" variant="outline" className="ml-auto" onClick={() => setSelected(new Set())}>{zh ? '取消选择' : 'Clear selection'}</Button>
     </div>
   ) : (
     <div className="flex w-full flex-wrap items-center gap-2">

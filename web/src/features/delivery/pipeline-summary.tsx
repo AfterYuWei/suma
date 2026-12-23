@@ -68,13 +68,13 @@ export function DeliveryPipelineSummary({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {onOpenSettings && (
-            <Button type="button" size="xs" variant="ghost" onClick={onOpenSettings}>
+            <Button type="button" size="xs" variant="outline" onClick={onOpenSettings}>
               <Settings2 className="size-3.5" />
               {zh ? '调整规则' : 'Adjust rules'}
             </Button>
           )}
           {showTaskCenterLink && (
-            <Button size="xs" variant="ghost" nativeButton={false} render={<Link to="/tasks" search={{ tab: 'schedules' }} />}>
+            <Button size="xs" variant="outline" nativeButton={false} render={<Link to="/tasks" search={{ tab: 'schedules' }} />}>
               {zh ? '任务中心' : 'Task center'}
             </Button>
           )}

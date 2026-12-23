@@ -197,13 +197,14 @@ export function NodeMultiSelect({
               {zh ? `已选 ${value.length} / ${selectable.length}` : `${value.length} / ${selectable.length} selected`}
             </span>
             {value.length > 0 && !disabled && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={handleClearAll}
-                className="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
                 {zh ? '清空' : 'Clear'}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -254,7 +255,7 @@ export function NodeMultiSelect({
           align="start"
           side="bottom"
           sideOffset={4}
-          className="w-(--anchor-width) min-w-[260px] max-w-[min(var(--available-width),32rem)] gap-0 overflow-hidden p-0"
+          className="w-(--anchor-width) min-w-[260px] max-w-(--available-width) gap-0 overflow-hidden p-0"
         >
           <div className="flex flex-col gap-2 p-2">
             <div className="relative">
@@ -329,24 +330,26 @@ export function NodeMultiSelect({
             <span className="text-muted-foreground">
               {zh ? `当前 ${visible.length} 个节点` : `${visible.length} node${visible.length === 1 ? '' : 's'}`}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               {visibleSelectableIDs.length > 0 && !allVisibleSelected && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={handleSelectVisible}
-                  className="cursor-pointer font-medium text-primary hover:underline"
                 >
                   {zh ? '全选当前' : 'Select visible'}
-                </button>
+                </Button>
               )}
               {visibleSelectedCount > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={handleClearVisible}
-                  className="cursor-pointer text-muted-foreground hover:text-foreground"
                 >
                   {zh ? '取消当前' : 'Clear visible'}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -382,7 +385,7 @@ export function NodeMultiSelect({
             <span className="text-muted-foreground">
               {zh ? `共选 ${value.length} 个` : `${value.length} selected`}
             </span>
-            <Button type="button" size="xs" variant="ghost" onClick={() => setOpen(false)}>
+            <Button type="button" size="xs" variant="outline" onClick={() => setOpen(false)}>
               {zh ? '完成' : 'Done'}
             </Button>
           </div>
@@ -444,13 +447,15 @@ export function NodeMultiSelect({
             </button>
           )}
           {!label && !disabled && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
+              className="ml-auto"
               onClick={handleClearAll}
-              className="ml-auto cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
             >
               {zh ? '清空' : 'Clear'}
-            </button>
+            </Button>
           )}
         </div>
       )}

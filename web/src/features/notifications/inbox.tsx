@@ -135,7 +135,7 @@ function InboxMessage({ event: e, marking, markRead }: { event: NotificationEven
       <div className="min-w-0 flex-1"><h3 className={`break-words text-sm ${e.read ? '' : 'font-semibold'}`}>{display.title}</h3><p className="break-words text-xs text-muted-foreground">{context.join(' · ')}</p></div>
       {!!e.occurrences && <Badge variant="secondary">{e.resolved_at ? t('已恢复', 'Recovered') : t('持续异常', 'Ongoing fault')}</Badge>}
       {e.severity === 'critical' && <Badge variant="destructive">{t('紧急', 'Urgent')}</Badge>}
-      {!e.read && <Button size="sm" variant="ghost" disabled={marking} onClick={markRead}>{t('标为已读', 'Mark read')}</Button>}
+      {!e.read && <Button size="sm" variant="outline" disabled={marking} onClick={markRead}>{t('标为已读', 'Mark read')}</Button>}
     </div>
     {display.summary && <p className="break-words text-sm text-muted-foreground">{display.summary}</p>}
     {!!e.occurrences && <p className="break-words text-xs text-muted-foreground">{t(`累计 ${e.occurrences} 次`, `${e.occurrences} observations`)}{e.resolved_at ? ` · ${t('恢复于', 'Recovered at')} ${formatDateTime(e.resolved_at)}` : e.last_occurred_at ? ` · ${t('最近发生', 'Last observed')} ${formatDateTime(e.last_occurred_at)}` : ''}</p>}

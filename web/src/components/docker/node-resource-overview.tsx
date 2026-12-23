@@ -132,7 +132,7 @@ function NodeResourceRow({ metadata, isDragging, zh, onDragStart, onDragMove, on
       <span role="status" className="sr-only">{loading.metrics ? loadingMetrics : ''}</span>
     </div>
     <div className="px-4 @3xl:px-12">
-      {(Object.keys(errors) as (keyof typeof errors)[]).filter(key => errors[key]).map(key => <div key={key} role="alert" className="flex flex-wrap items-center justify-between gap-2 pb-3 text-xs text-destructive"><span>{errorLabels[key]}</span><button type="button" className="underline underline-offset-4" aria-label={zh ? `重试：${errorLabels[key]}` : `Retry: ${errorLabels[key]}`} onClick={retry[key]}>{zh ? '重试' : 'Retry'}</button></div>)}
+      {(Object.keys(errors) as (keyof typeof errors)[]).filter(key => errors[key]).map(key => <div key={key} role="alert" className="flex flex-wrap items-center justify-between gap-2 pb-3 text-xs text-destructive"><span>{errorLabels[key]}</span><button type="button" className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:decoration-current" aria-label={zh ? `重试：${errorLabels[key]}` : `Retry: ${errorLabels[key]}`} onClick={retry[key]}>{zh ? '重试' : 'Retry'}</button></div>)}
     </div>
     {expanded && <NodeResourceDetails id={detailID} labelledBy={summaryID} overview={overview} zh={zh} />}
     {infoOpen && <NodeInformationDialog metadata={metadata} node={node} zh={zh} onClose={() => setInfoOpen(false)} />}

@@ -302,7 +302,7 @@ function TwoFactorSettings({ zh }: { zh: boolean }) {
               <code className="block break-all rounded-lg bg-muted px-3 py-2 font-mono text-xs tracking-wider">{setupData.secret}</code>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(setupData.secret)}><Copy />{zh ? '复制密钥' : 'Copy key'}</Button>
-                <Button variant="ghost" size="sm" nativeButton={false} render={<a href={setupData.otpauth_uri} />}>{zh ? '在认证器中打开' : 'Open authenticator'}</Button>
+                <Button variant="outline" size="sm" nativeButton={false} render={<a href={setupData.otpauth_uri} />}>{zh ? '在认证器中打开' : 'Open authenticator'}</Button>
               </div>
             </div>
           </div>

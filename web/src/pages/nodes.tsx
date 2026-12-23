@@ -642,14 +642,14 @@ export function NodesPage() {
             </span>
             <button
               type="button"
-              className="underline underline-offset-4 hover:text-foreground"
+              className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:text-foreground hover:decoration-current"
               onClick={() => void reissue(node.id)}
             >
               {zh ? '重新生成令牌' : 'Regenerate token'}
             </button>
             <button
               type="button"
-              className="underline underline-offset-4 hover:text-foreground"
+              className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:text-foreground hover:decoration-current"
               onClick={() => void cancelPairing(node)}
             >
               {zh ? '取消迁移' : 'Cancel migration'}
@@ -665,7 +665,7 @@ export function NodesPage() {
             </span>
             <button
               type="button"
-              className="underline underline-offset-4 hover:text-foreground"
+              className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:text-foreground hover:decoration-current"
               onClick={() => void cancelPairing(node)}
             >
               {zh ? '取消配对' : 'Cancel pairing'}
@@ -682,7 +682,7 @@ export function NodesPage() {
             <span>{zh ? '配对令牌已过期' : 'Pairing token expired'}</span>
             <button
               type="button"
-              className="underline underline-offset-4"
+              className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:decoration-current"
               onClick={() => void reissue(node.id)}
             >
               {zh ? '重新生成' : 'Regenerate'}
@@ -695,7 +695,7 @@ export function NodesPage() {
             {canQuickRepair && !activeToken && (
               <button
                 type="button"
-                className="underline underline-offset-4"
+                className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:decoration-current"
                 onClick={() => void reissue(node.id)}
               >
                 {zh ? '重装 / 换机重连' : 'Re-pair / replace host'}
@@ -865,6 +865,7 @@ export function NodesPage() {
           <Button
             variant={currentGroupFilter === 'all' ? 'secondary' : 'ghost'}
             size="sm"
+            className={currentGroupFilter === 'all' ? undefined : 'bg-card'}
             onClick={() => setCurrentGroupFilter('all')}
           >
             {zh ? '全部' : 'All'} · {(query.data ?? []).length}
@@ -1762,9 +1763,8 @@ export function NodesPage() {
                   {!pairingConnected && (
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="destructive"
                       size="sm"
-                      className="text-foreground/80 hover:text-destructive"
                       disabled={cancelingID === pairing.node_id || !pairingNode}
                       onClick={() => { if (pairingNode) void cancelPairing(pairingNode) }}
                     >

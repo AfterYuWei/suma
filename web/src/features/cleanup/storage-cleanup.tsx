@@ -1211,9 +1211,9 @@ function PreviewResources({
                   </span>
                   {row.manual && (
                     <Button
-                      variant="ghost"
-                      size="sm"
-                      className="ml-1 text-destructive"
+                      variant="destructive"
+                      size="xs"
+                      className="ml-1"
                       disabled={remove.isPending}
                       onClick={() => void removeVolume(row.name)}
                     >

@@ -30,7 +30,7 @@ export function NodeInformationDialog({ metadata, node, zh, onClose }: { metadat
   const queryValue = (value: ReactNode, pending: boolean, failed: boolean, retry: () => void, label: string) => {
     if (!available) return '—'
     if (pending) return <span role="status" aria-label={label} className="inline-flex"><Spinner className="size-3.5" /></span>
-    if (failed) return <button type="button" className="text-destructive underline underline-offset-4" aria-label={`${zh ? '重试：' : 'Retry: '}${label}`} onClick={retry}>{zh ? '加载失败，重试' : 'Failed, retry'}</button>
+    if (failed) return <button type="button" className="cursor-pointer text-destructive underline decoration-destructive/45 underline-offset-4 hover:decoration-destructive" aria-label={`${zh ? '重试：' : 'Retry: '}${label}`} onClick={retry}>{zh ? '加载失败，重试' : 'Failed, retry'}</button>
     return value ?? '—'
   }
   const resourceCount = (value: number | undefined) => queryValue(value, resources.isPending, resources.isError, () => void resources.refetch(), zh ? '资源数量' : 'Resource counts')

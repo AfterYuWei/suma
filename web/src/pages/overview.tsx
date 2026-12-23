@@ -98,7 +98,7 @@ export function OverviewPage() {
             <Button variant="ghost" size="sm" className="ml-auto text-muted-foreground" onClick={() => void navigate({ to: '/nodes' })}><ArrowUpRight className="size-4" />{zh ? '管理节点' : 'Manage nodes'}</Button>
           </div>
           {allNodes.isError
-            ? <div className="space-y-2"><ErrorState description={allNodes.error.message} /><Button variant="ghost" size="sm" onClick={() => void allNodes.refetch()}>{zh ? '重试' : 'Retry'}</Button></div>
+            ? <div className="space-y-2"><ErrorState description={allNodes.error.message} /><Button variant="outline" size="sm" onClick={() => void allNodes.refetch()}>{zh ? '重试' : 'Retry'}</Button></div>
             : allNodes.isPending
             ? <LoadingState rows={5} label={zh ? '正在加载节点' : 'Loading nodes'} />
             : nodes.length === 0

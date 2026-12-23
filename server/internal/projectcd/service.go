@@ -267,8 +267,7 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 		return Configuration{}, err
 	}
 	defer release()
-	ordinary, err := project.ManagedConfiguration(name)
-	if err != nil {
+	if _, err := project.ManagedConfiguration(name); err != nil {
 		return Configuration{}, err
 	}
 	var conflicts int64
@@ -325,9 +324,6 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 		return Configuration{}, errors.New("reconcile mode must be observe, manual, or auto")
 	}
 	activating := fresh || !row.Enabled
-	if activating && ordinary.Environment != "" && !input.ReviewedEnvironment {
-		return Configuration{}, errors.New("review and import the existing .env before enabling CD mode")
-	}
 	var material gitrepo.CredentialMaterial
 	var encrypted []byte
 	if input.Repository.Authentication.Source == gitrepo.CredentialSourceProvider {
