@@ -158,7 +158,13 @@ export function GitProviderManager({
                         </TooltipHint>
                         <p className="truncate font-medium">{row.name}</p>
                       </span>
-                      {row.status !== 'connected' && <Badge variant="destructive" className="text-[11px]">{zh ? '连接异常' : 'Error'}</Badge>}
+                      {row.status !== 'connected' && (
+                        <TooltipHint content={row.last_error || undefined}>
+                          <Badge variant="destructive" className={row.last_error ? 'cursor-help text-[11px]' : 'text-[11px]'}>
+                            {zh ? '连接异常' : 'Error'}
+                          </Badge>
+                        </TooltipHint>
+                      )}
                       {row.provider_type === 'gitlab' && row.base_url.startsWith('http://') && (
                         <Badge variant="outline" className="text-[11px]">HTTP</Badge>
                       )}
@@ -171,7 +177,6 @@ export function GitProviderManager({
                         .filter(Boolean)
                         .join(' · ')}
                     </p>
-                    {row.last_error && <p className="mt-0.5 truncate text-xs text-destructive">{row.last_error}</p>}
                   </div>
                   <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
                     {zh ? `授权 ${row.authorized_node_ids?.length || 0} 个节点` : `${row.authorized_node_ids?.length || 0} node grants`}

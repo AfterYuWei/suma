@@ -5,6 +5,7 @@ import { ListShell } from '../../components/ui/list-shell'
 import { ListPagination } from '../../components/ui/list-pagination'
 import { StatusBadge } from '../../components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
+import { TooltipHint } from '../../components/ui/tooltip-hint'
 import { useListPagination } from '../../components/ui/use-list-pagination'
 import { useI18n } from '../../lib/i18n'
 import { useDateTime } from '../../lib/time-zone'
@@ -57,8 +58,14 @@ export function ChannelList({ channels, search, pending, onEdit, onTest, onToggl
             <TableCell className="text-muted-foreground">{platformName(channel)}</TableCell>
             <TableCell><StatusBadge tone={channel.enabled ? 'success' : 'neutral'}>{channel.enabled ? t('启用', 'Enabled') : t('停用', 'Paused')}</StatusBadge></TableCell>
             <TableCell className="max-w-xs whitespace-normal">
-              <span className="text-sm text-muted-foreground">{channel.last_sent_at ? formatDateTime(channel.last_sent_at) : t('尚未发送', 'No deliveries yet')}</span>
-              {channel.last_error && <p className="mt-0.5 text-xs break-words text-destructive">{channel.last_error}</p>}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm text-muted-foreground">{channel.last_sent_at ? formatDateTime(channel.last_sent_at) : t('尚未发送', 'No deliveries yet')}</span>
+                {channel.last_error && (
+                  <TooltipHint content={channel.last_error}>
+                    <StatusBadge tone="critical" className="cursor-help">{t('投递异常', 'Delivery error')}</StatusBadge>
+                  </TooltipHint>
+                )}
+              </div>
             </TableCell>
             <TableCell className="pr-3 text-right">
               <DropdownMenu>

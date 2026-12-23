@@ -190,7 +190,10 @@ for (const width of [390, 1440]) for (const language of ['en-US', 'zh-CN']) for 
     await expect(channels.getByRole('button', { name: 'Operations alerts', exact: true })).toBeVisible()
     await expect(channels.getByText(zh ? '启用' : 'Enabled', { exact: true })).toHaveCount(2)
     await expect(channels.getByText(zh ? '停用' : 'Paused', { exact: true })).toBeVisible()
-    await expect(channels.getByText('Connection timed out; delivery will retry.', { exact: true })).toBeVisible()
+    const deliveryError = channels.getByText(zh ? '投递异常' : 'Delivery error', { exact: true })
+    await expect(deliveryError).toBeVisible()
+    await deliveryError.hover()
+    await expect(page.getByRole('tooltip')).toContainText('Connection timed out; delivery will retry.')
     await page.screenshot({ path: `/tmp/suma-notification-channels-${language}-${theme}-${width}.png`, fullPage: true })
    }
    else if (path === '/settings#ai') await expect(page.getByRole('tab', { name: zh ? '常规设置' : 'General settings', exact: true })).toHaveAttribute('aria-selected', 'true')

@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/button'
 import { InlineStatus } from '../../components/ui/inline-status'
 import { Spinner } from '../../components/ui/spinner'
 import { StatusBadge } from '../../components/ui/status-badge'
+import { TooltipHint } from '../../components/ui/tooltip-hint'
 import { useDateTime } from '../../lib/time-zone'
 import { formatPollInterval, reconcileModeLabel, shortCommit, type ReconcileMode } from './types'
 
@@ -65,6 +66,13 @@ export function DeliveryPipelineSummary({
               {zh ? '首次发布需人工确认' : 'First release requires confirmation'}
             </StatusBadge>
           )}
+          {lastTriggerError && (
+            <TooltipHint content={lastTriggerError}>
+              <StatusBadge tone="critical" className="cursor-help">
+                {zh ? '触发异常' : 'Trigger error'}
+              </StatusBadge>
+            </TooltipHint>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {onOpenSettings && (
@@ -81,11 +89,10 @@ export function DeliveryPipelineSummary({
         </div>
       </div>
 
-      {(lastRunAt || (automationEnabled && timerEnabled && nextRunAt) || lastTriggerError) && (
+      {(lastRunAt || (automationEnabled && timerEnabled && nextRunAt)) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {lastRunAt && <span>{zh ? '上次自动检查' : 'Last automatic check'} · {formatDateTime(lastRunAt)}</span>}
           {automationEnabled && timerEnabled && nextRunAt && <span>{zh ? '下次计划检查' : 'Next scheduled check'} · {formatDateTime(nextRunAt)}</span>}
-          {lastTriggerError && <span className="text-destructive">{zh ? '最近触发失败：' : 'Last trigger error: '}{lastTriggerError}</span>}
         </div>
       )}
     </section>

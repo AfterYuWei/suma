@@ -615,7 +615,6 @@ export function NodesPage() {
       && !node.agent_connected_at
       && node.status !== 'online'
       && node.last_error !== 'Agent credential revoked'
-    const primaryError = formatNodeError(node.last_error || node.agent_enrollment?.last_error, zh)
     const canQuickRepair =
       node.connection_type === 'agent'
       && node.status !== 'online'
@@ -689,18 +688,15 @@ export function NodesPage() {
             </button>
           </div>
         )}
-        {primaryError && (
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs break-words text-destructive">
-            <span>{primaryError}</span>
-            {canQuickRepair && !activeToken && (
-              <button
-                type="button"
-                className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:decoration-current"
-                onClick={() => void reissue(node.id)}
-              >
-                {zh ? '重装 / 换机重连' : 'Re-pair / replace host'}
-              </button>
-            )}
+        {canQuickRepair && !activeToken && (
+          <div className="mt-1 text-xs text-muted-foreground">
+            <button
+              type="button"
+              className="cursor-pointer underline decoration-current/45 underline-offset-4 hover:text-foreground hover:decoration-current"
+              onClick={() => void reissue(node.id)}
+            >
+              {zh ? '重装 / 换机重连' : 'Re-pair / replace host'}
+            </button>
           </div>
         )}
       </>
@@ -985,7 +981,14 @@ export function NodesPage() {
                           <Link to="/nodes" search={{ node: node.id }} className="truncate font-medium hover:underline">
                             {node.name}
                           </Link>
-                          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                          <TooltipHint content={formatNodeError(node.last_error || node.agent_enrollment?.last_error, zh) || undefined}>
+                            <StatusBadge
+                              tone={status.tone}
+                              className={formatNodeError(node.last_error || node.agent_enrollment?.last_error, zh) ? 'cursor-help' : undefined}
+                            >
+                              {status.label}
+                            </StatusBadge>
+                          </TooltipHint>
                         </div>
                         {renderNodeSubtitle(node)}
                       </div>
@@ -1081,7 +1084,14 @@ export function NodesPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                          <TooltipHint content={formatNodeError(node.last_error || node.agent_enrollment?.last_error, zh) || undefined}>
+                            <StatusBadge
+                              tone={status.tone}
+                              className={formatNodeError(node.last_error || node.agent_enrollment?.last_error, zh) ? 'cursor-help' : undefined}
+                            >
+                              {status.label}
+                            </StatusBadge>
+                          </TooltipHint>
                         </TableCell>
                         <TableCell>{renderNodeActions(node)}</TableCell>
                       </TableRow>
