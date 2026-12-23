@@ -1,7 +1,7 @@
 import type { SVGProps } from 'react'
 import { cn } from '@/lib/utils'
 
-/** SUMA radar-berth mark. Brand asset; product actions continue to use Lucide. */
+/** SUMA layered container cube mark. Brand asset; product actions continue to use Lucide. */
 export function LogoMark({ className, ...props }: SVGProps<SVGSVGElement>) {
   return <svg
     viewBox="0 0 32 32"
@@ -10,9 +10,9 @@ export function LogoMark({ className, ...props }: SVGProps<SVGSVGElement>) {
     className={cn('shrink-0', className)}
     {...props}
   >
-    <circle cx="16" cy="16" r="11.5" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeDasharray="57 16" transform="rotate(-36 16 16)" />
-    <path d="M16 16 23.25 9.25" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    <circle cx="16" cy="16" r="3.75" fill="currentColor" />
-    <circle cx="25.25" cy="7.25" r="2.75" fill="currentColor" />
+    <path d="M16 3.6 26.2 9.5 16 15.4 5.8 9.5Z" fill="currentColor" />
+    <path d="M5 11.9 14.5 17.4v11L5 22.9Z" fill="currentColor" />
+    <path d="M17.5 17.4 27 11.9v4.3l-9.5 5.5Z" fill="currentColor" />
+    <path d="M17.5 24.1 27 18.6v4.3l-9.5 5.5Z" fill="currentColor" />
   </svg>
 }
