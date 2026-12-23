@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Box, ChevronRight, FileText, FolderOpen, MoreHorizontal, SquareTerminal } from 'lucide-react'
+import { Box, ChevronRight, FileText, FolderOpen, HeartPulse, MoreHorizontal, SquareTerminal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ContainerSummary } from '../../features/containers/types'
 import { fullPortLabel, portLabel } from '../../features/containers/ports'
@@ -21,7 +21,7 @@ import { ContainerPortTag } from './container-ports'
 
 const emptyObservation: ProjectObservation = { runtime: new Map(), metrics: new Map() }
 const stateLabel = (state: string, zh: boolean) => zh ? ({ running: '运行中', paused: '已暂停', restarting: '重启中', exited: '已停止', dead: '异常', created: '已创建' }[state] ?? state) : state
-const healthLabel = (health: string, zh: boolean) => ({ healthy: zh ? '健康' : 'Healthy', unhealthy: zh ? '不健康' : 'Unhealthy', starting: zh ? '检查启动中' : 'Starting', none: zh ? '未配置检查' : 'No health check', unknown: zh ? '健康未知' : 'Health unknown', inactive: zh ? '未运行' : 'Not running' }[health] ?? health)
+const healthLabel = (health: string, zh: boolean) => ({ healthy: zh ? '健康' : 'Healthy', unhealthy: zh ? '不健康' : 'Unhealthy', starting: zh ? '检查启动中' : 'Starting', none: zh ? '未配置' : 'No check', unknown: zh ? '健康未知' : 'Health unknown', inactive: zh ? '未运行' : 'Not running' }[health] ?? health)
 export function ProjectResourceSummary({ summary, zh, inline = false, aggregated = false }: { summary: Aggregate; zh: boolean; inline?: boolean; aggregated?: boolean }) {
   const coverage = (count: number) => summary.running > 0 && count < summary.running && <TooltipHint content={zh ? `${count}/${summary.running} 个运行容器有有效采样` : `${count}/${summary.running} running containers have valid samples`}><span className="ml-1 text-[11px] text-muted-foreground">· {count}/{summary.running}</span></TooltipHint>
   const cpuHint = aggregated ? zh ? '该服务下运行容器的有效 CPU 采样之和；100% 约等于占满一个 CPU 核心。' : 'Sum of valid CPU samples from running containers in this service; 100% is approximately one CPU core.' : undefined
@@ -69,9 +69,10 @@ export function ProjectServices({ nodeID, projectName, rows, declared, loading, 
     <div className="min-w-0"><p className="mb-1 text-xs text-muted-foreground">{zh ? '端口' : 'Ports'}</p>{ports([row])}</div>
   </div>
   const health = (row: ContainerSummary) => {
-    const meta = observation.runtime.get(row.id), abnormal = isAbnormal(row, meta)
-    const reason = meta?.oom_killed ? 'OOM' : meta?.state_error ? (zh ? '运行错误' : 'Runtime error') : meta?.exit_code ? `${zh ? '退出码' : 'Exit'} ${meta.exit_code}` : row.state === 'restarting' ? stateLabel(row.state, zh) : healthLabel(effectiveHealth(row, meta), zh)
-    return <Button variant="ghost" size="sm" className={`h-auto max-w-full justify-end whitespace-normal p-0 text-right text-xs underline decoration-dotted decoration-current/45 underline-offset-4 hover:bg-transparent hover:decoration-solid hover:decoration-current ${abnormal ? 'text-destructive' : 'text-muted-foreground'}`} onClick={() => { setDiagnosticRows([row]); setDiagnostic(row) }} aria-label={`${zh ? '运行诊断' : 'Runtime diagnostics'} · ${row.name}`}>{reason}</Button>
+    const meta = observation.runtime.get(row.id), abnormal = isAbnormal(row, meta), healthStatus = effectiveHealth(row, meta)
+    const reason = meta?.oom_killed ? 'OOM' : meta?.state_error ? (zh ? '运行错误' : 'Runtime error') : meta?.exit_code ? `${zh ? '退出码' : 'Exit'} ${meta.exit_code}` : row.state === 'restarting' ? stateLabel(row.state, zh) : healthLabel(healthStatus, zh)
+    const tone = abnormal || healthStatus === 'unhealthy' ? 'critical' : healthStatus === 'healthy' ? 'success' : healthStatus === 'starting' || row.state === 'restarting' ? 'warning' : 'neutral'
+    return <button type="button" className="inline-flex h-5 cursor-pointer items-center rounded-sm text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setDiagnosticRows([row]); setDiagnostic(row) }} aria-label={`${zh ? '运行诊断' : 'Runtime diagnostics'} · ${row.name}`}><StatusBadge tone={tone} className="h-5 justify-start gap-1.5 rounded-none border-transparent bg-transparent px-0 py-0 text-xs font-normal leading-5"><HeartPulse aria-hidden="true" /><span className={tone === 'critical' ? undefined : 'text-muted-foreground'}>{reason}</span></StatusBadge></button>
   }
   const instance = (row: ContainerSummary, compact = false, showImage = false) => {
     return <div key={row.id} className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-md bg-background/50 px-3 py-2.5 transition-colors hover:bg-background/70 ${compact ? '@min-[36rem]/services:grid-cols-[minmax(0,1fr)_8rem_auto]' : '@min-[36rem]/services:grid-cols-[minmax(0,1fr)_18rem_auto]'}`} data-testid="service-instance">
@@ -98,7 +99,13 @@ export function ProjectServices({ nodeID, projectName, rows, declared, loading, 
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <CollapsibleTrigger disabled={group.containers.length < 2} className="flex min-w-0 items-center gap-1 text-left text-sm font-medium disabled:cursor-default" aria-label={`${zh ? '服务详情' : 'Service details'} ${group.name}`}>{group.containers.length > 1 && <ChevronRight className={`size-3 shrink-0 transition-transform ${expanded.has(group.name) ? 'rotate-90' : ''}`} />}<span className="break-all">{group.name}</span></CollapsibleTrigger>
                   <StatusBadge tone={stats.running ? stats.running === stats.total ? 'success' : 'warning' : 'neutral'}>{stats.total ? `${stats.running}/${stats.total} ${zh ? '运行中' : 'running'}` : zh ? '未创建' : 'Not created'}</StatusBadge>
-                  {single ? health(group.containers[0]) : stats.total > 0 && <Button variant="ghost" size="sm" onClick={() => { setDiagnosticRows(group.containers); setDiagnostic(group.containers.find(row => isAbnormal(row, observation.runtime.get(row.id))) ?? group.containers[0]) }} className={`h-auto max-w-full justify-start whitespace-normal p-0 text-left text-xs underline decoration-dotted decoration-current/45 underline-offset-4 hover:bg-transparent hover:decoration-solid hover:decoration-current ${stats.abnormal ? 'text-destructive' : 'text-muted-foreground'}`}>{stats.abnormal ? `${stats.abnormal} ${zh ? '异常' : 'abnormal'}${stats.unknown ? ` · ${stats.unknown} ${zh ? '未知' : 'unknown'}` : ''}` : stats.unknown ? `${stats.unknown} ${zh ? '健康未知' : 'health unknown'}` : group.containers.every(row => effectiveHealth(row, observation.runtime.get(row.id)) === 'none') ? healthLabel('none', zh) : `${zh ? '健康检查' : 'Health checks'} ${group.containers.filter(row => effectiveHealth(row, observation.runtime.get(row.id)) === 'healthy').length}/${stats.running}`}</Button>}
+                  {single ? health(group.containers[0]) : stats.total > 0 && (() => {
+                    const allNone = group.containers.every(row => effectiveHealth(row, observation.runtime.get(row.id)) === 'none')
+                    const healthyCount = group.containers.filter(row => effectiveHealth(row, observation.runtime.get(row.id)) === 'healthy').length
+                    const groupTone = stats.abnormal ? 'critical' : stats.unknown ? 'warning' : allNone ? 'neutral' : healthyCount === stats.running && stats.running > 0 ? 'success' : 'warning'
+                    const groupText = stats.abnormal ? `${stats.abnormal} ${zh ? '异常' : 'abnormal'}${stats.unknown ? ` · ${stats.unknown} ${zh ? '未知' : 'unknown'}` : ''}` : stats.unknown ? `${stats.unknown} ${zh ? '健康未知' : 'health unknown'}` : allNone ? healthLabel('none', zh) : `${zh ? '健康检查' : 'Health checks'} ${healthyCount}/${stats.running}`
+                    return <button type="button" onClick={() => { setDiagnosticRows(group.containers); setDiagnostic(group.containers.find(row => isAbnormal(row, observation.runtime.get(row.id))) ?? group.containers[0]) }} className="inline-flex h-5 cursor-pointer items-center rounded-sm text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"><StatusBadge tone={groupTone} className="h-5 justify-start gap-1.5 rounded-none border-transparent bg-transparent px-0 py-0 text-xs font-normal leading-5"><HeartPulse aria-hidden="true" /><span className={groupTone === 'critical' ? undefined : 'text-muted-foreground'}>{groupText}</span></StatusBadge></button>
+                  })()}
                 </div>
                 {group.images.length > 0 && <TooltipHint content={group.images.join('\n')}><p className="flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground"><span className="truncate">{group.images[0].replace(/^docker\.io\/(library\/)?/, '')}</span>{group.images.length > 1 && <span className="shrink-0">+{group.images.length - 1} {zh ? '版本' : 'versions'}</span>}</p></TooltipHint>}
               </div>
