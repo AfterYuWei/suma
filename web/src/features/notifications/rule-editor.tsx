@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { NodeMultiSelect } from '../../components/docker/node-multi-select'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { api } from '../../lib/api'
@@ -28,7 +29,7 @@ export function RuleEditor({ row, onDone, onCancel }: { row?: Rule; onDone: (rul
  <details><summary className="cursor-pointer py-1 text-sm select-none">{t('筛选范围（可选）', 'Filter scope (optional)')}</summary><div className="pt-3">
  <section aria-label={t('规则范围', 'Rule scope')} className="space-y-3"><h3 className="text-sm font-medium">{t('规则范围', 'Rule scope')}</h3><p className="text-xs text-muted-foreground">{t('不选表示不限；节点与节点分组取并集，再与其他条件同时匹配。', 'Leave empty for all. Selected nodes and groups union together, then intersect with other filters.')}</p>
  <Field label={t('严重程度（不选为全部）', 'Severity (none = all)')}><div className="flex flex-wrap gap-3">{['info', 'warning', 'error', 'critical'].map(v => <Check key={v} label={v} checked={cfg.severities.includes(v)} onChange={() => update('severities', toggle(cfg.severities, v))} />)}</div></Field>
- <Field label={t('节点（不选为全部）', 'Nodes (none = all)')}><div className="space-y-2">{nodes.data?.map(n => <Check key={n.id} label={n.name} checked={cfg.node_ids.includes(n.id)} onChange={() => update('node_ids', toggle(cfg.node_ids, n.id))} />)}</div></Field>
+ <Field label={t('节点（不选为全部）', 'Nodes (none = all)')}><NodeMultiSelect zh={t('zh', 'en') === 'zh'} nodes={nodes.data || []} groups={groups.data || []} value={cfg.node_ids} onChange={next => update('node_ids', next)} placeholder={t('不限节点（点击选择指定节点）', 'All nodes (click to filter specific nodes)')} triggerAriaLabel={t('选择规则节点', 'Select rule nodes')} /></Field>
  <Field label={t('节点组（与节点范围取并集）', 'Node groups (combined with selected nodes)')}><div className="space-y-2">{groups.data?.map(g => <Check key={g.id} label={g.name} checked={cfg.group_ids.includes(g.id)} onChange={() => update('group_ids', cfg.group_ids.includes(g.id) ? cfg.group_ids.filter(id => id !== g.id) : [...cfg.group_ids, g.id])} />)}</div></Field>
  <Field label={t('项目名称（逗号分隔）', 'Project names (comma separated)')}><Input value={cfg.projects.join(',')} onChange={e => update('projects', e.target.value.split(',').map(v => v.trim()).filter(Boolean))} /></Field>
  </section>

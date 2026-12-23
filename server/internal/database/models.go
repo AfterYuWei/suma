@@ -296,6 +296,9 @@ type DeliveryProject struct {
 	DeploymentName             string `gorm:"size:128;not null"`
 	GitCloneURL                string
 	GitCredentialID            *uint  `gorm:"index"`
+	GitConnectionID            *uint  `gorm:"index"`
+	RemoteRepoID               string `gorm:"size:128;not null;default:''"`
+	RemoteRepoFullName         string `gorm:"size:256;not null;default:''"`
 	GitRefType                 string `gorm:"size:16"`
 	GitRef                     string
 	ComposeFilesJSON           string

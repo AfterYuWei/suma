@@ -61,7 +61,7 @@ type ConnectionResult struct {
 // TestConnection reads remote refs only: no clone, worktree or deployment.
 // Arbitrary commits may be unadvertised, so they are verified during sync.
 func (c *CLIClient) TestConnection(ctx context.Context, request SyncRequest) (ConnectionResult, error) {
-	if err := ValidateRemote(request.Repository); err != nil {
+	if err := ValidateRemoteWithOptions(request.Repository, request.Credential.AllowHTTP); err != nil {
 		return ConnectionResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -106,7 +106,7 @@ func (c *CLIClient) TestConnection(ctx context.Context, request SyncRequest) (Co
 }
 
 func (c *CLIClient) Sync(ctx context.Context, request SyncRequest, output io.Writer) (Revision, error) {
-	if err := ValidateRepository(request.Repository); err != nil {
+	if err := ValidateRepositoryWithOptions(request.Repository, request.Credential.AllowHTTP); err != nil {
 		return Revision{}, err
 	}
 	projectRoot := filepath.Join(c.root, strconv.FormatUint(uint64(request.ProjectID), 10))
@@ -258,7 +258,7 @@ func authenticationEnvironment(credential CredentialMaterial) ([]string, func(),
 		return nil, func() {}, err
 	}
 	cleanup := func() { _ = os.RemoveAll(directory) }
-	environment := baseGitEnvironment()
+	environment := baseGitEnvironmentWithHTTP(credential.AllowHTTP)
 	if credential.CustomCA != "" {
 		path := filepath.Join(directory, "ca.pem")
 		if err := os.WriteFile(path, []byte(credential.CustomCA), 0o600); err != nil {
@@ -325,9 +325,18 @@ func safeGitEnvironment() []string {
 }
 
 func baseGitEnvironment() []string {
+	return baseGitEnvironmentWithHTTP(false)
+}
+
+func baseGitEnvironmentWithHTTP(allowHTTP bool) []string {
 	// file is needed for Git's own local repository/worktree plumbing. User
-	// supplied clone URLs are still restricted to HTTPS and SSH before Git runs.
-	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ALLOW_PROTOCOL=https:ssh:file", "LC_ALL=C"}
+	// supplied clone URLs are still restricted to HTTPS and SSH before Git runs,
+	// unless an explicit HTTP GitLab provider connection opts in.
+	protocols := "https:ssh:file"
+	if allowHTTP {
+		protocols = "http:https:ssh:file"
+	}
+	return []string{"GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_ALLOW_PROTOCOL=" + protocols, "LC_ALL=C"}
 }
 
 func redact(value string, secrets []string) string {

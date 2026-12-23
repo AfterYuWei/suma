@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Check, ChevronDown, Copy, Eye, EyeOff, Plus, Rocket, Save, Trash2 } from 'lucide-react'
 import { Children, cloneElement, isValidElement, type ComponentProps, type Dispatch, type FormEvent, type ReactElement, type ReactNode, type SetStateAction, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { NodeMultiSelect } from '../../components/docker/node-multi-select'
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent } from '../../components/ui/card'
@@ -19,11 +20,13 @@ import { useListPagination } from '../../components/ui/use-list-pagination'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { gitCredentialsQuery, prepareCDSettingsInput, registryCredentialsQuery } from './settings-input'
-import { nodesForFilteredSelection, type DockerNode } from '../../lib/nodes'
+import type { DockerNode } from '../../lib/nodes'
 import { useUIStore } from '../../stores/ui'
 import { GitConnectionTest } from './connection-test'
 import { PollIntervalInput } from './poll-interval-input'
 import { EnvironmentFields } from './environment-fields'
+import { ProviderRepoPicker } from '../git-providers/repo-picker'
+import { gitProviderConnectionsQuery } from '../git-providers/queries'
 import {
   type CDConfiguration,
   type CDConfigureInput,
@@ -103,19 +106,21 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
     setEnvironmentError('')
   }, [])
 
+  const isCreation = Boolean(creation)
   useEffect(() => {
-    if (draftProject.current === projectName) return
+    if (isCreation || draftProject.current === projectName) return
     draftProject.current = projectName
     resetDraft(configuration)
-  }, [configuration, projectName, resetDraft])
+  }, [configuration, isCreation, projectName, resetDraft])
 
   useEffect(() => {
+    if (isCreation) return
     setEnvironmentValues(null)
     setShowEnvironment(false)
     setEnvironmentError('')
     setEnvironmentLoading(false)
     return () => environmentRequest.current?.abort()
-  }, [projectName])
+  }, [isCreation, projectName])
 
   useEffect(() => {
     if (creation?.created && revealedWebhookSecret) {
@@ -256,6 +261,7 @@ export function CDSettings({ projectName, configuration, zh, onSaved, creation, 
             <Input required maxLength={128} pattern="[a-z0-9][a-z0-9_\-]{0,127}" value={creation.name} onChange={event => creation.onNameChange(event.target.value)} placeholder="gateway-prod" autoComplete="off" />
           </Field>
         ) : undefined}
+        onSuggestProjectName={creation ? (suggested) => { if (!creation.name.trim()) creation.onNameChange(suggested) } : undefined}
       />
     </fieldset>
 
@@ -326,7 +332,7 @@ export function CDEnvironmentSettings({ variables, onChange, zh, values, childre
   )
 }
 
-export function CDSettingsFields({ projectName, configuration, draft, setDraft, composeFiles, setComposeFiles, zh, creating = false, created = false, showAutomationToggle = true, showTaskCenterLink = false, fixedNodeID, connectionEndpoint, webhookURL, environmentValues, basicsField }: {
+export function CDSettingsFields({ projectName, configuration, draft, setDraft, composeFiles, setComposeFiles, zh, creating = false, created = false, showAutomationToggle = true, showTaskCenterLink = false, fixedNodeID, connectionEndpoint, webhookURL, environmentValues, basicsField, onSuggestProjectName }: {
   projectName: string
   configuration: Pick<CDConfiguration, 'webhook_id' | 'webhook_secret'>
   draft: CDConfigureInput
@@ -343,17 +349,64 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
   webhookURL: string
   environmentValues: EnvironmentValues
   basicsField?: ReactNode
+  onSuggestProjectName?: (suggested: string) => void
 }) {
   const automationID = useId()
   const timerID = useId()
   const automationHelp = zh ? '关闭后暂停轮询和 Webhook。仍可手动同步、发布和回滚，进行中的任务会继续。' : 'Turning this off pauses polling and webhooks. Manual sync, deploy and rollback remain available, and running tasks continue.'
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), enabled: !fixedNodeID })
+  const providerConnections = useQuery(gitProviderConnectionsQuery)
   const [urlCopied, setUrlCopied] = useState(false)
   const nonDefaultAdvanced = draft.deployment_timeout !== 120 || draft.auto_rollback
   const [advancedOpen, setAdvancedOpen] = useState(() => !creating && nonDefaultAdvanced)
+  const [sourceMode, setSourceMode] = useState<'provider' | 'manual'>(() =>
+    draft.repository.authentication.source === 'provider' ? 'provider' : 'manual'
+  )
+
+  useEffect(() => {
+    if (draft.repository.authentication.source === 'provider') {
+      setSourceMode('provider')
+    }
+  }, [draft.repository.authentication.source])
 
   const updateRepository = <K extends keyof CDConfigureInput['repository']>(key: K, value: CDConfigureInput['repository'][K]) => {
     setDraft(current => ({ ...current, repository: { ...current.repository, [key]: value } }))
+  }
+
+  const switchSourceMode = (mode: 'provider' | 'manual') => {
+    setSourceMode(mode)
+    if (mode === 'manual' && draft.repository.authentication.source === 'provider') {
+      setDraft(current => ({
+        ...current,
+        repository: {
+          ...current.repository,
+          remote_repo_id: undefined,
+          remote_repo_full_name: undefined,
+          authentication: { source: 'none' },
+        },
+      }))
+    } else if (mode === 'provider' && draft.repository.authentication.source !== 'provider') {
+      const firstID = providerConnections.data?.[0]?.id
+      if (firstID) {
+        setDraft(current => ({
+          ...current,
+          repository: {
+            ...current.repository,
+            authentication: { source: 'provider', connection_id: firstID },
+          },
+        }))
+      }
+    }
+  }
+
+  const applyDiscoveredComposeFile = (filePath: string) => {
+    setComposeFiles((current) => {
+      if (current.includes(filePath)) return current
+      if (current.length === 1 && (current[0] === 'compose.yml' || current[0] === '')) {
+        return [filePath]
+      }
+      return [...current, filePath]
+    })
   }
 
   const timerEnabled = draft.timer_enabled !== false
@@ -367,8 +420,67 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       description={zh ? '先配置仓库地址、分支和认证，点击「测试连接」确认可读取远端引用。' : 'Configure repository URL, reference and authentication, then test connectivity before deploying.'}
     >
       {basicsField}
-      <Field label="Git Clone URL" hint={zh ? '支持 HTTPS、ssh:// 和 git@host:path。私有仓库请在下方配置 Git 认证。' : 'Supports HTTPS, ssh:// and git@host:path. Configure Git authentication below for private repositories.'}>
-        <Input required value={draft.repository.clone_url} onChange={(event) => updateRepository('clone_url', event.target.value)} placeholder="https://git.example.com/team/deploy.git" />
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={zh ? '仓库来源方式' : 'Repository source mode'}>
+        <Button
+          type="button"
+          size="xs"
+          variant={sourceMode === 'provider' ? 'secondary' : 'outline'}
+          onClick={() => switchSourceMode('provider')}
+        >
+          {zh ? '从已连接平台选择' : 'From connected platform'}
+          {(providerConnections.data?.length ?? 0) > 0 && ` (${providerConnections.data?.length})`}
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          variant={sourceMode === 'manual' ? 'secondary' : 'outline'}
+          onClick={() => switchSourceMode('manual')}
+        >
+          {zh ? '通用 Git 仓库地址' : 'Manual Git URL'}
+        </Button>
+      </div>
+
+      {sourceMode === 'provider' && (
+        <ProviderRepoPicker
+          zh={zh}
+          repository={draft.repository}
+          composeFiles={composeFiles}
+          onSuggestProjectName={onSuggestProjectName}
+          onSelectRepository={(connID, repo) => {
+            setDraft((current) => ({
+              ...current,
+              repository: {
+                ...current.repository,
+                clone_url: repo.clone_url,
+                ref_type: 'branch',
+                ref: repo.default_branch || 'main',
+                remote_repo_id: repo.id,
+                remote_repo_full_name: repo.full_name,
+                authentication: { source: 'provider', connection_id: connID },
+              },
+            }))
+          }}
+          onSelectRef={(refType, ref) => {
+            setDraft((current) => ({
+              ...current,
+              repository: { ...current.repository, ref_type: refType, ref },
+            }))
+          }}
+          onApplyComposeFile={applyDiscoveredComposeFile}
+          onApplyEnvFile={(envFile) => updateRepository('environment_file', envFile)}
+        />
+      )}
+
+      <Field label="Git Clone URL" hint={sourceMode === 'provider'
+        ? (zh ? '已由所选平台仓库自动填入；克隆协议与主机名需与所选平台连接保持一致。' : 'Auto-filled from the selected repository; scheme and host must match the provider connection.')
+        : (zh ? '支持 HTTPS、ssh:// 和 git@host:path。私有仓库请在下方配置 Git 认证。' : 'Supports HTTPS, ssh:// and git@host:path. Configure Git authentication below for private repositories.')}>
+        <Input
+          required
+          readOnly={sourceMode === 'provider' && draft.repository.authentication.source === 'provider' && Boolean(draft.repository.clone_url)}
+          value={draft.repository.clone_url}
+          onChange={(event) => updateRepository('clone_url', event.target.value)}
+          placeholder="https://git.example.com/team/deploy.git"
+        />
       </Field>
       <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
         <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
@@ -390,7 +502,15 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
           <span className="text-xs font-medium text-foreground">{zh ? 'Git 认证' : 'Git authentication'}</span>
           <InlineHelp label={zh ? 'Git 认证' : 'Git authentication'}>{zh ? '凭据独立加密保存。公开仓库可选「无需认证」；目标节点缺少授权时，保存前会请你确认。' : 'Credentials are stored separately and encrypted. Choose no authentication for public repos; missing node grants can be confirmed on save.'}</InlineHelp>
         </div>
-        <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
+        {sourceMode === 'provider' && draft.repository.authentication.source === 'provider' ? (
+          <p className="text-xs text-muted-foreground">
+            {zh
+              ? '当前使用所选 Git 平台连接的只读凭据拉取代码（若目标节点缺少授权，保存前会自动提示补充授权）。'
+              : 'Uses read-only credentials from the selected Git platform connection (missing node grants are confirmed before saving).'}
+          </p>
+        ) : (
+          <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
+        )}
         <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
       </div>
     </SettingsSection>
@@ -661,25 +781,19 @@ export function CredentialSelector({ zh, nodeIDs, value, onChange, creating }: {
 
 export function TargetSelector({ nodes, value, zh, onChange }: { nodes: DockerNode[]; value: string[]; zh: boolean; onChange: (value: string[]) => void }) {
   const currentGroupFilter = useUIStore((state) => state.currentGroupFilter)
-  const { filtered, outsideSelected } = nodesForFilteredSelection(nodes, currentGroupFilter, value)
-  const enabled = filtered.filter((node) => node.enabled)
-  const unavailableSelected = filtered.filter((node) => !node.enabled && value.includes(node.id))
-  const preservedSelected = [...outsideSelected, ...unavailableSelected]
-  const pagination = useListPagination(enabled)
-  const option = (node: DockerNode) => <label key={node.id} className="flex cursor-pointer items-start gap-2">
-    <Checkbox checked={value.includes(node.id)} onCheckedChange={() => onChange(value.includes(node.id) ? value.filter((id) => id !== node.id) : [...value, node.id])} className="mt-0.5" />
-    <span className="flex min-w-0 flex-col">
-      <span className="truncate text-sm">{node.name}</span>
-      <span className="text-xs text-muted-foreground">{node.connection_type} · {node.status || 'unknown'}</span>
-    </span>
-  </label>
-  return <><div className="flex flex-col gap-3">
-    {preservedSelected.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3"><p className="mb-2 text-xs text-amber-700 dark:text-amber-300">{zh ? '筛选外或已停用的既有目标；取消勾选前会继续保留。' : 'Existing targets outside the filter or disabled; retained until explicitly unchecked.'}</p><div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">{preservedSelected.map(option)}</div></div>}
-    <div className="grid max-h-72 gap-2.5 overflow-y-auto overscroll-contain sm:grid-cols-2 2xl:grid-cols-3">
-      {pagination.items.map((node) => option(node))}
-      {enabled.length === 0 && <p className="text-sm text-muted-foreground">{zh ? '当前 Group 筛选下没有已启用节点' : 'No enabled nodes match the current group filter'}</p>}
-    </div>
-  </div>{pagination.total > pagination.pageSize && <ListPagination {...pagination} zh={zh} />}</>
+  return (
+    <NodeMultiSelect
+      nodes={nodes}
+      value={value}
+      onChange={onChange}
+      zh={zh}
+      enabledOnly
+      externalGroupFilter={currentGroupFilter}
+      placeholder={zh ? '选择目标节点…' : 'Select target nodes…'}
+      emptyMessage={zh ? '当前 Group 筛选下没有已启用节点' : 'No enabled nodes match the current group filter'}
+      triggerAriaLabel={zh ? '目标节点' : 'Target nodes'}
+    />
+  )
 }
 
 function RegistryCredentialSelector({ nodeIDs, value, zh, onChange }: { nodeIDs: string[]; value: number[]; zh: boolean; onChange: (value: number[]) => void }) {

@@ -72,7 +72,9 @@ func TestTaskCenterUnificationUpgradePreservesEvidence(t *testing.T) {
 				projection := "to_jsonb(t)"
 				switch table {
 				case "delivery_projects":
-					projection += " - 'initial_application_required'"
+					projection += " - 'initial_application_required' - 'git_connection_id' - 'remote_repo_id' - 'remote_repo_full_name'"
+				case "project_cds":
+					projection += " - 'git_connection_id' - 'remote_repo_id' - 'remote_repo_full_name'"
 				case "project_cd_records":
 					projection += " - 'images_pinned'"
 				case "tasks":

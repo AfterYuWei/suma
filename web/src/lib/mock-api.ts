@@ -15,6 +15,7 @@ import type { User } from '../features/auth/types'
 import type { Project, ProjectSummary, ProjectTakeoverDraft, ShadowAssessment, ShadowPreviewSession, ShadowPreviewStatus } from '../features/compose/types'
 import type { ContainerDetail, ContainerDiagnostics, ContainerMetrics, ContainerSummary } from '../features/containers/types'
 import { containerCreateRequest, type ContainerCreateDraft, type CreateContainerRequest } from '../features/containers/create'
+import type { GitProviderConnection, RemoteRepository } from '../features/git-providers/types'
 import type { CDConfiguration, CDConfigureInput, CDDrift, DeliveryProject, DeliveryRecord, DeliveryRelease, DeliveryHistoryRecord, GitCredential } from '../features/delivery/types'
 import type { DockerNode, NodeGroup } from './nodes'
 import { ApiError, type DemoCredentials, type DemoStream } from './api'
@@ -144,6 +145,78 @@ const releases: DeliveryRelease[] = [
 ]
 
 const gitCredentials: GitCredential[] = [{ id: 1, name: 'GitHub Demo', auth_type: 'http_token', username: 'suma-demo', fingerprint: 'sha256:3c92…7ab1', created_at: earlier, updated_at: now, last_used_at: now, used_by: 2, authorized_node_ids: ['local', 'edge-hk', 'nas-prod'] }]
+const gitProviderConnections: GitProviderConnection[] = [
+  {
+    id: 1,
+    provider_type: 'github',
+    name: 'GitHub (suma-demo)',
+    app_record_id: 1,
+    base_url: 'https://github.com',
+    allow_private: false,
+    installation_id: 9001,
+    external_account_id: '101',
+    external_account_login: 'suma-demo',
+    external_account_type: 'user',
+    status: 'connected',
+    last_verified_at: now,
+    last_used_at: now,
+    created_at: earlier,
+    updated_at: now,
+    authorized_node_ids: ['local', 'edge-hk'],
+    used_by: 1,
+    app_slug: 'suma-gitops-demo',
+    app_html_url: 'https://github.com/apps/suma-gitops-demo',
+    has_custom_ca: false,
+  },
+  {
+    id: 2,
+    provider_type: 'gitlab',
+    name: 'Corp GitLab (HTTP)',
+    base_url: 'http://10.0.0.12:8929',
+    allow_private: true,
+    external_account_id: '202',
+    external_account_login: 'ops-bot',
+    external_account_type: 'user',
+    token_fingerprint: 'a1b2c3d4e5f60708',
+    status: 'connected',
+    last_verified_at: now,
+    created_at: earlier,
+    updated_at: now,
+    authorized_node_ids: ['local'],
+    used_by: 0,
+    has_custom_ca: false,
+  },
+  {
+    id: 3,
+    provider_type: 'cnb',
+    name: 'CNB Workspace',
+    base_url: 'https://api.cnb.cool',
+    allow_private: false,
+    external_account_id: '303',
+    external_account_login: 'suma-cnb',
+    external_account_type: 'user',
+    token_fingerprint: '1122334455667788',
+    status: 'connected',
+    last_verified_at: now,
+    created_at: earlier,
+    updated_at: now,
+    authorized_node_ids: ['local'],
+    used_by: 0,
+    has_custom_ca: false,
+  },
+]
+const demoProviderRepos: Record<number, RemoteRepository[]> = {
+  1: [
+    { id: 'gh-1', name: 'gateway-stack', full_name: 'suma-demo/gateway-stack', namespace: 'suma-demo', clone_url: 'https://github.com/suma-demo/gateway-stack.git', web_url: 'https://github.com/suma-demo/gateway-stack', default_branch: 'main', private: true, archived: false, description: 'Edge gateway Compose stack', updated_at: now },
+    { id: 'gh-2', name: 'observability', full_name: 'suma-demo/observability', namespace: 'suma-demo', clone_url: 'https://github.com/suma-demo/observability.git', web_url: 'https://github.com/suma-demo/observability', default_branch: 'main', private: false, archived: false, description: 'Metrics & log exporters', updated_at: earlier },
+  ],
+  2: [
+    { id: '42', name: 'billing-deploy', full_name: 'platform/billing-deploy', namespace: 'platform', clone_url: 'http://10.0.0.12:8929/platform/billing-deploy.git', web_url: 'http://10.0.0.12:8929/platform/billing-deploy', default_branch: 'main', private: true, archived: false, description: 'Internal billing services', updated_at: now },
+  ],
+  3: [
+    { id: 'cnb-1', name: 'media-compose', full_name: 'suma-cnb/media-compose', namespace: 'suma-cnb', clone_url: 'https://cnb.cool/suma-cnb/media-compose.git', web_url: 'https://cnb.cool/suma-cnb/media-compose', default_branch: 'main', private: true, archived: false, description: 'CNB hosted compose definitions', updated_at: now },
+  ],
+}
 const registryCredentials = [{ id: 1, name: 'GHCR Demo', server_address: 'ghcr.io', auth_type: 'token', username: 'suma-demo', fingerprint: 'sha256:8d14…2f09', created_at: earlier, updated_at: now, last_used_at: now, authorized_node_ids: ['local', 'edge-hk', 'nas-prod'] }]
 const tlsCredentials = [{ id: 1, name: 'Edge Docker mTLS', fingerprint: 'SHA256:91:42:7A:DE:MO', authorized_node_ids: ['edge-hk'], created_at: earlier, updated_at: now }]
 
@@ -569,6 +642,81 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
     const scope = url.searchParams.get('scope') || 'all'
     const entries = audits
     return clone(scope === 'all' ? entries : entries.filter((item) => item.scope === scope)) as T
+  }
+
+  if (pathname === '/git-providers/connections' && method === 'GET') return clone(gitProviderConnections) as T
+  if (pathname === '/git-providers/connections' && method === 'POST') {
+    const nextID = Math.max(0, ...gitProviderConnections.map((c) => c.id)) + 1
+    const created: GitProviderConnection = {
+      id: nextID,
+      provider_type: (body.provider_type as 'gitlab' | 'cnb') || 'gitlab',
+      name: String(body.name || `Provider #${nextID}`),
+      base_url: String(body.base_url || 'https://gitlab.com'),
+      allow_private: Boolean(body.allow_private),
+      external_account_login: body.provider_type === 'cnb' ? 'cnb-demo' : 'gitlab-demo',
+      external_account_type: 'user',
+      status: 'connected',
+      last_verified_at: new Date().toISOString(),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      authorized_node_ids: Array.isArray(body.authorized_node_ids) ? (body.authorized_node_ids as string[]) : [],
+      used_by: 0,
+      has_custom_ca: Boolean(body.custom_ca),
+    }
+    gitProviderConnections.push(created)
+    demoProviderRepos[created.id] = []
+    return clone(created) as T
+  }
+  if (pathname === '/git-providers/connections/node-grants' && method === 'POST') {
+    const grants = (body.grants as { connection_id: number; node_ids: string[] }[]) || []
+    for (const { connection_id, node_ids } of grants) {
+      const conn = gitProviderConnections.find((row) => row.id === connection_id)
+      if (conn) conn.authorized_node_ids = [...new Set([...conn.authorized_node_ids, ...node_ids])]
+    }
+    return {} as T
+  }
+  const providerVerify = pathname.match(/^\/git-providers\/connections\/(\d+)\/verify$/)
+  if (providerVerify && method === 'POST') {
+    const conn = gitProviderConnections.find((row) => row.id === Number(providerVerify[1]))
+    if (!conn) throw new ApiError('Git provider connection not found', 404, 23007)
+    conn.status = 'connected'
+    conn.last_error = ''
+    conn.last_verified_at = new Date().toISOString()
+    return clone(conn) as T
+  }
+  const providerRepos = pathname.match(/^\/git-providers\/connections\/(\d+)\/repositories$/)
+  if (providerRepos && method === 'GET') {
+    const id = Number(providerRepos[1])
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase()
+    const items = (demoProviderRepos[id] || []).filter((item) => !q || `${item.full_name} ${item.description || ''}`.toLowerCase().includes(q))
+    return clone({ items, page: 1, per_page: 30, has_more: false, total: items.length }) as T
+  }
+  const providerRefs = pathname.match(/^\/git-providers\/connections\/(\d+)\/refs$/)
+  if (providerRefs && method === 'GET') {
+    return clone({ default_branch: 'main', branches: ['main', 'staging', 'release/v2'], tags: ['v1.2.0', 'v1.1.0'] }) as T
+  }
+  const providerCompose = pathname.match(/^\/git-providers\/connections\/(\d+)\/compose-files$/)
+  if (providerCompose && method === 'GET') {
+    return clone({ compose_files: ['compose.yml', 'deploy/compose.prod.yaml'], environment_files: ['.env.example', 'deploy/.env.staging'], truncated: false }) as T
+  }
+  const providerItem = pathname.match(/^\/git-providers\/connections\/(\d+)$/)
+  if (providerItem && method === 'PUT') {
+    const conn = gitProviderConnections.find((row) => row.id === Number(providerItem[1]))
+    if (!conn) throw new ApiError('Git provider connection not found', 404, 23005)
+    if (typeof body.name === 'string' && body.name.trim()) conn.name = body.name.trim()
+    if (typeof body.base_url === 'string' && body.base_url.trim()) conn.base_url = body.base_url.trim()
+    if (typeof body.allow_private === 'boolean') conn.allow_private = body.allow_private
+    if (Array.isArray(body.authorized_node_ids)) conn.authorized_node_ids = body.authorized_node_ids as string[]
+    conn.updated_at = new Date().toISOString()
+    return clone(conn) as T
+  }
+  if (providerItem && method === 'DELETE') {
+    const idx = gitProviderConnections.findIndex((row) => row.id === Number(providerItem[1]))
+    if (idx >= 0) gitProviderConnections.splice(idx, 1)
+    return { id: Number(providerItem[1]) } as T
+  }
+  if (pathname === '/git-providers/github/manifest/start' && method === 'POST') {
+    return { action_url: 'https://github.com/settings/apps/new?state=demo', manifest: '{"name":"SUMA-GitOps-demo","public":false,"hook_attributes":{"active":false}}' } as T
   }
 
   if (pathname === '/credentials/git' && method === 'GET') return clone(gitCredentials) as T

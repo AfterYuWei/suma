@@ -1,3 +1,5 @@
+import type { GitProviderBrief } from '../git-providers/types'
+
 export type GitRefType = 'branch' | 'tag' | 'commit'
 export type ReconcileMode = 'observe' | 'manual' | 'auto'
 export type GitAuthType = 'none' | 'http_token' | 'http_basic' | 'ssh_key'
@@ -24,6 +26,8 @@ export interface GitRepositoryConfiguration {
   clone_url: string
   ref_type: GitRefType
   ref: string
+  remote_repo_id?: string
+  remote_repo_full_name?: string
   authentication: GitAuthentication
   compose_files: string[]
   environment_file: string
@@ -42,12 +46,14 @@ export interface GitConnectionResult {
   ref_checked: boolean
 }
 
-export type GitCredentialSource = 'none' | 'center' | 'project'
+export type GitCredentialSource = 'none' | 'center' | 'project' | 'provider'
 export interface GitAuthentication {
   source: GitCredentialSource
   credential_id?: number
+  connection_id?: number
   credential?: GitCredentialInput
   summary?: Pick<GitCredential, 'name' | 'auth_type' | 'username' | 'fingerprint'>
+  provider_summary?: GitProviderBrief
   save_to_center?: boolean
 }
 

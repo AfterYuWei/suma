@@ -1,6 +1,7 @@
 package outbound
 
 import (
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -64,4 +65,22 @@ func TestInsecureModelPermissionRetainsTLSAndRedirectChecks(t *testing.T) {
 	if targetReached.Load() {
 		t.Fatal("credentials could reach redirect destination")
 	}
+}
+
+func TestClientWithOptionsCustomCAAndValidation(t *testing.T) {
+	if _, err := ClientWithOptions(true, false, "not-a-pem"); err == nil {
+		t.Fatal("invalid PEM custom CA accepted")
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	defer server.Close()
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	client, err := ClientWithOptions(true, false, string(certPEM))
+	if err != nil {
+		t.Fatalf("unexpected custom CA error: %v", err)
+	}
+	res, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatalf("expected custom CA request to succeed: %v", err)
+	}
+	res.Body.Close()
 }

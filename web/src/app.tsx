@@ -77,7 +77,16 @@ const continuousDeliveryDetailRoute = createRoute({ getParentRoute: () => rootRo
 }, remountDeps: ({ params }) => params.projectName })
 const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: NotificationInbox })
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsPage })
-const authenticationRoute = createRoute({ getParentRoute: () => rootRoute, path: '/authentication', component: AuthenticationPage })
+const authenticationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/authentication',
+  component: AuthenticationPage,
+  validateSearch: (search: Record<string, unknown>): { tab?: 'git-providers' | 'git' | 'registries' | 'docker-tls'; connected?: string; provider_error?: string } => ({
+    tab: typeof search.tab === 'string' && ['git-providers', 'git', 'registries', 'docker-tls'].includes(search.tab) ? (search.tab as 'git-providers' | 'git' | 'registries' | 'docker-tls') : undefined,
+    connected: typeof search.connected === 'string' ? search.connected : undefined,
+    provider_error: typeof search.provider_error === 'string' ? search.provider_error : undefined,
+  }),
+})
 const nodesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/nodes', component: NodesPage, validateSearch: routeNodeSearch })
 const accountRoute = createRoute({ getParentRoute: () => rootRoute, path: '/account', component: AccountPage })
 function NotFoundPage() {

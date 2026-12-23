@@ -42,7 +42,7 @@ SUMA 是一个面向多节点 Docker 管理的单体控制平面：通过一个 
 
 ### 持续交付（CD）
 
-- 对接任意 HTTPS/SSH Git 仓库（GitLab、GitHub 或自建），凭据 AES-GCM 加密存储
+- 支持在认证中心连接 GitHub（GitHub App 一键只读授权）、GitLab（官网与私有化自部署 `http://`/`https://` Access Token）与 CNB（Access Token），自动读取仓库、分支/Tag 与 Compose 文件（纯 Pull GitOps 只读模式，不改写远端 Webhook）；同时完整保留通用 HTTPS/SSH Git 仓库认证，凭据 AES-GCM 加密存储
 - Webhook 自动触发：兼容 GitHub / GitLab 推送头，通用签名兜底；也可定时轮询同步
 - Release 按项目、仓库和 Commit 唯一归档；每次交付独立保存配置快照、节点结果与任务记录，全程可审计
 - 交付模式：观察 / 手动发布（确认即批准）/ 自动；支持多节点并行部署、失败节点定向重试与按节点旧版本回滚

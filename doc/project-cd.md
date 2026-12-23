@@ -47,3 +47,5 @@ Webhook 为 `/api/v1/webhooks/gitops/:hookID`，必须通过现有签名或 Toke
 验证状态以 PLANS.md 为准。浏览器替代 API 和执行器测试不等于真实 PostgreSQL、Docker 或生产验收。
 
 增量迁移 0013_release_plans.sql 新增加密发布方案和固定镜像标记。旧记录标记为 false，不从当前标签推断历史内容。失败重试沿用原快照并校验当前授权；原失败及后续自动恢复分别留证。产生新数据后须使用识别本迁移的程序执行交付，不直接降级旧程序。
+
+增量迁移 `0014_git_providers.sql` 新增 Git 平台连接与节点授权表，并为全局 CD 与单节点项目 CD 补充可选平台关联字段。单节点项目 CD 与全局持续交付同步支持「从已连接平台选择」（GitHub 一键只读 App、GitLab 官网/自部署 HTTP/HTTPS Token、CNB Token），同时完整保留通用 Git 仓库认证，不改变既有历史证据与加密数据。

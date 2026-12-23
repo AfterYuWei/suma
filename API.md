@@ -173,6 +173,14 @@ These routes require a valid SUMA session:
 - `POST /credentials/registries/node-grants` adds registry credentials to the specified nodes as one batch. Send `{"grants":[{"credential_id":1,"node_ids":["edge"]}]}`. Existing grants and credential material are preserved.
 - `GET|POST /credentials/docker-tls`
 - `PUT|DELETE /credentials/docker-tls/:id`
+- `GET|POST /git-providers/connections` lists connected Git platforms or creates a read-only Access Token connection for GitLab (`gitlab.com` or self-hosted `http://` / `https://`) or CNB (`https://api.cnb.cool`).
+- `PUT|DELETE /git-providers/connections/:id` updates or deletes an unreferenced Git provider connection.
+- `POST /git-providers/connections/:id/verify` re-verifies connectivity and refreshes connection status.
+- `POST /git-providers/connections/node-grants` adds Git provider connections to target nodes as one batch (`{"grants":[{"connection_id":1,"node_ids":["edge"]}]}`).
+- `POST /git-providers/github/manifest/start` prepares a private read-only GitHub App Manifest flow (`contents: read`, `metadata: read`, `hook_attributes.active: false`) using `security.browser_origin` for browser callbacks.
+- `GET /git-providers/github/manifest/callback` and `GET /git-providers/github/install/callback` complete GitHub App creation and repository installation using single-use `state` tokens bound to the signed-in session.
+- `POST /git-providers/github/apps/:appID/install/start` initiates an additional installation or repository scope update for an existing GitHub App.
+- `GET /git-providers/connections/:id/repositories`, `GET /git-providers/connections/:id/refs`, and `GET /git-providers/connections/:id/compose-files` browse repositories, branches/tags, and candidate Compose/`.env` files in read-only pull GitOps mode.
 
 Credential `auth_type` is one of:
 

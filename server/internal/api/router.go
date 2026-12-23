@@ -27,6 +27,7 @@ import (
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/docker"
 	gitService "github.com/suma/suma/server/internal/git"
+	"github.com/suma/suma/server/internal/gitprovider"
 	imageService "github.com/suma/suma/server/internal/image"
 	"github.com/suma/suma/server/internal/imageupdate"
 	monitorService "github.com/suma/suma/server/internal/monitor"
@@ -65,6 +66,7 @@ type Dependencies struct {
 	ComposeRunner       *composeService.CLIRunner
 	CD                  *cdService.Service
 	GitCredentials      *gitService.CredentialService
+	GitProviders        *gitprovider.Service
 	RegistryCredentials *credentialService.RegistryService
 	Settings            *settingsService.Service
 	Monitor             *monitorService.Service
@@ -124,6 +126,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerNotificationRoutes(v1, deps)
 	registerProjectLogRoutes(router, v1, deps)
 	registerTaskCenterRoutes(v1, deps)
+	registerGitProviderRoutes(v1, deps)
 
 	v1.GET("/auth/status", func(c *gin.Context) {
 		needsSetup, err := deps.Auth.NeedsSetup(c.Request.Context())

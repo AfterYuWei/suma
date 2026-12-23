@@ -25,6 +25,7 @@ import (
 	"github.com/suma/suma/server/internal/docker"
 	"github.com/suma/suma/server/internal/event"
 	gitService "github.com/suma/suma/server/internal/git"
+	"github.com/suma/suma/server/internal/gitprovider"
 	imageService "github.com/suma/suma/server/internal/image"
 	"github.com/suma/suma/server/internal/imageupdate"
 	monitorService "github.com/suma/suma/server/internal/monitor"
@@ -211,6 +212,9 @@ func New(logger *slog.Logger) (*App, error) {
 	if err := applicationSettings.LoadSecurity(context.Background()); err != nil {
 		return nil, fmt.Errorf("load security settings: %w", err)
 	}
+	gitProviders := gitprovider.NewService(db, secretStore, applicationSettings)
+	continuousDelivery.SetGitProviders(gitProviders)
+	projectCD.SetGitProviders(gitProviders)
 	cleanupService := cleanup.NewService(db, taskService, auditService, cleanup.Dependencies{
 		OnError: func(err error) { logger.Warn("cleanup scheduler failed", "error", err) },
 		Node: func(ctx context.Context, id string) (cleanup.Node, error) {
@@ -314,7 +318,7 @@ func New(logger *slog.Logger) (*App, error) {
 	}
 	recoveryContext, recoveryCancel := context.WithCancel(context.Background())
 	fileService := containerfiles.NewService(db, secretStore)
-	application := &App{projectCD: projectCD, containerMonitoring: containerMonitoring, notifications: notifications, projectLogs: projectLogs, cleanup: cleanupService, taskCenter: taskCenter, logger: logger, engine: engine, nodes: nodes, agents: agents, cd: continuousDelivery, recoveryCancel: recoveryCancel, server: &http.Server{Addr: cfg.Address, Handler: api.NewRouter(api.Dependencies{ProjectCD: projectCD, ContainerMonitoring: containerMonitoring, Notifications: notifications, ProjectLogs: projectLogs, Cleanup: cleanupService, Engine: engine, Containers: engine, Files: fileService, Auth: authService, Audit: auditService, Tasks: taskService, Images: images, Networks: networkService.Service(engine), Volumes: volumeService.Service(engine), Compose: compose, ComposeRunner: runner, CD: continuousDelivery, GitCredentials: gitCredentials, RegistryCredentials: registryCredentials, Settings: applicationSettings, Monitor: monitorService.NewService(engine, cfg.DataRoot), System: systemService.NewService(engine, taskService), Nodes: nodes, TaskCenter: taskCenter, TaskCenterKinds: taskCenterKinds, ImageUpdates: imageUpdates, Agents: agents, AgentPublicURL: cfg.AgentPublicURL, CookieSecure: cfg.CookieSecure}), ReadHeaderTimeout: 10_000_000_000}}
+	application := &App{projectCD: projectCD, containerMonitoring: containerMonitoring, notifications: notifications, projectLogs: projectLogs, cleanup: cleanupService, taskCenter: taskCenter, logger: logger, engine: engine, nodes: nodes, agents: agents, cd: continuousDelivery, recoveryCancel: recoveryCancel, server: &http.Server{Addr: cfg.Address, Handler: api.NewRouter(api.Dependencies{ProjectCD: projectCD, ContainerMonitoring: containerMonitoring, Notifications: notifications, ProjectLogs: projectLogs, Cleanup: cleanupService, Engine: engine, Containers: engine, Files: fileService, Auth: authService, Audit: auditService, Tasks: taskService, Images: images, Networks: networkService.Service(engine), Volumes: volumeService.Service(engine), Compose: compose, ComposeRunner: runner, CD: continuousDelivery, GitCredentials: gitCredentials, GitProviders: gitProviders, RegistryCredentials: registryCredentials, Settings: applicationSettings, Monitor: monitorService.NewService(engine, cfg.DataRoot), System: systemService.NewService(engine, taskService), Nodes: nodes, TaskCenter: taskCenter, TaskCenterKinds: taskCenterKinds, ImageUpdates: imageUpdates, Agents: agents, AgentPublicURL: cfg.AgentPublicURL, CookieSecure: cfg.CookieSecure}), ReadHeaderTimeout: 10_000_000_000}}
 	application.recoveryWG.Add(1)
 	go func() {
 		defer application.recoveryWG.Done()

@@ -22,6 +22,7 @@ import (
 	"github.com/suma/suma/server/internal/deployment"
 	"github.com/suma/suma/server/internal/event"
 	gitrepo "github.com/suma/suma/server/internal/git"
+	"github.com/suma/suma/server/internal/gitprovider"
 	"github.com/suma/suma/server/internal/imageupdate"
 	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/secret"
@@ -181,6 +182,7 @@ type Service struct {
 	db            *gorm.DB
 	git           gitrepo.Client
 	credentials   *gitrepo.CredentialService
+	providers     *gitprovider.Service
 	compose       compose.Runner
 	tasks         *task.Service
 	audit         *audit.Service
@@ -210,6 +212,9 @@ func (s *Service) SetTargetResolver(resolver TargetResolver) { s.targets = resol
 func (s *Service) SetRegistryCredentials(service *credentialrepo.RegistryService) {
 	s.registries = service
 }
+func (s *Service) SetGitProviders(service *gitprovider.Service) {
+	s.providers = service
+}
 
 var validProjectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,127}$`)
 
@@ -226,6 +231,7 @@ func (s *Service) CreateConfiguredProject(ctx context.Context, name string, inpu
 		credentials := gitrepo.NewCredentialService(tx, s.secrets)
 		service := NewService(tx, s.git, credentials, s.compose, s.tasks, s.audit, s.secrets)
 		service.SetTaskCenter(s.automation)
+		service.SetGitProviders(s.providers)
 		if s.registries != nil {
 			service.SetRegistryCredentials(credentialrepo.NewRegistryService(tx, s.secrets))
 		}
@@ -361,9 +367,6 @@ func (s *Service) SetAutomation(ctx context.Context, name string, enabled bool, 
 }
 
 func (s *Service) Configure(ctx context.Context, name string, input ConfigureInput) (Configuration, error) {
-	if err := gitrepo.ValidateRepository(input.Repository); err != nil {
-		return Configuration{}, err
-	}
 	if input.ReconcileMode != ModeObserve && input.ReconcileMode != ModeManual && input.ReconcileMode != ModeAuto {
 		return Configuration{}, errors.New("reconcile mode must be observe, manual, or auto")
 	}
@@ -409,13 +412,14 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 	authentication := input.Repository.Authentication
 	var centerCredential database.GitCredential
 	var projectCredential database.DeliveryProjectGitCredential
+	allowHTTP := false
 	switch authentication.Source {
 	case gitrepo.CredentialSourceNone:
-		if authentication.CredentialID != nil || authentication.Credential != nil || authentication.Summary != nil || authentication.SaveToCenter {
+		if authentication.CredentialID != nil || authentication.ConnectionID != nil || authentication.Credential != nil || authentication.Summary != nil || authentication.SaveToCenter {
 			return Configuration{}, errors.New("no-authentication source cannot include a credential")
 		}
 	case gitrepo.CredentialSourceCenter:
-		if authentication.CredentialID == nil || authentication.Credential != nil || authentication.Summary != nil || authentication.SaveToCenter {
+		if authentication.CredentialID == nil || authentication.ConnectionID != nil || authentication.Credential != nil || authentication.Summary != nil || authentication.SaveToCenter {
 			return Configuration{}, errors.New("authentication center credential ID is required")
 		}
 		if err := s.db.WithContext(ctx).First(&centerCredential, *authentication.CredentialID).Error; err != nil {
@@ -428,7 +432,7 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 			return Configuration{}, err
 		}
 	case gitrepo.CredentialSourceProject:
-		if authentication.CredentialID != nil || authentication.Summary != nil {
+		if authentication.CredentialID != nil || authentication.ConnectionID != nil || authentication.Summary != nil {
 			return Configuration{}, errors.New("project authentication cannot reference an authentication center credential")
 		}
 		if authentication.SaveToCenter && authentication.Credential == nil {
@@ -446,8 +450,26 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 				return Configuration{}, err
 			}
 		}
+	case gitrepo.CredentialSourceProvider:
+		if authentication.ConnectionID == nil || *authentication.ConnectionID == 0 || authentication.CredentialID != nil || authentication.Credential != nil || authentication.Summary != nil || authentication.SaveToCenter {
+			return Configuration{}, errors.New("Git provider connection ID is required")
+		}
+		if s.providers == nil {
+			return Configuration{}, errors.New("Git provider service is unavailable")
+		}
+		var providerErr error
+		allowHTTP, providerErr = s.providers.ValidateRepositoryForConnection(ctx, *authentication.ConnectionID, nodeIDs, input.Repository.CloneURL)
+		if providerErr != nil {
+			return Configuration{}, providerErr
+		}
+		if err := gitrepo.ValidateCredentialTransportWithOptions(input.Repository.CloneURL, gitrepo.AuthHTTPToken, allowHTTP); err != nil {
+			return Configuration{}, err
+		}
 	default:
-		return Configuration{}, errors.New("authentication source must be none, center, or project")
+		return Configuration{}, errors.New("authentication source must be none, center, project, or provider")
+	}
+	if err := gitrepo.ValidateRepositoryWithOptions(input.Repository, allowHTTP); err != nil {
+		return Configuration{}, err
 	}
 	webhookID := current.WebhookID
 	generatedSecret := ""
@@ -515,6 +537,9 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 			}
 		}
 		var credentialID *uint
+		var connectionID *uint
+		remoteRepoID := ""
+		remoteRepoFullName := ""
 		switch authentication.Source {
 		case gitrepo.CredentialSourceNone:
 			if err := s.credentials.DeleteProject(ctx, tx, current.ID); err != nil {
@@ -540,8 +565,18 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 					return err
 				}
 			}
+		case gitrepo.CredentialSourceProvider:
+			connectionID = authentication.ConnectionID
+			remoteRepoID = strings.TrimSpace(input.Repository.RemoteRepoID)
+			remoteRepoFullName = strings.TrimSpace(input.Repository.RemoteRepoFullName)
+			if err := s.credentials.DeleteProject(ctx, tx, current.ID); err != nil {
+				return err
+			}
 		}
 		updates["git_credential_id"] = credentialID
+		updates["git_connection_id"] = connectionID
+		updates["remote_repo_id"] = remoteRepoID
+		updates["remote_repo_full_name"] = remoteRepoFullName
 		if err := s.replaceTargets(ctx, tx, current.ID, nodeIDs); err != nil {
 			return err
 		}
@@ -618,7 +653,14 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 		}
 	}
 	authentication := gitrepo.Authentication{Source: gitrepo.CredentialSourceNone}
-	if project.GitCredentialID != nil {
+	if project.GitConnectionID != nil {
+		authentication = gitrepo.Authentication{Source: gitrepo.CredentialSourceProvider, ConnectionID: project.GitConnectionID}
+		if s.providers != nil {
+			if brief, briefErr := s.providers.Brief(ctx, *project.GitConnectionID); briefErr == nil {
+				authentication.ProviderSummary = brief
+			}
+		}
+	} else if project.GitCredentialID != nil {
 		authentication = gitrepo.Authentication{Source: gitrepo.CredentialSourceCenter, CredentialID: project.GitCredentialID}
 	} else if row, err := s.credentials.ProjectSummary(ctx, project.ID); err == nil {
 		authentication = gitrepo.Authentication{Source: gitrepo.CredentialSourceProject, Summary: &gitrepo.CredentialSummary{Name: row.Name, AuthType: row.AuthType, Username: row.Username, Fingerprint: row.Fingerprint}}
@@ -647,7 +689,7 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 		LastRunAt:                  lastRunAt,
 		LastTriggerError:           lastTriggerError,
 		Configured:                 true,
-		Repository:                 gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, Authentication: authentication, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile},
+		Repository:                 gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ConnectionID: project.GitConnectionID, RemoteRepoID: project.RemoteRepoID, RemoteRepoFullName: project.RemoteRepoFullName, Authentication: authentication, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile},
 		ReconcileMode:              project.ReconcileMode, SyncIntervalSeconds: project.SyncIntervalSeconds,
 		DesiredCommit: project.DesiredCommit, ObservedCommit: project.ObservedCommit, ActiveReleaseID: project.ActiveReleaseID,
 		AutoRollback: project.AutoRollback, DeploymentTimeout: project.DeploymentTimeout,
@@ -725,12 +767,21 @@ func (s *Service) syncLocked(ctx context.Context, projectID uint, taskID, trigge
 		return result, ErrAutomationPaused
 	}
 	autoDeploy := project.ReconcileMode == ModeAuto && project.AutomationEnabled && !project.InitialApplicationRequired && !actor.CheckOnly
-	repository, err := repositoryFromProject(project)
-	if err != nil {
-		return result, err
-	}
 	credential := gitrepo.CredentialMaterial{AuthType: gitrepo.AuthNone}
-	if project.GitCredentialID != nil {
+	var err error
+	if project.GitConnectionID != nil {
+		if s.providers == nil {
+			return result, errors.New("Git provider service is unavailable")
+		}
+		targetNodeIDs, nodeErr := s.projectNodeIDs(ctx, project.ID)
+		if nodeErr != nil {
+			return result, nodeErr
+		}
+		credential, err = s.providers.ResolveCloneCredential(ctx, *project.GitConnectionID, targetNodeIDs, project.GitCloneURL)
+		if err != nil {
+			return result, fmt.Errorf("load Git provider connection: %w", err)
+		}
+	} else if project.GitCredentialID != nil {
 		credential, err = s.credentials.Material(ctx, *project.GitCredentialID)
 		if err != nil {
 			return result, fmt.Errorf("load Git credential: %w", err)
@@ -739,6 +790,10 @@ func (s *Service) syncLocked(ctx context.Context, projectID uint, taskID, trigge
 		credential, err = gitrepo.CredentialMaterial{AuthType: gitrepo.AuthNone}, nil
 	} else if err != nil {
 		return result, fmt.Errorf("load project Git credential: %w", err)
+	}
+	repository, err := repositoryFromProjectWithOptions(project, credential.AllowHTTP)
+	if err != nil {
+		return result, err
 	}
 	report(5, "Fetching Git repository")
 	revision, err := s.git.Sync(ctx, gitrepo.SyncRequest{ProjectID: project.ID, Repository: repository, Credential: credential}, &reportWriter{report: report, progress: 15})
@@ -1649,12 +1704,16 @@ func (s *Service) recordNodeFinal(actor Actor, action, name, nodeID, nodeName, t
 }
 
 func repositoryFromProject(project database.DeliveryProject) (gitrepo.Repository, error) {
+	return repositoryFromProjectWithOptions(project, false)
+}
+
+func repositoryFromProjectWithOptions(project database.DeliveryProject, allowHTTP bool) (gitrepo.Repository, error) {
 	files := []string{}
 	if err := json.Unmarshal([]byte(project.ComposeFilesJSON), &files); err != nil {
 		return gitrepo.Repository{}, err
 	}
-	repository := gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile}
-	return repository, gitrepo.ValidateRepository(repository)
+	repository := gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ConnectionID: project.GitConnectionID, RemoteRepoID: project.RemoteRepoID, RemoteRepoFullName: project.RemoteRepoFullName, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile}
+	return repository, gitrepo.ValidateRepositoryWithOptions(repository, allowHTTP)
 }
 
 func executionSpec(project database.DeliveryProject, repository gitrepo.Repository, worktree string) (compose.ExecutionSpec, error) {

@@ -24,27 +24,42 @@ var (
 )
 
 type Repository struct {
-	CloneURL        string         `json:"clone_url"`
-	RefType         string         `json:"ref_type"`
-	Ref             string         `json:"ref"`
-	CredentialID    *uint          `json:"-"`
-	Authentication  Authentication `json:"authentication"`
-	ComposeFiles    []string       `json:"compose_files"`
-	EnvironmentFile string         `json:"environment_file"`
+	CloneURL           string         `json:"clone_url"`
+	RefType            string         `json:"ref_type"`
+	Ref                string         `json:"ref"`
+	CredentialID       *uint          `json:"-"`
+	ConnectionID       *uint          `json:"-"`
+	RemoteRepoID       string         `json:"remote_repo_id,omitempty"`
+	RemoteRepoFullName string         `json:"remote_repo_full_name,omitempty"`
+	Authentication     Authentication `json:"authentication"`
+	ComposeFiles       []string       `json:"compose_files"`
+	EnvironmentFile    string         `json:"environment_file"`
 }
 
 const (
-	CredentialSourceNone    = "none"
-	CredentialSourceCenter  = "center"
-	CredentialSourceProject = "project"
+	CredentialSourceNone     = "none"
+	CredentialSourceCenter   = "center"
+	CredentialSourceProject  = "project"
+	CredentialSourceProvider = "provider"
 )
 
 type Authentication struct {
-	Source       string             `json:"source"`
-	CredentialID *uint              `json:"credential_id,omitempty"`
-	Credential   *CredentialInput   `json:"credential,omitempty"`
-	Summary      *CredentialSummary `json:"summary,omitempty"`
-	SaveToCenter bool               `json:"save_to_center,omitempty"`
+	Source          string                   `json:"source"`
+	CredentialID    *uint                    `json:"credential_id,omitempty"`
+	ConnectionID    *uint                    `json:"connection_id,omitempty"`
+	Credential      *CredentialInput         `json:"credential,omitempty"`
+	Summary         *CredentialSummary       `json:"summary,omitempty"`
+	ProviderSummary *ProviderConnectionBrief `json:"provider_summary,omitempty"`
+	SaveToCenter    bool                     `json:"save_to_center,omitempty"`
+}
+
+type ProviderConnectionBrief struct {
+	ID           uint   `json:"id"`
+	ProviderType string `json:"provider_type"`
+	Name         string `json:"name"`
+	AccountLogin string `json:"account_login,omitempty"`
+	BaseURL      string `json:"base_url,omitempty"`
+	Status       string `json:"status"`
 }
 
 type CredentialSummary struct {
@@ -55,10 +70,14 @@ type CredentialSummary struct {
 }
 
 func ValidateRemote(repository Repository) error {
+	return ValidateRemoteWithOptions(repository, false)
+}
+
+func ValidateRemoteWithOptions(repository Repository, allowHTTP bool) error {
 	if len(repository.CloneURL) > 2048 {
 		return errors.New("Git URL exceeds the 2048-byte limit")
 	}
-	if _, err := cloneHost(repository.CloneURL); err != nil {
+	if _, err := cloneHostWithOptions(repository.CloneURL, allowHTTP); err != nil {
 		return err
 	}
 	if repository.RefType != RefBranch && repository.RefType != RefTag && repository.RefType != RefCommit {
@@ -75,7 +94,11 @@ func ValidateRemote(repository Repository) error {
 }
 
 func ValidateRepository(repository Repository) error {
-	if err := ValidateRemote(repository); err != nil {
+	return ValidateRepositoryWithOptions(repository, false)
+}
+
+func ValidateRepositoryWithOptions(repository Repository, allowHTTP bool) error {
+	if err := ValidateRemoteWithOptions(repository, allowHTTP); err != nil {
 		return err
 	}
 	if len(repository.ComposeFiles) == 0 || len(repository.ComposeFiles) > 16 {
@@ -100,6 +123,10 @@ func ValidateRepository(repository Repository) error {
 }
 
 func cloneHost(value string) (string, error) {
+	return cloneHostWithOptions(value, false)
+}
+
+func cloneHostWithOptions(value string, allowHTTP bool) (string, error) {
 	if strings.Contains(value, "::") || strings.HasPrefix(strings.ToLower(value), "ext:") {
 		return "", errors.New("Git remote helpers are not allowed")
 	}
@@ -111,7 +138,11 @@ func cloneHost(value string) (string, error) {
 		return strings.ToLower(match[2]), nil
 	}
 	parsed, err := url.Parse(value)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "ssh") || parsed.Hostname() == "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+	schemeAllowed := err == nil && (parsed.Scheme == "https" || parsed.Scheme == "ssh" || (allowHTTP && parsed.Scheme == "http"))
+	if !schemeAllowed || parsed.Hostname() == "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		if allowHTTP {
+			return "", errors.New("clone URL must use HTTP, HTTPS, or SSH without embedded credentials")
+		}
 		return "", errors.New("clone URL must use HTTPS or SSH without embedded credentials")
 	}
 	if parsed.User != nil {
@@ -127,7 +158,11 @@ func cloneHost(value string) (string, error) {
 }
 
 func CloneTransport(value string) (string, error) {
-	if _, err := cloneHost(value); err != nil {
+	return CloneTransportWithOptions(value, false)
+}
+
+func CloneTransportWithOptions(value string, allowHTTP bool) (string, error) {
+	if _, err := cloneHostWithOptions(value, allowHTTP); err != nil {
 		return "", err
 	}
 	if strings.HasPrefix(value, "git@") || (!strings.Contains(value, "://") && scpURL.MatchString(value)) {
@@ -201,15 +236,19 @@ func repositoryPath(value string) string {
 
 // ValidateCredentialTransport is shared by batch and node project settings.
 func ValidateCredentialTransport(cloneURL, authType string) error {
-	transport, err := CloneTransport(cloneURL)
+	return ValidateCredentialTransportWithOptions(cloneURL, authType, false)
+}
+
+func ValidateCredentialTransportWithOptions(cloneURL, authType string, allowHTTP bool) error {
+	transport, err := CloneTransportWithOptions(cloneURL, allowHTTP)
 	if err != nil {
 		return err
 	}
 	if transport == "ssh" && authType != AuthSSHKey && authType != AuthNone {
 		return errors.New("SSH repositories require an SSH credential")
 	}
-	if transport == "https" && authType == AuthSSHKey {
-		return errors.New("HTTPS repositories require an HTTP credential")
+	if (transport == "https" || transport == "http") && authType == AuthSSHKey {
+		return errors.New("HTTP(S) repositories require an HTTP credential")
 	}
 	return nil
 }

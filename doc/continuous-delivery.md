@@ -4,7 +4,7 @@
 
 「持续交付 → 新建项目」打开完整配置页面 `/continuous-delivery/new/project`，名称与配置在同一页填写，不再弹出独立的名称／节点表单。页面参考 [Portainer 的 Git 仓库 Stack 配置](https://docs.portainer.io/user/docker/stacks/add#option-3-git-repository)，保留 SUMA 已有的 Git 持续交付范围。
 
-填写项目名称、Git Clone URL、Branch／Tag／Commit、按顺序合并的 Compose 文件及可选环境变量文件；选择 Git 认证、多个目标节点、已授权镜像仓库凭据、交付策略、轮询间隔、超时、自动回滚和 Webhook。文件路径相对于仓库根目录，禁止绝对路径和越界。认证中心凭据须授权给全部目标节点。新建时输入的项目凭据默认仅归该项目所有，也可在页面中勾选保存到认证中心并授权给所选节点。
+填写项目名称、Git Clone URL、Branch／Tag／Commit、按顺序合并的 Compose 文件及可选环境变量文件；选择 Git 认证、多个目标节点、已授权镜像仓库凭据、交付策略、轮询间隔、超时、自动回滚和 Webhook。也可以先在「认证中心 → Git 平台」连接 **GitHub（GitHub App Manifest 一键只读授权）**、**GitLab（`gitlab.com` 或私有化自部署 `http://`/`https://` Access Token）** 或 **CNB（`api.cnb.cool` Access Token）**，再在新建或设置页切换到「从已连接平台选择」，直接搜索仓库、快捷选择 Branch/Tag 并自动探测仓库中的 Compose 与环境文件。平台连接为纯 Pull GitOps 只读模式，不自动向远端写入 Webhook；若实例与平台不可达，仍可切回「通用 Git 仓库地址」使用原有认证方式。文件路径相对于仓库根目录，禁止绝对路径和越界。认证中心凭据与平台连接均须授权给全部目标节点。新建时输入的项目凭据默认仅归该项目所有，也可在页面中勾选保存到认证中心并授权给所选节点。
 
 「手动环境变量」可在新建或设置页逐项填写名称和值，也可以勾选「空值」。手动值按原文用于 Compose `${VARIABLE}` 插值，优先于所选环境变量文件（未指定文件时仍加载首个 Compose 文件目录的 `.env`）；不会自动注入全部容器。容器需要的变量须显式引用，例如：
 

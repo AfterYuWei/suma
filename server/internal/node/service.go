@@ -396,7 +396,7 @@ func (s *Service) DeleteWithOptions(ctx context.Context, id string, revokeGrants
 		if len(projects) > 0 {
 			return TargetConflict(projects)
 		}
-		for _, grant := range []any{&database.GitCredentialNode{}, &database.RegistryCredentialNode{}, &database.DockerTLSCredentialNode{}} {
+		for _, grant := range []any{&database.GitCredentialNode{}, &database.GitProviderConnectionNode{}, &database.RegistryCredentialNode{}, &database.DockerTLSCredentialNode{}} {
 			if revokeGrants {
 				if err := tx.Where("node_id = ?", id).Delete(grant).Error; err != nil {
 					return err

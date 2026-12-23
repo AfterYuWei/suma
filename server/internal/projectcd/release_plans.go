@@ -40,6 +40,16 @@ func (s *Service) snapshotCredential(ctx context.Context, row database.ProjectCD
 	}
 	repository := value.Repository
 	repository.Authentication.Credential = nil
+	if repository.Authentication.Source == gitrepo.CredentialSourceProvider {
+		if repository.Authentication.ConnectionID == nil || *repository.Authentication.ConnectionID == 0 {
+			return errors.New("Git provider connection is required")
+		}
+		if s.providers == nil {
+			return errors.New("Git provider service is unavailable")
+		}
+		_, err := s.providers.ValidateRepositoryForConnection(ctx, *repository.Authentication.ConnectionID, []string{row.NodeID}, repository.CloneURL)
+		return err
+	}
 	_, _, err := s.credential(ctx, row.NodeID, repository, row.CredentialCiphertext)
 	return err
 }
@@ -47,7 +57,7 @@ func (s *Service) snapshotCredential(ctx context.Context, row database.ProjectCD
 func projectVersion(row database.ProjectCD) string {
 	// Trigger controls have their own optimistic revision. Pausing future checks
 	// must not invalidate a reviewed manual publication or stop admitted work.
-	raw, _ := json.Marshal([]any{row.Enabled, row.RepositoryJSON, row.GitCredentialID, row.CredentialCiphertext, row.EnvironmentCiphertext, row.RegistryCredentialIDsJSON, row.ReconcileMode, row.AutoRollback, row.DeploymentTimeout})
+	raw, _ := json.Marshal([]any{row.Enabled, row.RepositoryJSON, row.GitCredentialID, row.GitConnectionID, row.CredentialCiphertext, row.EnvironmentCiphertext, row.RegistryCredentialIDsJSON, row.ReconcileMode, row.AutoRollback, row.DeploymentTimeout})
 	return deployment.ConfigurationHash(string(raw), nil)
 }
 

@@ -42,7 +42,7 @@ SUMA is a single control plane for multi-node Docker management. Manage Engines 
 
 ### Continuous delivery (CD)
 
-- Connect any HTTPS/SSH Git repository (GitLab, GitHub, or self-hosted); credentials are AES-GCM encrypted at rest
+- Connect GitHub (one-click read-only GitHub App Manifest), GitLab (`gitlab.com` or self-hosted `http://`/`https://` Access Token), and CNB (Access Token) in the Authentication Center to browse repositories, refs, and Compose files in pure pull-based GitOps mode, while retaining generic HTTPS/SSH Git repository authentication with AES-GCM encrypted credentials
 - Webhook triggers: GitHub/GitLab-compatible push headers plus a generic signed fallback; scheduled polling sync also available
 - Every delivery is an immutable Release: exact commit plus a fingerprint of the rendered Compose configuration, fully auditable
 - Delivery modes: observe / confirmed manual publication / automatic, with parallel multi-node deployment and failed-node-only rollback

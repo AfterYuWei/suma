@@ -11,6 +11,9 @@ type ProjectCD struct {
 	Revision                   uint64     `json:"revision"`
 	RepositoryJSON             string     `json:"-"`
 	GitCredentialID            *uint      `json:"-"`
+	GitConnectionID            *uint      `gorm:"index" json:"-"`
+	RemoteRepoID               string     `gorm:"size:128;not null;default:''" json:"-"`
+	RemoteRepoFullName         string     `gorm:"size:256;not null;default:''" json:"-"`
 	CredentialCiphertext       []byte     `json:"-"`
 	EnvironmentCiphertext      []byte     `json:"-"`
 	RegistryCredentialIDsJSON  string     `json:"-"`

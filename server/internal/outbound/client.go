@@ -3,6 +3,8 @@ package outbound
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/http"
@@ -41,6 +43,33 @@ func Client(allowPrivate bool) *http.Client {
 // permission. TLS certificates are always verified, including with HTTP enabled.
 func ModelClient(allowPrivate, allowHTTP bool) *http.Client {
 	return newClient(allowPrivate, allowHTTP, false)
+}
+
+// ClientWithOptions returns a guarded HTTP client supporting explicit private
+// network access, explicit plaintext HTTP (when configured by URL scheme), and
+// an optional custom PEM CA bundle without ever skipping TLS verification.
+func ClientWithOptions(allowPrivate, allowHTTP bool, customCAPEM string) (*http.Client, error) {
+	client := newClient(allowPrivate, allowHTTP, false)
+	trimmed := strings.TrimSpace(customCAPEM)
+	if trimmed == "" {
+		return client, nil
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM([]byte(trimmed)) {
+		return nil, errors.New("custom CA must be a valid PEM certificate")
+	}
+	guarded := client.Transport.(guardedTransport)
+	if guarded.base.TLSClientConfig == nil {
+		guarded.base.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	} else {
+		guarded.base.TLSClientConfig = guarded.base.TLSClientConfig.Clone()
+	}
+	guarded.base.TLSClientConfig.RootCAs = pool
+	client.Transport = guarded
+	return client, nil
 }
 
 func newClient(allowPrivate, allowHTTP, privateHTTPOnly bool) *http.Client {

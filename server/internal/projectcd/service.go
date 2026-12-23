@@ -20,6 +20,7 @@ import (
 	"github.com/suma/suma/server/internal/database"
 	"github.com/suma/suma/server/internal/deployment"
 	gitrepo "github.com/suma/suma/server/internal/git"
+	"github.com/suma/suma/server/internal/gitprovider"
 	"github.com/suma/suma/server/internal/imageupdate"
 	"github.com/suma/suma/server/internal/network"
 	"github.com/suma/suma/server/internal/secret"
@@ -52,6 +53,7 @@ type Service struct {
 	db            *gorm.DB
 	git           gitrepo.Client
 	credentials   *gitrepo.CredentialService
+	providers     *gitprovider.Service
 	registries    *credential.RegistryService
 	runner        *compose.CLIRunner
 	tasks         *task.Service
@@ -62,6 +64,10 @@ type Service struct {
 
 func New(db *gorm.DB, git gitrepo.Client, credentials *gitrepo.CredentialService, registries *credential.RegistryService, runner *compose.CLIRunner, tasks *task.Service, audits *audit.Service, secrets *secret.Store, deps Dependencies) *Service {
 	return &Service{db: db, git: git, credentials: credentials, registries: registries, runner: runner, tasks: tasks, audit: audits, secrets: secrets, deps: deps}
+}
+
+func (s *Service) SetGitProviders(providers *gitprovider.Service) {
+	s.providers = providers
 }
 
 type ConfigureInput struct {
@@ -123,6 +129,7 @@ type snapshot struct {
 	RegistryCredentialIDs []uint
 	DeploymentTimeout     int
 	GitCredentialID       *uint
+	GitConnectionID       *uint
 	CredentialCiphertext  []byte
 	RuntimeIdentity       string
 	Rendered              string
@@ -152,6 +159,18 @@ func (s *Service) Get(ctx context.Context, node, name string) (Configuration, er
 	var repo gitrepo.Repository
 	if err := json.Unmarshal([]byte(row.RepositoryJSON), &repo); err != nil {
 		return Configuration{}, err
+	}
+	if row.GitConnectionID != nil {
+		repo.ConnectionID = row.GitConnectionID
+		repo.RemoteRepoID = row.RemoteRepoID
+		repo.RemoteRepoFullName = row.RemoteRepoFullName
+		repo.Authentication.Source = gitrepo.CredentialSourceProvider
+		repo.Authentication.ConnectionID = row.GitConnectionID
+		if s.providers != nil {
+			if brief, briefErr := s.providers.Brief(ctx, *row.GitConnectionID); briefErr == nil {
+				repo.Authentication.ProviderSummary = brief
+			}
+		}
 	}
 	env, err := deployment.EnvironmentSummary(s.secrets, row.EnvironmentCiphertext)
 	if err != nil {
@@ -215,6 +234,18 @@ func (s *Service) credential(ctx context.Context, node string, repo gitrepo.Repo
 			err = gitrepo.ValidateCredentialTransport(repo.CloneURL, value.AuthType)
 		}
 		return value, encrypted, err
+	case gitrepo.CredentialSourceProvider:
+		if repo.Authentication.ConnectionID == nil || *repo.Authentication.ConnectionID == 0 {
+			return gitrepo.CredentialMaterial{}, nil, errors.New("Git provider connection is required")
+		}
+		if s.providers == nil {
+			return gitrepo.CredentialMaterial{}, nil, errors.New("Git provider service is unavailable")
+		}
+		value, err := s.providers.ResolveCloneCredential(ctx, *repo.Authentication.ConnectionID, []string{node}, repo.CloneURL)
+		if err == nil {
+			err = gitrepo.ValidateCredentialTransportWithOptions(repo.CloneURL, value.AuthType, value.AllowHTTP)
+		}
+		return value, nil, err
 	default:
 		return gitrepo.CredentialMaterial{}, nil, errors.New("invalid Git credential source")
 	}
@@ -247,7 +278,21 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 	if conflicts > 0 {
 		return Configuration{}, errors.New("project belongs to global continuous delivery")
 	}
-	if err := gitrepo.ValidateRepository(input.Repository); err != nil {
+	allowHTTP := false
+	if input.Repository.Authentication.Source == gitrepo.CredentialSourceProvider {
+		if input.Repository.Authentication.ConnectionID == nil || *input.Repository.Authentication.ConnectionID == 0 {
+			return Configuration{}, errors.New("Git provider connection is required")
+		}
+		if s.providers == nil {
+			return Configuration{}, errors.New("Git provider service is unavailable")
+		}
+		var providerErr error
+		allowHTTP, providerErr = s.providers.ValidateRepositoryForConnection(ctx, *input.Repository.Authentication.ConnectionID, []string{node}, input.Repository.CloneURL)
+		if providerErr != nil {
+			return Configuration{}, providerErr
+		}
+	}
+	if err := gitrepo.ValidateRepositoryWithOptions(input.Repository, allowHTTP); err != nil {
 		return Configuration{}, err
 	}
 	if input.SyncIntervalSeconds == 0 {
@@ -283,9 +328,15 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 	if activating && ordinary.Environment != "" && !input.ReviewedEnvironment {
 		return Configuration{}, errors.New("review and import the existing .env before enabling CD mode")
 	}
-	material, encrypted, err := s.credential(ctx, node, input.Repository, row.CredentialCiphertext)
-	if err != nil {
-		return Configuration{}, err
+	var material gitrepo.CredentialMaterial
+	var encrypted []byte
+	if input.Repository.Authentication.Source == gitrepo.CredentialSourceProvider {
+		material = gitrepo.CredentialMaterial{AuthType: gitrepo.AuthHTTPToken, AllowHTTP: allowHTTP}
+	} else {
+		material, encrypted, err = s.credential(ctx, node, input.Repository, row.CredentialCiphertext)
+		if err != nil {
+			return Configuration{}, err
+		}
 	}
 	environment, err := deployment.ConfigureEnvironment(s.secrets, row.EnvironmentCiphertext, input.Environment)
 	if err != nil {
@@ -304,11 +355,17 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 	repository := input.Repository
 	repository.Authentication.Credential = nil
 	repository.Authentication.Summary = nil
+	repository.Authentication.ProviderSummary = nil
 	if repository.Authentication.Source == gitrepo.CredentialSourceProject {
 		repository.Authentication.Summary = &gitrepo.CredentialSummary{Name: "Project Git credential", AuthType: material.AuthType, Username: material.Username}
 	}
 	if repository.Authentication.Source != gitrepo.CredentialSourceCenter {
 		repository.Authentication.CredentialID = nil
+	}
+	if repository.Authentication.Source != gitrepo.CredentialSourceProvider {
+		repository.Authentication.ConnectionID = nil
+		repository.RemoteRepoID = ""
+		repository.RemoteRepoFullName = ""
 	}
 	repository.Authentication.SaveToCenter = false
 	raw, _ := json.Marshal(repository)
@@ -355,6 +412,9 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 	row.Revision++
 	row.RepositoryJSON = string(raw)
 	row.GitCredentialID = repository.Authentication.CredentialID
+	row.GitConnectionID = repository.Authentication.ConnectionID
+	row.RemoteRepoID = repository.RemoteRepoID
+	row.RemoteRepoFullName = repository.RemoteRepoFullName
 	row.CredentialCiphertext = encrypted
 	row.EnvironmentCiphertext = environment
 	row.RegistryCredentialIDsJSON = string(ids)
@@ -736,7 +796,7 @@ func (s *Service) check(ctx context.Context, record *database.ProjectCDRecord, r
 	if err := json.Unmarshal([]byte(row.RegistryCredentialIDsJSON), &ids); err != nil {
 		return err
 	}
-	value := snapshot{Repository: repository, Worktree: revision.WorktreePath, Environment: spec.Environment, RegistryCredentialIDs: ids, DeploymentTimeout: row.DeploymentTimeout, GitCredentialID: row.GitCredentialID, CredentialCiphertext: row.CredentialCiphertext, RuntimeIdentity: target.RuntimeIdentity, Rendered: rendered}
+	value := snapshot{Repository: repository, Worktree: revision.WorktreePath, Environment: spec.Environment, RegistryCredentialIDs: ids, DeploymentTimeout: row.DeploymentTimeout, GitCredentialID: row.GitCredentialID, GitConnectionID: row.GitConnectionID, CredentialCiphertext: row.CredentialCiphertext, RuntimeIdentity: target.RuntimeIdentity, Rendered: rendered}
 	value.AutoRollback = row.AutoRollback
 	cipher, err := s.encrypt(value)
 	if err != nil {

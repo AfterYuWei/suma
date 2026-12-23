@@ -43,6 +43,7 @@ type CredentialMaterial struct {
 	Passphrase string
 	KnownHosts string
 	CustomCA   string
+	AllowHTTP  bool
 }
 
 type CredentialService struct {

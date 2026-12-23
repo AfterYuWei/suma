@@ -34,6 +34,7 @@ type DeliveryRecord struct {
 	NodeIDsJSON               string                       `json:"-"`
 	RegistryCredentialIDsJSON string                       `json:"-"`
 	GitCredentialID           *uint                        `json:"git_credential_id,omitempty"`
+	GitConnectionID           *uint                        `json:"git_connection_id,omitempty"`
 	DeploymentTimeout         int                          `json:"deployment_timeout"`
 	AutoRollback              bool                         `json:"auto_rollback"`
 	StartedAt                 *time.Time                   `json:"started_at,omitempty"`

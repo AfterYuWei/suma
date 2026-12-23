@@ -22,7 +22,7 @@ export function GitConnectionTest({ repository, nodeIDs, projectName, creating, 
   const controller = useRef<AbortController | null>(null)
   const scope = creating ? '' : projectName
   useEffect(() => () => controller.current?.abort(), [scope])
-  const { summary: _summary, save_to_center: _save, ...authentication } = repository.authentication
+  const { summary: _summary, provider_summary: _providerSummary, save_to_center: _save, ...authentication } = repository.authentication
   const input: GitConnectionInput = { repository: { clone_url: repository.clone_url, ref_type: repository.ref_type, ref: repository.ref, authentication }, node_ids: nodeIDs }
   const signature = JSON.stringify({ scope, input })
   const test = useMutation({
@@ -33,7 +33,7 @@ export function GitConnectionTest({ repository, nodeIDs, projectName, creating, 
     },
   })
   const current = test.variables?.signature === signature
-  const missingCredential = authentication.source === 'center' && !authentication.credential_id
+  const missingCredential = (authentication.source === 'center' && !authentication.credential_id) || (authentication.source === 'provider' && !authentication.connection_id)
   return <div className="flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" size="sm" aria-busy={test.isPending} disabled={test.isPending || !input.repository.clone_url || !input.repository.ref || missingCredential} onClick={() => test.mutate({ input, signature })}>

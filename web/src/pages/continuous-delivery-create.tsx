@@ -68,6 +68,7 @@ export function ContinuousDeliveryCreatePage() {
     client.setQueryData(['delivery-configuration', project.name], { ...saved, webhook_secret: undefined })
     void client.invalidateQueries({ queryKey: ['delivery-projects'] })
     void client.invalidateQueries({ queryKey: ['git-credentials'] })
+    void client.invalidateQueries({ queryKey: ['git-provider-connections'] })
     setConfiguration(saved)
     return saved
   }

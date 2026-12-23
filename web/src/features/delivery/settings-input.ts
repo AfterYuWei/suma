@@ -2,6 +2,7 @@ import {queryOptions, type QueryClient} from '@tanstack/react-query'
 import {api} from '../../lib/api'
 import type {DockerNode} from '../../lib/nodes'
 import {choiceDialog, confirmDialog} from '../../stores/dialog'
+import {gitProviderConnectionsQuery} from '../git-providers/queries'
 import type {CDConfigureInput, GitCredential} from './types'
 
 interface RegistryCredential {
@@ -47,9 +48,25 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
   }
   const nodes = client.getQueryData<DockerNode[]>(['nodes'])
   const gitGrants: {credential_id: number; node_ids: string[]}[] = []
+  const providerGrants: {connection_id: number; node_ids: string[]}[] = []
   const registryGrants: {credential_id: number; node_ids: string[]}[] = []
   const details: string[] = []
   const nodeName = (nodeID: string) => nodes?.find(node => node.id === nodeID)?.name || nodeID
+
+  if (authentication.source === 'provider') {
+    if (!authentication.connection_id) {
+      throw new Error(zh ? '请先选择一个已连接的 Git 平台及仓库。' : 'Select a connected Git platform and repository first.')
+    }
+    const connections = await client.fetchQuery({...gitProviderConnectionsQuery, staleTime: 0})
+    const connection = connections.find(row => row.id === authentication.connection_id)
+    if (!connection) throw new Error(zh ? `Git 平台连接 #${authentication.connection_id} 不可用，请重新选择。` : `Git provider connection #${authentication.connection_id} is unavailable. Select another connection.`)
+    const missingNodes = draft.node_ids.filter(nodeID => !connection.authorized_node_ids?.includes(nodeID))
+    if (missingNodes.length) {
+      providerGrants.push({connection_id: connection.id, node_ids: missingNodes})
+      details.push(`${zh ? 'Git 平台连接' : 'Git platform connection'} ${connection.name} → ${missingNodes.map(nodeName).join(zh ? '、' : ', ')}`)
+    }
+    authentication = { source: 'provider', connection_id: authentication.connection_id }
+  }
 
   if (authentication.source === 'center' && authentication.credential_id) {
     const credentials = await client.fetchQuery({...gitCredentialsQuery, staleTime: 0})
@@ -75,7 +92,7 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
     }
   }
 
-  if (gitGrants.length || registryGrants.length) {
+  if (gitGrants.length || providerGrants.length || registryGrants.length) {
     const confirmed = await confirmDialog({
       title: zh ? '为目标节点补充授权？' : 'Grant access to target nodes?',
       description: zh ? '以下凭据缺少目标节点授权。确认后授权立即生效，这些节点上的其他项目也可使用凭据。' : 'The listed nodes need access to these credentials. Grants take effect immediately and also make the credentials available to other projects on those nodes.',
@@ -86,6 +103,10 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
     if (gitGrants.length) {
       await api('/credentials/git/node-grants', {method: 'POST', body: JSON.stringify({grants: gitGrants})})
       void client.invalidateQueries({queryKey: gitCredentialsQuery.queryKey})
+    }
+    if (providerGrants.length) {
+      await api('/git-providers/connections/node-grants', {method: 'POST', body: JSON.stringify({grants: providerGrants})})
+      void client.invalidateQueries({queryKey: gitProviderConnectionsQuery.queryKey})
     }
     if (registryGrants.length) {
       await api('/credentials/registries/node-grants', {method: 'POST', body: JSON.stringify({grants: registryGrants})})

@@ -52,6 +52,7 @@ func (s *Service) prepareFailedRestore(ctx context.Context, project database.Del
 	record.WorktreePath = ""
 	record.RegistryCredentialIDsJSON = "[]"
 	record.GitCredentialID = nil
+	record.GitConnectionID = nil
 	record.FrozenInputCiphertext = nil
 	record.ImagesPinned = true
 	record.AutoRollback = false
