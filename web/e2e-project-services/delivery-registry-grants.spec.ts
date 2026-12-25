@@ -32,18 +32,22 @@ for (const zh of [true, false]) {
     await page.reload()
     await page.getByRole('tab', {name: zh ? '设置' : 'Settings', exact: true}).click()
     const save = page.getByRole('button', {name: zh ? '保存发布设置' : 'Save release settings', exact: true})
-    const credential = page.getByRole('checkbox', {name: /^Private Registry/})
-    const otherNode = page.getByRole('checkbox', {name: /^Other/})
+    const registryTag = page.locator('[data-slot="registry-credential-select"] span').filter({hasText: 'Private Registry'}).first()
+    const targetTrigger = page.getByRole('button', {name: zh ? '目标节点' : 'Target nodes', exact: true})
     const cloneURL = page.getByRole('textbox', {name: 'Git Clone URL'})
     const editedURL = 'https://git.example.test/updated.git'
     const grantHint = zh ? '目标节点待授权' : 'Target node access needed'
-    await expect(credential).toBeChecked()
-    await expect(credential).toHaveAccessibleName(new RegExp(grantHint))
-    await otherNode.uncheck()
-    await expect(credential).toBeChecked()
-    await expect(credential).not.toHaveAccessibleName(new RegExp(grantHint))
-    await otherNode.check()
-    await expect(credential).toBeChecked()
+    await expect(registryTag).toBeVisible()
+    await expect(registryTag).toHaveAttribute('title', new RegExp(grantHint))
+    await targetTrigger.click()
+    await page.getByRole('checkbox', {name: /^Other/}).uncheck()
+    await page.getByRole('button', {name: zh ? '完成' : 'Done', exact: true}).click()
+    await expect(registryTag).toBeVisible()
+    await expect(registryTag).not.toHaveAttribute('title', new RegExp(grantHint))
+    await targetTrigger.click()
+    await page.getByRole('checkbox', {name: /^Other/}).check()
+    await page.getByRole('button', {name: zh ? '完成' : 'Done', exact: true}).click()
+    await expect(registryTag).toBeVisible()
     await cloneURL.fill(editedURL)
     await save.click()
 
@@ -69,7 +73,7 @@ for (const zh of [true, false]) {
     await save.click()
     await grant.click()
     await expect(page.getByText(zh ? '持续交付配置已保存。' : 'Continuous delivery configuration saved.')).toBeVisible()
-    await expect(credential).not.toHaveAccessibleName(new RegExp(grantHint))
+    await expect(registryTag).not.toHaveAttribute('title', new RegExp(grantHint))
     expect(writes).toEqual([expectedGrant, expectedGrant, {path: configurationPath, body: expect.objectContaining({
       node_ids: ['local', 'other'],
       registry_credential_ids: [1],

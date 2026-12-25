@@ -18,6 +18,5 @@ export function TimeZoneField({ value, onChange }: { value: string; onChange: (v
       <InlineHelp label={zh ? '时区' : 'timezone'}>{zh ? '支持 IANA 时区（如 Asia/Shanghai），仅影响界面展示时间。' : 'IANA timezone (e.g. Asia/Shanghai) for UI display times only.'}</InlineHelp>
     </div>
     {!automatic && !validTimeZone(value) && <p role="alert" className="text-xs text-destructive">{zh ? '请输入有效的 IANA 时区。' : 'Enter a valid IANA timezone.'}</p>}
-    {automatic && <p className="text-xs text-muted-foreground">{zh ? '跟随当前设备' : 'Following this device'}</p>}
   </div>
 }

@@ -3,6 +3,8 @@ import { NotificationSettings } from '../features/notifications/notification-set
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
+import { validBrowserOrigin } from '../features/settings/browser-origin'
+import { BrowserOriginField } from '../features/settings/browser-origin-field'
 import { TimeZoneField } from '../features/settings/time-zone-field'
 import { validTimeZone } from '../lib/date-time'
 import { StorageCleanup } from '../features/cleanup/storage-cleanup'
@@ -25,6 +27,7 @@ import { ResourceFrame } from './images'
 
 const sections: [TranslationKey, [string, TranslationKey][]][] = [
   ['general', [['general.server_name', 'serverName'], ['general.timezone', 'timezone']]],
+  ['security', [['security.browser_origin', 'browserOrigin']]],
   ['compose', [['docker.compose_command', 'composeCommand']]],
   ['storage', [['storage.compose_root', 'composeRoot'], ['storage.data_root', 'dataRoot'], ['storage.backup_root', 'backupRoot']]],
   ['registry', [['registry.default', 'defaultRegistry']]],
@@ -54,6 +57,7 @@ function GeneralSettings() {
     mutationFn: (values: Record<string, string>) => api<Record<string, string>>('/settings', { method: 'PUT', body: JSON.stringify(values) }),
     onSuccess: (saved) => {
       client.setQueryData(['settings'], saved)
+      setValues(saved)
       void client.invalidateQueries({ queryKey: ['settings'] })
       toast.success(t('settingsSaved'))
     },
@@ -73,7 +77,16 @@ function GeneralSettings() {
   if (!values) return <LoadingState label={t('loading')} rows={6} />
   const update = (key: string, value: string) => setValues((previous) => previous ? { ...previous, [key]: value } : previous)
   const timezoneInvalid = values['general.timezone'] !== 'system' && !validTimeZone(values['general.timezone'] || '')
-  const submit = () => !timezoneInvalid && save.mutate(Object.fromEntries(Object.entries(values).filter(([key]) => !key.startsWith('security.'))))
+  const originInvalid = !validBrowserOrigin(values['security.browser_origin'] || '')
+  const submit = () => {
+    if (timezoneInvalid || originInvalid) return
+    const payload = Object.fromEntries(
+      Object.entries(values)
+        .filter(([key]) => !key.startsWith('security.') || key === 'security.browser_origin')
+        .map(([key, value]) => [key, key === 'security.browser_origin' ? value.trim() : value]),
+    )
+    save.mutate(payload)
+  }
 
   return <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-8">
       <section className="flex w-full flex-col gap-4">
@@ -113,20 +126,24 @@ function GeneralSettings() {
           <section key={section} className="flex w-full flex-col gap-4">
             <div className="flex items-center gap-1">
               <h3 className="text-sm font-medium">{t(section)}</h3>
-              {section === 'general' && <InlineHelp label={t('security')}>{t('automaticSecurity')}</InlineHelp>}
+              {section === 'security' && <InlineHelp label={t('security')}>{t('automaticSecurity')}</InlineHelp>}
             </div>
-            <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+            <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-2">
               {fields.map(([key, label]) => (
-                <div key={key} className="grid gap-1.5">
+                <div key={key} className="flex flex-col gap-1.5">
                   <Label htmlFor={`settings-${key}`}>{t(label)}</Label>
-                  {key === 'general.timezone' ? <TimeZoneField value={values[key] || 'system'} onChange={value => update(key, value)} /> : <Input id={`settings-${key}`} value={values[key] ?? ''} onChange={(event) => update(key, event.target.value)} />}
+                  {key === 'general.timezone'
+                    ? <TimeZoneField value={values[key] || 'system'} onChange={value => update(key, value)} />
+                    : key === 'security.browser_origin'
+                      ? <BrowserOriginField value={values[key] ?? ''} onChange={value => update(key, value)} />
+                      : <Input id={`settings-${key}`} value={values[key] ?? ''} onChange={(event) => update(key, event.target.value)} />}
                 </div>
               ))}
             </div>
           </section>
         ))}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={save.isPending || timezoneInvalid}>{save.isPending ? <Spinner className="size-4" /> : <Save className="size-4" />}{t('saveChanges')}</Button>
+          <Button type="submit" disabled={save.isPending || timezoneInvalid || originInvalid}>{save.isPending ? <Spinner className="size-4" /> : <Save className="size-4" />}{t('saveChanges')}</Button>
           {save.isError && <span className="text-sm text-destructive">{save.error.message}</span>}
         </div>
       </form>

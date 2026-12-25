@@ -625,7 +625,7 @@ for (const width of [390, 1440, 1870]) for (const language of ['zh-CN', 'en-US']
 test('monitoring history queries without live container reads and compares selected instances', async ({ page }) => {
   const state = await setup(page)
   await page.goto('/monitoring-history')
-  await expect(page.getByRole('heading', { name: 'Monitoring history', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Monitoring History', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'suma', exact: true })).toHaveCount(2)
   expect(state.calls.filter(call => /nodes\/[^/]+\/containers/.test(call))).toHaveLength(0)
   await page.getByRole('checkbox', { name: 'Select historical instance suma', exact: true }).first().check()

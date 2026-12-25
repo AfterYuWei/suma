@@ -124,7 +124,7 @@ test('batch history opens its own records without changing the selected node',as
  await batch.locator('summary').click()
  await batch.getByRole('button',{name:'Open delivery project',exact:true}).click()
  await expect(page).toHaveURL(/\/continuous-delivery\/batch-app\?view=records$/)
- await expect(page.getByRole('tab',{name:'Publications',exact:true})).toHaveAttribute('aria-selected','true')
+ await expect(page.getByRole('tab',{name:'Releases',exact:true})).toHaveAttribute('aria-selected','true')
  expect(await page.evaluate(()=>localStorage.getItem('suma-node'))).toBe('local')
  expect(writes).toEqual([])
 })

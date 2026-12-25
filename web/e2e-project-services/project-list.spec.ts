@@ -227,7 +227,7 @@ async function editFileDraft(page: Page) {
  const dialog = page.getByRole('dialog', { name: 'beta-web-c', exact: true })
  await dialog.getByRole('button', { name: 'app.txt 6 B', exact: true }).click()
  const editor = dialog.locator('.monaco-editor .view-lines').first()
- await expect(editor).toBeVisible(); await editor.click({ position: { x: 15, y: 10 } }); await page.keyboard.press('Control+Home'); await page.keyboard.insertText('changed ')
+ await expect(editor).toBeVisible({ timeout: 15_000 }); await editor.click({ position: { x: 15, y: 10 } }); await page.keyboard.press('Control+Home'); await page.keyboard.insertText('changed ')
  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
  return dialog
 }

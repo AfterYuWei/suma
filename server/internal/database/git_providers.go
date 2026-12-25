@@ -8,7 +8,7 @@ type GitProviderApp struct {
 	Name                 string    `gorm:"size:128;not null" json:"name"`
 	AppID                int64     `gorm:"not null" json:"app_id"`
 	Slug                 string    `gorm:"size:128;not null;default:''" json:"slug"`
-	HTMLURL              string    `gorm:"not null;default:''" json:"html_url"`
+	HTMLURL              string    `gorm:"column:html_url;not null;default:''" json:"html_url"`
 	OwnerLogin           string    `gorm:"size:128;not null;default:''" json:"owner_login"`
 	OwnerType            string    `gorm:"size:32;not null;default:''" json:"owner_type"`
 	PrivateKeyCiphertext []byte    `json:"-"`
@@ -55,8 +55,10 @@ type GitProviderOAuthState struct {
 	AppRecordID           *uint      `gorm:""`
 	ConnectionName        string     `gorm:"size:128;not null;default:''"`
 	TargetOrg             string     `gorm:"size:128;not null;default:''"`
-	AuthorizedNodeIDsJSON string     `gorm:"not null;default:'[]'"`
+	AuthorizedNodeIDsJSON string     `gorm:"column:authorized_node_ids_json;not null;default:'[]'"`
 	ExpiresAt             time.Time  `gorm:"not null"`
 	ConsumedAt            *time.Time `gorm:""`
 	CreatedAt             time.Time  `gorm:"not null"`
 }
+
+func (GitProviderOAuthState) TableName() string { return "git_provider_oauth_states" }

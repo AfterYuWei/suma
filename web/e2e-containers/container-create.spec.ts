@@ -112,7 +112,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
     await expect(restart).toContainText(zh ? '失败时重启' : 'On failure')
     await checkMenu(zh ? '重启策略' : 'Restart policy', zh ? '失败时重启' : 'On failure', 'restart')
     await checkMenu(zh ? '当前 Docker 节点' : 'Current Docker node')
-    await checkMenu(zh ? '节点分组筛选' : 'Node group filter', zh ? '全部分组' : 'All groups', 'group', 144)
+    await checkMenu(zh ? '节点分组筛选' : 'Node group filter', zh ? '全部分组' : 'All groups', 'group', 160)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   })
 }

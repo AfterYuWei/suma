@@ -518,13 +518,18 @@ function CreateProviderDialog({
               <>
                 <div className="rounded-lg bg-muted/25 p-3 text-xs text-muted-foreground">
                   {zh
-                    ? '通过 CNB OpenAPI（https://api.cnb.cool）读取账号下仓库、分支与 Compose 文件。请在 CNB「个人设置 → 访问令牌」生成具备代码只读权限的令牌。'
-                    : 'Uses CNB OpenAPI (https://api.cnb.cool) to browse repositories, refs, and Compose files. Generate a read-only access token in CNB personal settings.'}
+                    ? '通过 CNB OpenAPI（https://api.cnb.cool）读取账号下仓库、分支与 Compose 文件。请在 CNB「个人设置 → 访问令牌」勾选只读权限：account-profile、account-engage、repo-basic-info、repo-code（如需读取 Tag，再勾选 repo-release）。'
+                    : 'Uses CNB OpenAPI (https://api.cnb.cool) to browse repositories, refs, and Compose files. In CNB personal settings, grant read-only scopes: account-profile, account-engage, repo-basic-info, and repo-code (add repo-release for tags).'}
                 </div>
                 <FormField label={zh ? '连接名称' : 'Connection name'}>
                   <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="CNB" />
                 </FormField>
-                <FormField label="Access Token" hint={zh ? '仅需仓库只读权限。拉取代码时自动使用 cnb 用户名认证。' : 'Read-only repository scope required. Clones automatically authenticate with the cnb username.'}>
+                <FormField
+                  label="Access Token"
+                  hint={zh
+                    ? '需勾选只读权限：account-profile、account-engage、repo-basic-info、repo-code（可选 repo-release 用于读取 Tag）。拉取代码时自动使用 cnb 用户名认证。'
+                    : 'Requires read-only scopes: account-profile, account-engage, repo-basic-info, and repo-code (optional repo-release for tags). Clones automatically authenticate with the cnb username.'}
+                >
                   <div className="flex flex-col gap-2">
                     <Input type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} placeholder="CNB Access Token" />
                     <Button
@@ -690,7 +695,18 @@ function EditProviderDialog({
             )}
 
             {(isGitLab || connection.provider_type === 'cnb') && (
-              <FormField label="Access Token" hint={zh ? '留空保留原令牌；填写新令牌将在保存前重新校验连通性。' : 'Leave empty to preserve; a new token is verified before saving.'}>
+              <FormField
+                label="Access Token"
+                hint={
+                  connection.provider_type === 'cnb'
+                    ? (zh
+                      ? '留空保留原令牌；填写新令牌将在保存前重新校验连通性。需只读权限：account-profile、account-engage、repo-basic-info、repo-code（可选 repo-release）。'
+                      : 'Leave empty to preserve; a new token is verified before saving. Requires read-only scopes: account-profile, account-engage, repo-basic-info, and repo-code (optional repo-release).')
+                    : (zh
+                      ? '留空保留原令牌；填写新令牌将在保存前重新校验连通性。'
+                      : 'Leave empty to preserve; a new token is verified before saving.')
+                }
+              >
                 <Input type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} />
               </FormField>
             )}

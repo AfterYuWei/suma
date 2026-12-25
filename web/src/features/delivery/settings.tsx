@@ -505,7 +505,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
               </div>
               <div className="space-y-3 rounded-lg bg-muted/25 p-3">
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-medium text-foreground">{zh ? '平台认证' : 'Platform authentication'}</span>
+                  <h4 className="text-xs font-medium text-foreground">{zh ? '平台认证' : 'Platform authentication'}</h4>
                   <InlineHelp label={zh ? '平台认证' : 'Platform authentication'}>{zh ? '使用所选 Git 平台连接的只读凭据拉取代码；若目标节点缺少授权，保存前将提示确认补充授权。' : 'Uses read-only credentials from the selected Git platform connection; missing node grants are confirmed before saving.'}</InlineHelp>
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -545,7 +545,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
           </div>
           <div className="space-y-3 rounded-lg bg-muted/25 p-3">
             <div className="flex items-center gap-1">
-              <span className="text-xs font-medium text-foreground">{zh ? 'Git 认证' : 'Git authentication'}</span>
+              <h4 className="text-xs font-medium text-foreground">{zh ? 'Git 认证' : 'Git authentication'}</h4>
               <InlineHelp label={zh ? 'Git 认证' : 'Git authentication'}>{zh ? '凭据独立加密保存。公开仓库可选「无需认证」；目标节点缺少授权时，保存前将提示确认。' : 'Credentials are stored separately and encrypted. Choose no authentication for public repos; missing node grants can be confirmed on save.'}</InlineHelp>
             </div>
             <CredentialSelector zh={zh} nodeIDs={draft.node_ids} value={draft.repository.authentication} onChange={(value) => updateRepository('authentication', value)} creating={creating} />
@@ -577,7 +577,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       {deploymentExtra}
       <div className="space-y-2.5 rounded-lg bg-muted/25 p-3">
         <div className="flex items-center gap-1">
-          <span className="text-xs font-medium text-foreground">{zh ? '手动环境变量' : 'Manual environment variables'}</span>
+          <h4 className="text-xs font-medium text-foreground">{zh ? '手动环境变量' : 'Manual environment variables'}</h4>
           <InlineHelp label={zh ? '手动环境变量' : 'manual environment variables'}>{zh ? '用于 Compose ${VARIABLE} 插值，覆盖环境文件中的同名值；加密保存并默认隐藏，保存后同步发布生效。' : 'Overrides matching values from the environment file for Compose ${VARIABLE} interpolation. Encrypted and hidden by default; sync and deploy after saving.'}</InlineHelp>
         </div>
         <EnvironmentFields variables={draft.environment ?? []} onChange={environment => setDraft(current => ({ ...current, environment }))} zh={zh} {...environmentValues} />
@@ -595,7 +595,7 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
     >
       {!fixedNodeID && (
         <div className="space-y-2">
-          <Label>{zh ? '目标节点' : 'Target nodes'}</Label>
+          <h4 className="text-sm font-medium leading-none">{zh ? '目标节点' : 'Target nodes'}</h4>
           {nodes.isError && <p role="alert" className="text-xs text-destructive">{nodes.error.message}</p>}
           <TargetSelector nodes={nodes.data || []} value={draft.node_ids} zh={zh} onChange={(node_ids) => setDraft((current) => ({ ...current, node_ids }))} />
         </div>

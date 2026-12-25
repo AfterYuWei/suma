@@ -65,7 +65,7 @@ test('existing project tests the edited credential without saving configuration'
   const original = await url.inputValue()
   await url.fill('https://cnb.cool/team/repo')
   await page.getByRole('combobox', { name: 'Authentication source', exact: true }).click()
-  await page.getByRole('option', { name: 'Use a project credential', exact: true }).click()
+  await page.getByRole('option', { name: 'Project-specific credential', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('draft')
   await page.getByLabel('Token', { exact: true }).fill('private-draft-token')
   await page.getByRole('button', { name: 'Test connection', exact: true }).click()

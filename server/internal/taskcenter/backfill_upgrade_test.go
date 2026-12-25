@@ -114,7 +114,10 @@ func businessUpgradeFixture(t *testing.T, beforeUpgrade func(*testing.T, string,
 		t.Helper()
 		projection := "to_jsonb(t)"
 		if table == "delivery_projects" {
-			projection += " - 'initial_application_required'"
+			projection += " - 'initial_application_required' - 'git_connection_id' - 'remote_repo_id' - 'remote_repo_full_name'"
+		}
+		if table == "project_cds" {
+			projection += " - 'git_connection_id' - 'remote_repo_id' - 'remote_repo_full_name'"
 		}
 		if table == "project_cd_records" {
 			projection += " - 'images_pinned'"

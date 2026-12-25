@@ -423,7 +423,7 @@ const tlsCredentials = [
   { id: 2, name: 'Archive Cluster mTLS', fingerprint: 'SHA256:38:C0:11:AB:9E', authorized_node_ids: ['node-retired'], created_at: earlier, updated_at: now },
 ]
 
-const settings = { 'general.server_name': 'SUMA Demo', 'general.timezone': sessionStorage.getItem('suma-demo-timezone') || 'system', 'docker.compose_command': 'docker compose', 'storage.compose_root': '/data/compose', 'storage.data_root': '/data', 'storage.backup_root': '/data/backups', 'security.browser_origin': '', 'security.trusted_proxies': '', 'registry.default': 'ghcr.io' }
+const settings = { 'general.server_name': 'SUMA Demo', 'general.timezone': sessionStorage.getItem('suma-demo-timezone') || 'system', 'docker.compose_command': 'docker compose', 'storage.compose_root': '/data/compose', 'storage.data_root': '/data', 'storage.backup_root': '/data/backups', 'security.browser_origin': sessionStorage.getItem('suma-demo-browser-origin') || '', 'security.trusted_proxies': '', 'registry.default': 'ghcr.io' }
 
 const clone = <T,>(value: T): T => structuredClone(value)
 const parseBody = (init?: RequestInit): Record<string, unknown> => {
@@ -1040,10 +1040,16 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
   if (pathname === '/settings' && method === 'GET') return clone(settings) as T
   if (pathname === '/settings' && method === 'PUT') {
     if ('general.timezone' in body && (typeof body['general.timezone'] !== 'string' || (body['general.timezone'] !== 'system' && !validTimeZone(body['general.timezone'])))) throw new ApiError('Invalid timezone', 400, 400)
+    if ('security.browser_origin' in body) {
+      const origin = typeof body['security.browser_origin'] === 'string' ? body['security.browser_origin'].trim() : ''
+      if (origin && typeof location !== 'undefined' && origin !== location.origin) throw new ApiError('Browser origin must match the current page origin', 19004, 400)
+      body['security.browser_origin'] = origin
+    }
     for (const [key, value] of Object.entries(body)) {
       if (key in settings && typeof value === 'string') (settings as Record<string, string>)[key] = value
     }
     sessionStorage.setItem('suma-demo-timezone', settings['general.timezone'])
+    sessionStorage.setItem('suma-demo-browser-origin', settings['security.browser_origin'])
     return clone(settings) as T
   }
 

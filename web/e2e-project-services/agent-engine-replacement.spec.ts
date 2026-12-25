@@ -61,9 +61,9 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
       ? page.locator('article').filter({ hasText: 'HuaWeiCloud' })
       : page.getByRole('row', { name: /HuaWeiCloud/ })
     await expect(container).toBeVisible()
-    await container.getByRole('button', { name: zh ? '换机重连' : 'Re-pair', exact: true }).click()
+    await container.getByRole('button', { name: zh ? '重新配对' : 'Re-pair', exact: true }).click()
 
-    const confirm = page.getByRole('dialog', { name: zh ? '重新配对 / 换机重连 HuaWeiCloud？' : 'Re-pair / replace host for HuaWeiCloud?' })
+    const confirm = page.getByRole('dialog', { name: zh ? '重新配对 / 更换主机：HuaWeiCloud？' : 'Re-pair / replace host for HuaWeiCloud?' })
     await expect(confirm).toContainText(zh ? '其他机器再次调用无效' : 'other hosts cannot reuse it')
     await confirm.getByRole('button', { name: zh ? '生成新令牌' : 'Generate new token', exact: true }).click()
 
@@ -81,7 +81,7 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
     cloud.agent_connected_at = new Date().toISOString()
     cloud.agent_enrollment!.consumed_at = new Date().toISOString()
 
-    await expect(pairing).toContainText(zh ? 'Agent 已无感上线' : 'Agent is online')
+    await expect(pairing).toContainText(zh ? 'Agent 已上线' : 'Agent is online')
     await expect(pairing).toContainText(zh ? '查看此节点项目' : 'View projects')
     await pairing.getByRole('button', { name: zh ? '完成' : 'Done', exact: true }).click()
     await expect(pairing).toBeHidden()

@@ -6,7 +6,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
   test(`restore a successful publication ${language} ${theme} ${width}`, async ({page}, testInfo) => {
     const state = await setupReleaseFlow(page, {language, theme, width})
     const zh = language === 'zh-CN'
-    await page.getByRole('tab', {name: zh ? '发布记录' : 'Publications', exact: true}).click()
+    await page.getByRole('tab', {name: zh ? '发布记录' : 'Releases', exact: true}).click()
     const record = page.locator('details').filter({has: page.locator('summary').filter({hasText: '#184'})}).first()
     await record.locator('summary').first().click()
     await record.getByRole('button', {name: zh ? '恢复到此版本' : 'Restore this version', exact: true}).click()

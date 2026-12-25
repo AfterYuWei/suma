@@ -16,7 +16,7 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
     await page.goto('/settings')
     const zone = page.getByLabel(zh ? '时区' : 'Timezone', { exact: true })
     await expect(zone).toHaveValue('America/Los_Angeles')
-    await expect(page.getByText(zh ? '跟随当前设备' : 'Following this device', { exact: true })).toBeVisible()
+    await expect(page.getByText(zh ? '跟随当前设备' : 'Following this device', { exact: true })).toHaveCount(0)
     await zone.fill('Not/AZone')
     await expect(page.getByRole('button', { name: zh ? '保存更改' : 'Save changes', exact: true })).toBeDisabled()
     await expect(page.getByRole('alert')).toContainText(zh ? '有效的 IANA 时区' : 'valid IANA timezone')
@@ -30,10 +30,10 @@ for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']
     const expected = await page.evaluate(async language => {
       // @ts-expect-error Vite serves source imports in the browser.
       const { api } = await import('/src/lib/api.ts')
-      const records = await api('/task-center/records?scope=node&node_id=local&status=finished')
+      const records = await api('/task-center/records?scope=all&status=finished')
       return new Intl.DateTimeFormat(language, { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(new Date(records.items[0].created_at))
     }, language)
-    await expect(page.getByRole('cell', { name: expected, exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('cell').filter({ hasText: expected }).first()).toBeVisible()
     await page.goto('/settings#cleanup')
     await page.getByRole('button', { name: zh ? 'homelab-01 操作' : 'homelab-01 actions', exact: true }).click()
     await expect(page.getByRole('menuitem', { name: zh ? '配置／预览／历史' : 'Configure / preview / history', exact: true })).toHaveCount(0)

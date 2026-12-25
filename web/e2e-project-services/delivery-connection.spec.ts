@@ -36,7 +36,7 @@ test('connection request uses draft username, hides stale results and preserves 
   const url = page.getByLabel('Git Clone URL', { exact: true })
   await url.fill('https://git.example.test/team/repo')
   await page.getByRole('combobox', { name: 'Authentication source', exact: true }).click()
-  await page.getByRole('option', { name: 'Use a project credential', exact: true }).click()
+  await page.getByRole('option', { name: 'Project-specific credential', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('draft')
   const username = page.getByLabel('Username (optional)', { exact: true })
   await username.fill('my-explicit-username')

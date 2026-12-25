@@ -76,7 +76,7 @@ for (const width of [390, 1440]) for (const language of ['en-US', 'zh-CN']) for 
   await expect(sheet.locator('pre').first()).toContainText('im:message.group_at_msg:readonly')
   await sheet.getByText(zh ? '飞书平台配置说明' : 'Feishu platform setup', { exact: true }).click()
   await sheet.getByText(zh ? '高级选项' : 'Advanced options', { exact: true }).click()
-  await sheet.getByLabel(zh ? '手填会话 ID' : 'Manual chat ID', { exact: true }).fill('oc_manual')
+  await sheet.getByLabel(zh ? '手动填写会话 ID' : 'Manual chat ID', { exact: true }).fill('oc_manual')
   await sheet.getByLabel(zh ? '会话备注（可选）' : 'Recipient name (optional)', { exact: true }).fill(zh ? '值班群' : 'On-call group')
   await sheet.getByRole('button', { name: zh ? '添加接收目标' : 'Add recipient', exact: true }).click()
   await expect(sheet.getByRole('checkbox', { name: zh ? '值班群' : 'On-call group', exact: true })).toBeChecked()

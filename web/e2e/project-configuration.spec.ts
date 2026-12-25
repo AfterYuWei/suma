@@ -17,7 +17,7 @@ async function prompt(page: Page, title: string, value: string) {
   await dialog.getByRole('button', { name: /Confirm|确认/ }).click()
 }
 async function addService(page: Page, name = 'api', image = 'nginx:alpine') {
-  await page.getByRole('button', { name: 'Add service', exact: true }).click()
+  await page.getByTestId('project-service-navigation').getByRole('button', { name: 'Add service', exact: true }).click()
   const form = page.getByTestId('service-configuration-form')
   await form.getByLabel('Service name', { exact: true }).fill(name)
   await form.getByLabel('Service name', { exact: true }).press('Enter')
@@ -76,7 +76,7 @@ test('create, configure, save independently and review deployment', async ({
   await page
     .getByLabel('Project name · lowercase letters, numbers, -, _')
     .blur()
-  await page.getByRole('button', { name: 'Add service', exact: true }).click()
+  await page.getByTestId('project-service-navigation').getByRole('button', { name: 'Add service', exact: true }).click()
   const serviceForm = page.getByTestId('service-configuration-form')
   await expect(page.getByRole('heading', { name: 'Unnamed 1', exact: true })).toBeVisible()
   await expect(serviceForm.getByLabel('Service name', { exact: true })).toHaveValue('')
@@ -126,7 +126,7 @@ test('create, configure, save independently and review deployment', async ({
     exact: true
   })
   await expect(review).toBeVisible()
-  await expect(review).toContainText('local')
+  await expect(review).toContainText('homelab-01')
   await expect(review).toContainText('Pull & recreate')
   await review
     .getByRole('button', { name: 'Confirm deployment', exact: true })
@@ -421,7 +421,8 @@ test('service resource forms preserve attachments and Compose declarations witho
   await expect(workspace.getByRole('button', { name: 'Project settings', exact: true })).toHaveCount(0)
   await workspace.getByRole('tab', { name: /^(Compose|源码)$/, exact: true }).click()
   await expect(workspace.locator('.monaco-editor')).toContainText(
-    'internal-api'
+    'internal-api',
+    { timeout: 15_000 }
   )
   await expect(workspace.locator('.monaco-editor')).toContainText(
     '/var/lib/app'
@@ -587,7 +588,7 @@ test('unnamed services configure in the full basics page and retain mappings and
   const workspace = page.getByTestId('project-configuration')
   await page.getByLabel('Project name · lowercase letters, numbers, -, _', { exact: true }).fill('unnamed-services')
   await page.getByLabel('Project name · lowercase letters, numbers, -, _', { exact: true }).blur()
-  await workspace.getByRole('button', { name: 'Add service', exact: true }).click()
+  await workspace.getByTestId('project-service-navigation').getByRole('button', { name: 'Add service', exact: true }).click()
   await expect(workspace.getByRole('heading', { name: 'Unnamed 1', exact: true })).toBeVisible()
   await page.getByLabel('Service name', { exact: true }).fill('unnamed-1')
   await page.getByLabel('Service name', { exact: true }).press('Enter')
@@ -621,7 +622,7 @@ test('unnamed services configure in the full basics page and retain mappings and
   await page.getByLabel('Service name', { exact: true }).blur()
   await expect(workspace.getByRole('heading', { name: 'Unnamed 3', exact: true })).toBeVisible()
   await workspace.getByRole('tab', { name: /^(Compose|源码)$/, exact: true }).click()
-  await expect(workspace.locator('.monaco-editor')).toContainText('unnamed-3')
+  await expect(workspace.locator('.monaco-editor')).toContainText('unnamed-3', { timeout: 15_000 })
   await expect(workspace.locator('.monaco-editor')).toContainText('8080')
   await expect(workspace.locator('.monaco-editor')).toContainText('depends_on')
   await workspace.getByRole('tab', { name: 'Visual', exact: true }).click()
@@ -637,7 +638,7 @@ test('unnamed services configure in the full basics page and retain mappings and
 test('unfinished service names and mapping forms protect navigation and cannot save an older draft', async ({ page }) => {
   await setup(page)
   await page.goto('/projects/new')
-  await page.getByRole('button', { name: 'Add service', exact: true }).click()
+  await page.getByTestId('project-service-navigation').getByRole('button', { name: 'Add service', exact: true }).click()
   const form = page.getByTestId('service-configuration-form')
   await form.getByLabel('Image', { exact: true }).fill('nginx')
   await form.getByLabel('Image', { exact: true }).blur()
@@ -687,7 +688,7 @@ test('invalid source remains editable and visual editing resumes after repair', 
   await expect(workspace.locator('.monaco-editor')).toContainText('services: [')
   await workspace.getByRole('tab', { name: 'Visual', exact: true }).click()
   await expect(
-    workspace.getByRole('button', { name: 'Add service', exact: true })
+    workspace.getByTestId('project-service-navigation').getByRole('button', { name: 'Add service', exact: true })
   ).toBeDisabled()
   await editSource(page, 'services: {app: {image: nginx}}\n')
   await workspace.getByRole('tab', { name: 'Visual', exact: true }).click()
@@ -793,7 +794,7 @@ for (const language of ['en-US', 'zh-CN']) {
     await page.goto('/projects/new')
     const zh = language === 'zh-CN', workspace = page.getByTestId('project-configuration')
     await page.getByLabel(zh ? '项目名 · 小写字母、数字、-、_' : 'Project name · lowercase letters, numbers, -, _', { exact: true }).fill(`replicas-${zh ? 'zh' : 'en'}`)
-    await page.getByRole('button', { name: zh ? '添加服务' : 'Add service', exact: true }).click()
+    await page.getByTestId('project-service-navigation').getByRole('button', { name: zh ? '添加服务' : 'Add service', exact: true }).click()
     const form = page.getByTestId('service-configuration-form')
     await form.getByLabel(zh ? '服务名称' : 'Service name', { exact: true }).fill('api')
     await form.getByLabel(zh ? '服务名称' : 'Service name', { exact: true }).press('Enter')

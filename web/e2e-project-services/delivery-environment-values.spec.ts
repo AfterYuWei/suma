@@ -54,7 +54,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
     const settings = page.getByRole('tab', { name: zh ? '设置' : 'Settings', exact: true })
     await settings.click()
     const form = page.getByRole('form', { name: zh ? '交付项目配置' : 'Delivery project configuration', exact: true })
-    const helpName = zh ? '手动环境变量说明' : 'About Manual environment variables'
+    const helpName = zh ? '手动环境变量说明' : 'About manual environment variables'
     const helpTrigger = form.getByRole('button', { name: helpName, exact: true })
     const help = page.getByRole('dialog', { name: helpName, exact: true })
     await expect(help).toHaveCount(0)
