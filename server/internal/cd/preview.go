@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"sort"
 
 	"github.com/suma/suma/server/internal/database"
@@ -46,7 +44,7 @@ func (s *Service) Preview(ctx context.Context, name, nodeID string) (Preview, er
 	envCiphertext := release.EnvironmentCiphertext
 	worktree := release.WorktreePath
 	composeFilesJSON := release.ComposeFilesJSON
-	envFile := release.EnvironmentFile
+	envFiles := decodeEnvironmentFiles(release.EnvironmentFilesJSON, release.EnvironmentFile)
 	if record != nil {
 		envCiphertext = record.EnvironmentCiphertext
 		if record.WorktreePath != "" {
@@ -55,8 +53,9 @@ func (s *Service) Preview(ctx context.Context, name, nodeID string) (Preview, er
 		if record.ComposeFilesJSON != "" {
 			composeFilesJSON = record.ComposeFilesJSON
 		}
-		if record.WorktreePath != "" || record.EnvironmentFile != "" {
-			envFile = record.EnvironmentFile
+		recordEnvFiles := decodeEnvironmentFiles(record.EnvironmentFilesJSON, record.EnvironmentFile)
+		if record.WorktreePath != "" || len(recordEnvFiles) > 0 {
+			envFiles = recordEnvFiles
 		}
 	}
 
@@ -110,7 +109,7 @@ func (s *Service) Preview(ctx context.Context, name, nodeID string) (Preview, er
 
 	var worktreeErr error
 	if worktree != "" && len(composeFiles) > 0 {
-		spec, err := deployment.ResolveSpec(runtimeName(project), worktree, composeFiles, envFile)
+		spec, err := deployment.ResolveSpec(runtimeName(project), worktree, composeFiles, envFiles...)
 		if err != nil {
 			worktreeErr = err
 		} else if err := deployment.ValidateComposeSources(spec, worktree); err != nil {
@@ -129,13 +128,9 @@ func (s *Service) Preview(ctx context.Context, name, nodeID string) (Preview, er
 				})
 			}
 			if worktreeErr == nil {
-				envPath := filepath.Join(spec.ProjectDir, ".env")
-				if len(spec.EnvFiles) > 0 {
-					envPath = spec.EnvFiles[0]
-				}
-				if raw, err := deployment.ReadDeploymentFile(envPath); err == nil {
-					result.RepositoryEnvironment = string(raw)
-				} else if !os.IsNotExist(err) {
+				if envContent, err := deployment.ReadRepositoryEnvironment(spec, envFiles); err == nil {
+					result.RepositoryEnvironment = envContent
+				} else {
 					worktreeErr = err
 				}
 			}

@@ -31,6 +31,7 @@ export interface GitRepositoryConfiguration {
   authentication: GitAuthentication
   compose_files: string[]
   environment_file: string
+  environment_files?: string[]
 }
 
 export interface GitConnectionInput {
@@ -222,9 +223,22 @@ export const defaultRepository = (): GitRepositoryConfiguration => ({
   authentication: { source: 'none' },
   compose_files: ['compose.yml'],
   environment_file: '',
+  environment_files: [],
 })
 
+export function repositoryEnvironmentFiles(
+  repository?: Pick<GitRepositoryConfiguration, 'environment_file' | 'environment_files'>,
+): string[] {
+  if (!repository) return []
+  if (Array.isArray(repository.environment_files) && repository.environment_files.length > 0) {
+    return repository.environment_files.map((item) => item.trim()).filter(Boolean)
+  }
+  const single = repository.environment_file?.trim() || ''
+  return single ? [single] : []
+}
+
 export function normalizedCDConfiguration(configuration: CDConfiguration): CDConfiguration {
+  const envFiles = repositoryEnvironmentFiles(configuration.repository)
   return {
     ...configuration,
     environment: configuration.environment ?? [],
@@ -235,6 +249,8 @@ export function normalizedCDConfiguration(configuration: CDConfiguration): CDCon
       ...configuration.repository,
       authentication: configuration.repository?.authentication || { source: 'none' },
       compose_files: configuration.repository?.compose_files?.length ? configuration.repository.compose_files : ['compose.yml'],
+      environment_file: envFiles[0] ?? '',
+      environment_files: envFiles,
     },
     reconcile_mode: configuration.reconcile_mode || 'manual',
     sync_interval_seconds: configuration.sync_interval_seconds || 300,
@@ -302,6 +318,7 @@ export interface DeliveryRecord {
   image_references: string
   compose_files: string
   environment_file: string
+  environment_files?: string
   environment: CDEnvironmentVariable[]
   node_ids: string[]
   registry_credential_ids: number[]
@@ -321,6 +338,13 @@ export interface DeliveryRecordPage {
   page: number
   page_size: number
   counts: Record<string, number>
+}
+
+export function recordEnvironmentFiles(record: Pick<DeliveryRecord, 'environment_file' | 'environment_files'>): string[] {
+  const parsed = parseStringList(record.environment_files).map((item) => item.trim()).filter(Boolean)
+  if (parsed.length > 0) return parsed
+  const single = record.environment_file?.trim() || ''
+  return single ? [single] : []
 }
 
 export function recordOperationLabel(operation: string, zh: boolean) {

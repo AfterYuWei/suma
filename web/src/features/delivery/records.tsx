@@ -16,7 +16,7 @@ import type { DockerNode } from '../../lib/nodes'
 import { useDateTime } from '../../lib/time-zone'
 import type { ListPageSize } from '../../stores/ui'
 import type { DeliveryRecord, DeliveryRecordPage, DeliveryRelease } from './types'
-import { parseStringList, shortCommit, recordOperationLabel } from './types'
+import { parseStringList, recordEnvironmentFiles, shortCommit, recordOperationLabel } from './types'
 import { ReleaseStatus } from './releases'
 
 export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRecord; projectName: string; zh: boolean }) {
@@ -28,8 +28,9 @@ export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRe
   const snapshotNote = record.operation === 'rollback_failed' || record.snapshot_note === 'Each node restores its own previous configuration record'
     ? (zh ? '各节点使用独立配置，请展开节点查看对应快照。' : 'Each node uses its own configuration; expand a node to inspect its snapshot.')
     : (zh ? '历史配置快照不完整，无法用于回滚。' : record.snapshot_note || 'The historical snapshot is incomplete and cannot be restored.')
-  const composeFiles = parseStringList(record.compose_files).join(', ')
-  const filesValue = [composeFiles, record.environment_file].filter(Boolean).join(' · ')
+  const composeFiles = parseStringList(record.compose_files).join(' → ')
+  const envFiles = recordEnvironmentFiles(record).join(' → ')
+  const filesValue = [composeFiles, envFiles].filter(Boolean).join(' · ')
   const imagesLabel = <span className="inline-flex items-center gap-1">
     {zh ? '镜像' : 'Images'}
     {!record.images_pinned && <InlineHelp variant="notice" label={zh ? '历史镜像' : 'historical images'}>{zh ? '此记录未固定镜像。重新应用配置时会重新解析镜像，可能使用不同版本。' : 'This record has no pinned images. Reapplying resolves the images again and may use different versions.'}</InlineHelp>}
@@ -39,7 +40,7 @@ export function RecordSnapshot({ record, projectName, zh }: { record: DeliveryRe
     <div className="space-y-2.5 rounded-lg bg-background/40 p-3">
       <FactGrid columns={2} entries={[
         { key: 'images', label: imagesLabel, value: parseStringList(record.image_references).join(', '), mono: true },
-        { key: 'files', label: record.environment_file ? (zh ? 'Compose / 环境文件' : 'Compose / env file') : 'Compose', value: filesValue, mono: true },
+        { key: 'files', label: envFiles ? (zh ? 'Compose / 环境文件' : 'Compose / env files') : 'Compose', value: filesValue, mono: true },
         { key: 'nodes', label: zh ? '目标节点' : 'Target nodes', value: record.node_ids.map(id => nodeNames.get(id) ?? id).join(', ') },
         { key: 'policy', label: zh ? '超时 / 自动回滚' : 'Timeout / automatic rollback', value: record.snapshot_complete ? `${record.deployment_timeout}s / ${record.auto_rollback ? (zh ? '开启' : 'On') : (zh ? '关闭' : 'Off')}` : '—' },
       ]} />

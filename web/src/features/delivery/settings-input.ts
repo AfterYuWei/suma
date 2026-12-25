@@ -3,7 +3,7 @@ import {api} from '../../lib/api'
 import type {DockerNode} from '../../lib/nodes'
 import {choiceDialog, confirmDialog} from '../../stores/dialog'
 import {gitProviderConnectionsQuery} from '../git-providers/queries'
-import type {CDConfigureInput, GitCredential} from './types'
+import {repositoryEnvironmentFiles, type CDConfigureInput, type GitCredential} from './types'
 
 interface RegistryCredential {
   id: number
@@ -26,6 +26,10 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
   const files = composeFiles.map((file) => file.trim())
   if (!files.length || files.some((file) => !file)) {
     throw new Error(zh ? '请填写所有 Compose 文件路径。' : 'Complete every Compose file path.')
+  }
+  const envFiles = repositoryEnvironmentFiles(draft.repository)
+  if (new Set(envFiles).size !== envFiles.length) {
+    throw new Error(zh ? '环境变量文件路径不能重复。' : 'Environment file paths must be unique.')
   }
   const variables = draft.environment ?? []
   if (variables.length > 100 || variables.some(variable => !/^[A-Za-z_][A-Za-z0-9_]{0,255}$/.test(variable.name)) || new Set(variables.map(variable => variable.name)).size !== variables.length) {
@@ -113,6 +117,16 @@ export async function prepareCDSettingsInput(draft: CDConfigureInput, composeFil
       void client.invalidateQueries({queryKey: registryCredentialsQuery.queryKey})
     }
   }
-  return { ...draft, environment: variables.map(variable => variable.has_value || variable.value !== undefined ? variable : { ...variable, value: '' }), repository: { ...draft.repository, authentication, compose_files: files } }
+  return {
+    ...draft,
+    environment: variables.map(variable => variable.has_value || variable.value !== undefined ? variable : { ...variable, value: '' }),
+    repository: {
+      ...draft.repository,
+      authentication,
+      compose_files: files,
+      environment_file: envFiles[0] ?? '',
+      environment_files: envFiles,
+    },
+  }
 }
 

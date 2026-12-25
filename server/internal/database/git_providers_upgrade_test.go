@@ -38,8 +38,8 @@ func TestGitProvidersInitializeAndUpgradeRetainsExistingData(t *testing.T) {
 					'nodes',(SELECT jsonb_agg(t ORDER BY id) FROM nodes t),
 					'credentials',(SELECT jsonb_agg(t ORDER BY id) FROM git_credentials t),
 					'settings',(SELECT jsonb_agg(t ORDER BY key) FROM settings t),
-					'projects',(SELECT jsonb_agg(to_jsonb(t)-'git_connection_id'-'remote_repo_id'-'remote_repo_full_name' ORDER BY id) FROM delivery_projects t),
-					'records',(SELECT jsonb_agg(to_jsonb(t)-'git_connection_id' ORDER BY id) FROM delivery_records t),
+					'projects',(SELECT jsonb_agg(to_jsonb(t)-'git_connection_id'-'remote_repo_id'-'remote_repo_full_name'-'environment_files_json' ORDER BY id) FROM delivery_projects t),
+					'records',(SELECT jsonb_agg(to_jsonb(t)-'git_connection_id'-'environment_files_json' ORDER BY id) FROM delivery_records t),
 					'project_cds',(SELECT jsonb_agg(to_jsonb(t)-'git_connection_id'-'remote_repo_id'-'remote_repo_full_name' ORDER BY id) FROM project_cds t),
 					'tasks',(SELECT jsonb_agg(t ORDER BY id) FROM tasks t)
 				)::text`).Scan(&value); err != nil {

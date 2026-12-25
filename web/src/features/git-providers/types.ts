@@ -86,10 +86,19 @@ export interface RepoPage {
   total?: number
 }
 
+export interface RemoteCommit {
+  sha: string
+  short_sha: string
+  title: string
+  author?: string
+  authored_at?: string
+}
+
 export interface RepoRefList {
   default_branch: string
   branches: string[]
   tags: string[]
+  commits?: RemoteCommit[]
 }
 
 export interface ComposeDiscovery {
@@ -98,10 +107,26 @@ export interface ComposeDiscovery {
   truncated: boolean
 }
 
+export interface RemoteFileContent {
+  path: string
+  ref?: string
+  content: string
+  truncated: boolean
+}
+
 export function providerLabel(type: GitProviderType, zh: boolean): string {
   if (type === 'github') return 'GitHub'
   if (type === 'gitlab') return zh ? 'GitLab' : 'GitLab'
   return 'CNB'
+}
+
+export function formatProviderConnectionLabel(
+  conn: Pick<GitProviderConnection, 'name' | 'provider_type' | 'external_account_login'>,
+  zh: boolean,
+): string {
+  const name = conn.name.trim() || providerLabel(conn.provider_type, zh)
+  const login = conn.external_account_login?.trim()
+  return login ? `${name} · @${login}` : name
 }
 
 export function gitlabTokenPrefillURL(baseURL: string): string {

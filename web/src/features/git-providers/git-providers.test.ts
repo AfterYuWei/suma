@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { prepareCDSettingsInput } from '../delivery/settings-input'
 import type { CDConfigureInput } from '../delivery/types'
-import { gitlabTokenPrefillURL, providerErrorText, suggestDeliveryProjectName } from './types'
+import { formatProviderConnectionLabel, gitlabTokenPrefillURL, providerErrorText, suggestDeliveryProjectName } from './types'
 
 const confirmMock = vi.fn()
 vi.mock('../../stores/dialog', () => ({
@@ -32,6 +32,11 @@ describe('git-providers helpers and CD node grants', () => {
   it('normalizes repository names into valid delivery project names', () => {
     expect(suggestDeliveryProjectName('My.Gateway_Stack')).toBe('my-gateway_stack')
     expect(suggestDeliveryProjectName('---EdgeApp---')).toBe('edgeapp')
+  })
+
+  it('formats provider connection labels without repeating the platform name', () => {
+    expect(formatProviderConnectionLabel({ name: 'GitLab', provider_type: 'gitlab', external_account_login: 'yuwei' }, true)).toBe('GitLab · @yuwei')
+    expect(formatProviderConnectionLabel({ name: 'CNB Workspace', provider_type: 'cnb', external_account_login: '' }, true)).toBe('CNB Workspace')
   })
 
   it('maps GitHub callback error codes to localized messages', () => {

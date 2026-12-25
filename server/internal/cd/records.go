@@ -178,7 +178,7 @@ func (s *Service) snapshotRecord(ctx context.Context, p database.DeliveryProject
 		nodesJSON, _ := json.Marshal(nodes)
 		registriesJSON, _ := json.Marshal(registries)
 		record = database.DeliveryRecord{ProjectID: p.ID, ReleaseID: r.ID, Operation: operation, ActorIP: actor.IP, ActorID: actor.UserID, ActorName: actor.Name, TriggerType: "manual", Status: task.StatusPending, SnapshotComplete: true,
-			ImageReferences: "[]", ComposeFilesJSON: current.ComposeFilesJSON, EnvironmentFile: current.EnvironmentFile, EnvironmentCiphertext: append([]byte(nil), current.EnvironmentCiphertext...), WorktreePath: r.WorktreePath,
+			ImageReferences: "[]", ComposeFilesJSON: current.ComposeFilesJSON, EnvironmentFile: current.EnvironmentFile, EnvironmentFilesJSON: current.EnvironmentFilesJSON, EnvironmentCiphertext: append([]byte(nil), current.EnvironmentCiphertext...), WorktreePath: r.WorktreePath,
 			NodeIDsJSON: string(nodesJSON), RegistryCredentialIDsJSON: string(registriesJSON), GitCredentialID: current.GitCredentialID, GitConnectionID: current.GitConnectionID, DeploymentTimeout: current.DeploymentTimeout, AutoRollback: current.AutoRollback}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
@@ -188,7 +188,7 @@ func copyRecordSnapshot(source database.DeliveryRecord, operation string, actor 
 	id := source.ID
 	return database.DeliveryRecord{ProjectID: source.ProjectID, ReleaseID: source.ReleaseID, SourceRecordID: &id, Operation: operation, ActorIP: actor.IP, ActorID: actor.UserID, ActorName: actor.Name, TriggerType: "manual", Status: task.StatusPending,
 		FrozenInputCiphertext: append([]byte(nil), source.FrozenInputCiphertext...), ImagesPinned: source.ImagesPinned,
-		RestoreRecordsJSON: source.RestoreRecordsJSON, SnapshotComplete: source.SnapshotComplete, SnapshotNote: source.SnapshotNote, ConfigHash: source.ConfigHash, ImageReferences: source.ImageReferences, ComposeFilesJSON: source.ComposeFilesJSON, EnvironmentFile: source.EnvironmentFile, EnvironmentCiphertext: append([]byte(nil), source.EnvironmentCiphertext...), WorktreePath: source.WorktreePath,
+		RestoreRecordsJSON: source.RestoreRecordsJSON, SnapshotComplete: source.SnapshotComplete, SnapshotNote: source.SnapshotNote, ConfigHash: source.ConfigHash, ImageReferences: source.ImageReferences, ComposeFilesJSON: source.ComposeFilesJSON, EnvironmentFile: source.EnvironmentFile, EnvironmentFilesJSON: source.EnvironmentFilesJSON, EnvironmentCiphertext: append([]byte(nil), source.EnvironmentCiphertext...), WorktreePath: source.WorktreePath,
 		NodeIDsJSON: source.NodeIDsJSON, RegistryCredentialIDsJSON: source.RegistryCredentialIDsJSON, GitCredentialID: source.GitCredentialID, GitConnectionID: source.GitConnectionID, DeploymentTimeout: source.DeploymentTimeout, AutoRollback: source.AutoRollback}
 }
 func recordRelease(release database.DeliveryRelease, record database.DeliveryRecord) database.DeliveryRelease {
@@ -196,6 +196,7 @@ func recordRelease(release database.DeliveryRelease, record database.DeliveryRec
 	release.ImageReferences = record.ImageReferences
 	release.ComposeFilesJSON = record.ComposeFilesJSON
 	release.EnvironmentFile = record.EnvironmentFile
+	release.EnvironmentFilesJSON = record.EnvironmentFilesJSON
 	release.EnvironmentCiphertext = record.EnvironmentCiphertext
 	release.WorktreePath = record.WorktreePath
 	return release
@@ -284,6 +285,7 @@ func (s *Service) startRecordOperation(ctx context.Context, name string, release
 				record.ImageReferences = "[]"
 				record.ComposeFilesJSON = ""
 				record.EnvironmentFile = ""
+				record.EnvironmentFilesJSON = "[]"
 				record.EnvironmentCiphertext = nil
 				record.WorktreePath = ""
 				record.RegistryCredentialIDsJSON = "[]"

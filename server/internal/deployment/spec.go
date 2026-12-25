@@ -18,14 +18,14 @@ func Spec(name, worktree string, repository gitrepo.Repository) (compose.Executi
 	if err := gitrepo.ValidateRepository(repository); err != nil {
 		return compose.ExecutionSpec{}, err
 	}
-	spec, err := ResolveSpec(name, worktree, repository.ComposeFiles, repository.EnvironmentFile)
+	spec, err := ResolveSpec(name, worktree, repository.ComposeFiles, repository.EffectiveEnvironmentFiles()...)
 	if err != nil {
 		return spec, err
 	}
 	return spec, ValidateComposeSources(spec, worktree)
 }
 
-func ResolveSpec(name, worktree string, files []string, environmentFile string) (compose.ExecutionSpec, error) {
+func ResolveSpec(name, worktree string, files []string, environmentFiles ...string) (compose.ExecutionSpec, error) {
 	if len(files) == 0 {
 		return compose.ExecutionSpec{}, errors.New("release has no Compose files")
 	}
@@ -56,14 +56,67 @@ func ResolveSpec(name, worktree string, files []string, environmentFile string) 
 		spec.Files = append(spec.Files, value)
 	}
 	spec.ProjectDir = filepath.Dir(spec.Files[0])
-	if environmentFile != "" {
-		value, err := resolve(environmentFile)
+	for _, environmentFile := range environmentFiles {
+		trimmed := strings.TrimSpace(environmentFile)
+		if trimmed == "" {
+			continue
+		}
+		value, err := resolve(trimmed)
 		if err != nil {
 			return spec, err
 		}
-		spec.EnvFiles = []string{value}
+		spec.EnvFiles = append(spec.EnvFiles, value)
 	}
 	return spec, nil
+}
+
+// ReadRepositoryEnvironment loads the effective repository env file(s) in priority order.
+func ReadRepositoryEnvironment(spec compose.ExecutionSpec, labels []string) (string, error) {
+	if len(spec.EnvFiles) == 0 {
+		raw, err := ReadDeploymentFile(filepath.Join(spec.ProjectDir, ".env"))
+		if err != nil {
+			if os.IsNotExist(err) {
+				return "", nil
+			}
+			return "", err
+		}
+		return string(raw), nil
+	}
+	if len(spec.EnvFiles) == 1 {
+		raw, err := ReadDeploymentFile(spec.EnvFiles[0])
+		if err != nil {
+			if os.IsNotExist(err) {
+				return "", nil
+			}
+			return "", err
+		}
+		return string(raw), nil
+	}
+	var out strings.Builder
+	for i, path := range spec.EnvFiles {
+		raw, err := ReadDeploymentFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return "", err
+		}
+		if out.Len() > 0 {
+			out.WriteString("\n")
+		}
+		label := filepath.Base(path)
+		if i < len(labels) && strings.TrimSpace(labels[i]) != "" {
+			label = labels[i]
+		}
+		out.WriteString("# ")
+		out.WriteString(label)
+		out.WriteString("\n")
+		out.Write(raw)
+		if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+			out.WriteString("\n")
+		}
+	}
+	return out.String(), nil
 }
 
 func ConfigurationHash(rendered string, environment map[string]string) string {

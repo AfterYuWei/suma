@@ -160,7 +160,7 @@ func (g *gitlabAdapter) ListRefs(ctx context.Context, conn resolvedConnection, r
 	if projectKey == "" {
 		return RefList{}, errors.New("GitLab project ID or path is required")
 	}
-	result := RefList{Branches: []string{}, Tags: []string{}}
+	result := RefList{Branches: []string{}, Tags: []string{}, Commits: []RemoteCommit{}}
 	if metaBody, status, err := g.doRequest(ctx, conn, "/api/v4/projects/"+projectKey); err == nil && status >= 200 && status < 300 {
 		var meta struct {
 			DefaultBranch string `json:"default_branch"`
@@ -208,6 +208,33 @@ func (g *gitlabAdapter) ListRefs(ctx context.Context, conn resolvedConnection, r
 	}
 	if result.DefaultBranch == "" && len(result.Branches) > 0 {
 		result.DefaultBranch = result.Branches[0]
+	}
+
+	commitBody, commitStatus, commitErr := g.doRequest(ctx, conn, "/api/v4/projects/"+projectKey+"/repository/commits?per_page=30")
+	if commitErr == nil && commitStatus >= 200 && commitStatus < 300 {
+		var commits []struct {
+			ID            string     `json:"id"`
+			Title         string     `json:"title"`
+			Message       string     `json:"message"`
+			AuthorName    string     `json:"author_name"`
+			AuthoredDate  *time.Time `json:"authored_date"`
+			CommittedDate *time.Time `json:"committed_date"`
+		}
+		if json.Unmarshal(commitBody, &commits) == nil {
+			for _, item := range commits {
+				msg := item.Title
+				if strings.TrimSpace(msg) == "" {
+					msg = item.Message
+				}
+				ts := item.AuthoredDate
+				if ts == nil {
+					ts = item.CommittedDate
+				}
+				if commit, ok := makeRemoteCommit(item.ID, msg, item.AuthorName, ts); ok {
+					result.Commits = append(result.Commits, commit)
+				}
+			}
+		}
 	}
 	return result, nil
 }
@@ -258,6 +285,39 @@ func (g *gitlabAdapter) DetectComposeFiles(ctx context.Context, conn resolvedCon
 		}
 	}
 	return classifyDiscoveredPaths(paths, truncated), nil
+}
+
+func (g *gitlabAdapter) ReadFile(ctx context.Context, conn resolvedConnection, repo RemoteRepoRef, ref, filePath string) (RemoteFileContent, error) {
+	projectKey := gitlabProjectIdentifier(repo)
+	if projectKey == "" {
+		return RemoteFileContent{}, errors.New("GitLab project ID or path is required")
+	}
+	cleanPath, err := normalizeRepoFilePath(filePath)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	targetRef := strings.TrimSpace(ref)
+	if targetRef == "" {
+		targetRef = "HEAD"
+	}
+	apiPath := "/api/v4/projects/" + projectKey + "/repository/files/" + url.PathEscape(cleanPath) + "/raw?ref=" + url.QueryEscape(targetRef)
+	body, status, err := g.doRequest(ctx, conn, apiPath)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	if status == http.StatusNotFound {
+		return RemoteFileContent{}, ErrFileNotFound
+	}
+	if status < 200 || status >= 300 {
+		return RemoteFileContent{}, fmt.Errorf("GitLab file preview failed (%d): %s", status, gitlabErrorMessage(body))
+	}
+	text, truncated := truncatePreviewContent(body)
+	return RemoteFileContent{
+		Path:      cleanPath,
+		Ref:       strings.TrimSpace(ref),
+		Content:   text,
+		Truncated: truncated,
+	}, nil
 }
 
 func (g *gitlabAdapter) CloneCredential(_ context.Context, conn resolvedConnection) (gitrepo.CredentialMaterial, error) {

@@ -2,6 +2,7 @@ package gitprovider
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -166,7 +167,7 @@ func (c *cnbAdapter) ListRefs(ctx context.Context, conn resolvedConnection, repo
 	if slug == "" {
 		return RefList{}, errors.New("CNB repository path is required")
 	}
-	result := RefList{Branches: []string{}, Tags: []string{}}
+	result := RefList{Branches: []string{}, Tags: []string{}, Commits: []RemoteCommit{}}
 	if metaBody, status, err := c.doRequest(ctx, conn, "/"+slug); err == nil && status >= 200 && status < 300 {
 		var meta struct {
 			DefaultBranch string `json:"default_branch"`
@@ -210,6 +211,36 @@ func (c *cnbAdapter) ListRefs(ctx context.Context, conn resolvedConnection, repo
 	}
 	if result.DefaultBranch == "" && len(result.Branches) > 0 {
 		result.DefaultBranch = result.Branches[0]
+	}
+
+	commitBody, commitStatus, commitErr := c.doRequest(ctx, conn, "/"+slug+"/-/git/commits?page=1&page_size=30")
+	if commitErr == nil && commitStatus >= 200 && commitStatus < 300 {
+		var commits []struct {
+			SHA     string `json:"sha"`
+			Title   string `json:"title"`
+			Message string `json:"message"`
+			Commit  struct {
+				Message string `json:"message"`
+				Author  struct {
+					Name string     `json:"name"`
+					Date *time.Time `json:"date"`
+				} `json:"author"`
+			} `json:"commit"`
+		}
+		if json.Unmarshal(commitBody, &commits) == nil {
+			for _, item := range commits {
+				msg := item.Commit.Message
+				if strings.TrimSpace(msg) == "" {
+					msg = item.Title
+				}
+				if strings.TrimSpace(msg) == "" {
+					msg = item.Message
+				}
+				if commit, ok := makeRemoteCommit(item.SHA, msg, item.Commit.Author.Name, item.Commit.Author.Date); ok {
+					result.Commits = append(result.Commits, commit)
+				}
+			}
+		}
 	}
 	return result, nil
 }
@@ -302,6 +333,63 @@ func (c *cnbAdapter) listDirectory(ctx context.Context, conn resolvedConnection,
 		return wrapped.Entries, status, nil
 	}
 	return nil, status, nil
+}
+
+func (c *cnbAdapter) ReadFile(ctx context.Context, conn resolvedConnection, repo RemoteRepoRef, ref, filePath string) (RemoteFileContent, error) {
+	slug := encodeCNBSlug(repo.FullName)
+	if slug == "" {
+		return RemoteFileContent{}, errors.New("CNB repository path is required")
+	}
+	cleanPath, err := normalizeRepoFilePath(filePath)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	parts := strings.Split(cleanPath, "/")
+	escaped := make([]string, 0, len(parts))
+	for _, part := range parts {
+		escaped = append(escaped, url.PathEscape(part))
+	}
+	apiPath := "/" + slug + "/-/git/contents/" + strings.Join(escaped, "/")
+	if trimmedRef := strings.TrimSpace(ref); trimmedRef != "" {
+		apiPath += "?ref=" + url.QueryEscape(trimmedRef)
+	}
+	body, status, err := c.doRequest(ctx, conn, apiPath)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	if status == http.StatusNotFound {
+		return RemoteFileContent{}, ErrFileNotFound
+	}
+	if status < 200 || status >= 300 {
+		return RemoteFileContent{}, fmt.Errorf("CNB file preview failed (%d): %s", status, cnbErrorMessage(body))
+	}
+	var payload struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return RemoteFileContent{}, errors.New("unable to parse CNB file response")
+	}
+	if payload.Type == "dir" || payload.Type == "tree" {
+		return RemoteFileContent{}, errors.New("selected path is not a file")
+	}
+	raw := []byte(payload.Content)
+	if strings.EqualFold(payload.Encoding, "base64") {
+		cleaned := strings.NewReplacer("\n", "", "\r", "").Replace(payload.Content)
+		decoded, decodeErr := base64.StdEncoding.DecodeString(cleaned)
+		if decodeErr != nil {
+			return RemoteFileContent{}, errors.New("unable to decode CNB file content")
+		}
+		raw = decoded
+	}
+	text, truncated := truncatePreviewContent(raw)
+	return RemoteFileContent{
+		Path:      cleanPath,
+		Ref:       strings.TrimSpace(ref),
+		Content:   text,
+		Truncated: truncated,
+	}, nil
 }
 
 func (c *cnbAdapter) CloneCredential(_ context.Context, conn resolvedConnection) (gitrepo.CredentialMaterial, error) {

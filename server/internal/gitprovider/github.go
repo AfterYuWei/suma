@@ -359,7 +359,7 @@ func (g *githubAdapter) ListRefs(ctx context.Context, conn resolvedConnection, r
 		return RefList{}, err
 	}
 	base := fmt.Sprintf("%s/repos/%s/%s", strings.TrimRight(g.apiBase, "/"), url.PathEscape(owner), url.PathEscape(name))
-	result := RefList{Branches: []string{}, Tags: []string{}}
+	result := RefList{Branches: []string{}, Tags: []string{}, Commits: []RemoteCommit{}}
 
 	if repoBody, status, err := g.doRequest(ctx, http.MethodGet, base, "Bearer "+token, nil); err == nil && status >= 200 && status < 300 {
 		var meta struct {
@@ -405,6 +405,27 @@ func (g *githubAdapter) ListRefs(ctx context.Context, conn resolvedConnection, r
 	if result.DefaultBranch == "" && len(result.Branches) > 0 {
 		result.DefaultBranch = result.Branches[0]
 	}
+
+	commitBody, commitStatus, commitErr := g.doRequest(ctx, http.MethodGet, base+"/commits?per_page=30", "Bearer "+token, nil)
+	if commitErr == nil && commitStatus >= 200 && commitStatus < 300 {
+		var commits []struct {
+			SHA    string `json:"sha"`
+			Commit struct {
+				Message string `json:"message"`
+				Author  struct {
+					Name string     `json:"name"`
+					Date *time.Time `json:"date"`
+				} `json:"author"`
+			} `json:"commit"`
+		}
+		if json.Unmarshal(commitBody, &commits) == nil {
+			for _, item := range commits {
+				if commit, ok := makeRemoteCommit(item.SHA, item.Commit.Message, item.Commit.Author.Name, item.Commit.Author.Date); ok {
+					result.Commits = append(result.Commits, commit)
+				}
+			}
+		}
+	}
 	return result, nil
 }
 
@@ -448,6 +469,67 @@ func (g *githubAdapter) DetectComposeFiles(ctx context.Context, conn resolvedCon
 		}
 	}
 	return classifyDiscoveredPaths(paths, payload.Truncated), nil
+}
+
+func (g *githubAdapter) ReadFile(ctx context.Context, conn resolvedConnection, repo RemoteRepoRef, ref, filePath string) (RemoteFileContent, error) {
+	owner, name, err := splitGitHubFullName(repo.FullName)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	cleanPath, err := normalizeRepoFilePath(filePath)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	token, err := g.installationToken(ctx, conn)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	parts := strings.Split(cleanPath, "/")
+	escaped := make([]string, 0, len(parts))
+	for _, part := range parts {
+		escaped = append(escaped, url.PathEscape(part))
+	}
+	endpoint := fmt.Sprintf("%s/repos/%s/%s/contents/%s", strings.TrimRight(g.apiBase, "/"), url.PathEscape(owner), url.PathEscape(name), strings.Join(escaped, "/"))
+	if trimmedRef := strings.TrimSpace(ref); trimmedRef != "" {
+		endpoint += "?ref=" + url.QueryEscape(trimmedRef)
+	}
+	body, status, err := g.doRequest(ctx, http.MethodGet, endpoint, "Bearer "+token, nil)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	if status == http.StatusNotFound {
+		return RemoteFileContent{}, ErrFileNotFound
+	}
+	if status < 200 || status >= 300 {
+		return RemoteFileContent{}, fmt.Errorf("GitHub file preview failed (%d): %s", status, githubErrorMessage(body))
+	}
+	var payload struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return RemoteFileContent{}, errors.New("unable to parse GitHub file response")
+	}
+	if payload.Type != "" && payload.Type != "file" {
+		return RemoteFileContent{}, errors.New("selected path is not a file")
+	}
+	raw := []byte(payload.Content)
+	if strings.EqualFold(payload.Encoding, "base64") {
+		cleaned := strings.NewReplacer("\n", "", "\r", "").Replace(payload.Content)
+		decoded, decodeErr := base64.StdEncoding.DecodeString(cleaned)
+		if decodeErr != nil {
+			return RemoteFileContent{}, errors.New("unable to decode GitHub file content")
+		}
+		raw = decoded
+	}
+	text, truncated := truncatePreviewContent(raw)
+	return RemoteFileContent{
+		Path:      cleanPath,
+		Ref:       strings.TrimSpace(ref),
+		Content:   text,
+		Truncated: truncated,
+	}, nil
 }
 
 func (g *githubAdapter) CloneCredential(ctx context.Context, conn resolvedConnection) (gitrepo.CredentialMaterial, error) {

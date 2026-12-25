@@ -303,6 +303,7 @@ type DeliveryProject struct {
 	GitRef                     string
 	ComposeFilesJSON           string
 	EnvironmentFile            string
+	EnvironmentFilesJSON       string `gorm:"not null;default:'[]'"`
 	EnvironmentCiphertext      []byte `json:"-"`
 	ReconcileMode              string `gorm:"size:16;not null;default:manual"`
 	AutomationEnabled          bool   `gorm:"not null;default:true"`
@@ -390,6 +391,7 @@ type DeliveryRelease struct {
 	WorktreePath          string                      `json:"-"`
 	ComposeFilesJSON      string                      `json:"compose_files"`
 	EnvironmentFile       string                      `json:"environment_file,omitempty"`
+	EnvironmentFilesJSON  string                      `gorm:"not null;default:'[]'" json:"environment_files,omitempty"`
 	EnvironmentCiphertext []byte                      `json:"-"`
 	ApprovedBy            *uint                       `gorm:"index" json:"approved_by,omitempty"`
 	ApprovedByName        string                      `gorm:"-" json:"approved_by_name,omitempty"`

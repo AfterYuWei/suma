@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Check, ChevronDown, Copy, Eye, EyeOff, Plus, Rocket, Save, Trash2 } from 'lucide-react'
-import { Children, cloneElement, isValidElement, type ComponentProps, type Dispatch, type FormEvent, type ReactElement, type ReactNode, type SetStateAction, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Check, ChevronDown, Copy, Eye, EyeOff, KeyRound, Plus, Rocket, Save, Trash2 } from 'lucide-react'
+import { Children, cloneElement, isValidElement, type ComponentProps, type Dispatch, type FormEvent, type ReactElement, type ReactNode, type SetStateAction, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { NodeMultiSelect } from '../../components/docker/node-multi-select'
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -14,6 +14,7 @@ import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Spinner } from '../../components/ui/spinner'
 import { Switch } from '../../components/ui/switch'
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { Textarea } from '../../components/ui/textarea'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/utils'
@@ -24,8 +25,11 @@ import { GitConnectionTest } from './connection-test'
 import { PollIntervalInput } from './poll-interval-input'
 import { EnvironmentFields } from './environment-fields'
 import { RegistryCredentialSelector } from './registry-credential-select'
-import { ProviderRepoPicker } from '../git-providers/repo-picker'
-import { gitProviderConnectionsQuery } from '../git-providers/queries'
+import { ProviderRefPicker, ProviderRepoPicker } from '../git-providers/repo-picker'
+import { ProviderFilePreviewDialog, type PreviewFileTarget } from '../git-providers/file-preview-dialog'
+import { EnvPriorityChain, ProviderComposeFileTags, ProviderEnvFileTags } from '../git-providers/repo-file-tags'
+import { gitProviderConnectionsQuery, providerComposeFilesQuery } from '../git-providers/queries'
+import { formatProviderConnectionLabel } from '../git-providers/types'
 import {
   type CDConfiguration,
   type CDConfigureInput,
@@ -33,6 +37,7 @@ import {
   type GitAuthentication,
   type GitCredentialInput,
   normalizedCDConfiguration,
+  repositoryEnvironmentFiles,
 } from './types'
 
 function toDraft(value: CDConfiguration): CDConfigureInput {
@@ -407,20 +412,80 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
     }
   }
 
+  const providerConnID =
+    draft.repository.authentication.source === 'provider' && draft.repository.authentication.connection_id
+      ? draft.repository.authentication.connection_id
+      : 0
+
   const hasProviderRepo =
     sourceMode === 'provider' &&
-    draft.repository.authentication.source === 'provider' &&
-    Boolean(draft.repository.authentication.connection_id) &&
+    providerConnID > 0 &&
     Boolean(draft.repository.clone_url)
 
-  const applyDiscoveredComposeFile = (filePath: string) => {
+  const activeProviderConnection = providerConnections.data?.find((item) => item.id === providerConnID)
+
+  const discovery = useQuery(
+    providerComposeFilesQuery(
+      providerConnID,
+      draft.repository.remote_repo_full_name || '',
+      draft.repository.remote_repo_id || '',
+      hasProviderRepo ? draft.repository.ref : '',
+    )
+  )
+
+  const composeFilesTouchedRef = useRef(!creating)
+  const [previewFile, setPreviewFile] = useState<PreviewFileTarget | null>(null)
+  const discoveredComposeFiles = useMemo(() => discovery.data?.compose_files ?? [], [discovery.data?.compose_files])
+  const discoveredEnvFiles = useMemo(() => discovery.data?.environment_files ?? [], [discovery.data?.environment_files])
+
+  useEffect(() => {
+    if (!hasProviderRepo || composeFilesTouchedRef.current || discoveredComposeFiles.length === 0) return
+    const first = discoveredComposeFiles[0]
     setComposeFiles((current) => {
-      if (current.includes(filePath)) return current
-      if (current.length === 1 && (current[0] === 'compose.yml' || current[0] === '')) {
-        return [filePath]
-      }
-      return [...current, filePath]
+      if (current.length === 1 && current[0] === first) return current
+      return [first]
     })
+  }, [hasProviderRepo, discoveredComposeFiles, setComposeFiles])
+
+  const addProviderComposeFile = (filePath: string) => {
+    const trimmed = filePath.trim()
+    if (!trimmed) return
+    composeFilesTouchedRef.current = true
+    setComposeFiles((current) => {
+      const cleaned = current.map((item) => item.trim()).filter(Boolean)
+      if (cleaned.includes(trimmed)) return cleaned
+      return [...cleaned, trimmed]
+    })
+  }
+
+  const removeProviderComposeFile = (filePath: string) => {
+    composeFilesTouchedRef.current = true
+    setComposeFiles((current) => current.filter((item) => item.trim() !== filePath.trim()))
+  }
+
+  const reorderProviderComposeFiles = (next: string[]) => {
+    composeFilesTouchedRef.current = true
+    setComposeFiles(next)
+  }
+
+  const currentEnvFiles = useMemo(() => repositoryEnvironmentFiles(draft.repository), [draft.repository])
+  const manualEnvInputs = useMemo(() => {
+    const raw = Array.isArray(draft.repository.environment_files) && draft.repository.environment_files.length > 0
+      ? draft.repository.environment_files
+      : [draft.repository.environment_file || '']
+    return raw
+  }, [draft.repository.environment_file, draft.repository.environment_files])
+
+  const setEnvironmentFiles = (next: string[]) => {
+    const firstNonEmpty = next.map((item) => item.trim()).find(Boolean) ?? ''
+    setDraft((current) => ({
+      ...current,
+      repository: {
+        ...current.repository,
+        environment_file: firstNonEmpty,
+        environment_files: next,
+      },
+    }))
   }
 
   const timerEnabled = draft.timer_enabled !== false
@@ -432,38 +497,30 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       <SettingsSection
       title={creating ? (zh ? '项目与 Git 来源' : 'Project & Git source') : (zh ? 'Git 来源与连通性' : 'Git source & connectivity')}
       description={sourceMode === 'provider'
-        ? (zh ? '使用认证中心的 Git 平台连接读取仓库与只读凭据。' : 'Reads repository and read-only credentials from a connected Git platform.')
-        : (zh ? '配置仓库地址、目标引用与认证凭据。' : 'Configure repository URL, reference, and credentials.')}
+        ? (zh ? '从已连接的 Git 平台直接选择仓库、引用与探测到的配置文件。' : 'Pick repository, ref, and detected files directly from a connected Git platform.')
+        : (zh ? '手动填写仓库地址、目标引用与认证凭据。' : 'Manually configure repository URL, reference, and credentials.')}
     >
       {basicsField}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={zh ? '仓库来源方式' : 'Repository source mode'}>
-        <Button
-          type="button"
-          size="xs"
-          variant={sourceMode === 'provider' ? 'secondary' : 'outline'}
-          onClick={() => switchSourceMode('provider')}
-        >
-          {zh ? 'Git 平台' : 'Git platform'}
-          {(providerConnections.data?.length ?? 0) > 0 && ` (${providerConnections.data?.length})`}
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant={sourceMode === 'manual' ? 'secondary' : 'outline'}
-          onClick={() => switchSourceMode('manual')}
-        >
-          {zh ? '通用 Git 仓库' : 'Generic Git repository'}
-        </Button>
-      </div>
+      <Tabs value={sourceMode} onValueChange={(value) => switchSourceMode(value as 'provider' | 'manual')}>
+        <TabsList className="bg-muted/60" aria-label={zh ? '仓库来源方式' : 'Repository source mode'}>
+          <TabsTrigger value="provider" className="flex-none text-xs">
+            {zh ? 'Git 平台' : 'Git platform'}
+            {(providerConnections.data?.length ?? 0) > 0 && ` (${providerConnections.data?.length})`}
+          </TabsTrigger>
+          <TabsTrigger value="manual" className="flex-none text-xs">
+            {zh ? '通用 Git 仓库' : 'Generic Git repository'}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {sourceMode === 'provider' ? (
         <>
           <ProviderRepoPicker
             zh={zh}
             repository={draft.repository}
-            composeFiles={composeFiles}
             onSuggestProjectName={onSuggestProjectName}
             onSelectRepository={(connID, repo) => {
+              composeFilesTouchedRef.current = false
               setDraft((current) => ({
                 ...current,
                 repository: {
@@ -471,49 +528,57 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
                   clone_url: repo.clone_url,
                   ref_type: 'branch',
                   ref: repo.default_branch || 'main',
+                  environment_file: current.repository.clone_url === repo.clone_url ? current.repository.environment_file : '',
+                  environment_files: current.repository.clone_url === repo.clone_url ? current.repository.environment_files : [],
                   remote_repo_id: repo.id,
                   remote_repo_full_name: repo.full_name,
                   authentication: { source: 'provider', connection_id: connID },
                 },
               }))
             }}
-            onSelectRef={(refType, ref) => {
-              setDraft((current) => ({
-                ...current,
-                repository: { ...current.repository, ref_type: refType, ref },
-              }))
-            }}
-            onApplyComposeFile={applyDiscoveredComposeFile}
-            onApplyEnvFile={(envFile) => updateRepository('environment_file', envFile)}
           />
           {hasProviderRepo && (
             <>
-              <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
-                <Field label={zh ? '引用类型' : 'Reference type'} hint={zh ? '同步时将引用解析为具体 Commit。' : 'Sync resolves the reference to a specific commit.'}>
-                  <Select items={[{ value: 'branch', label: 'Branch' }, { value: 'tag', label: 'Tag' }, { value: 'commit', label: 'Commit' }]} value={draft.repository.ref_type} onValueChange={(value) => updateRepository('ref_type', value as CDConfigureInput['repository']['ref_type'])}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="branch">Branch</SelectItem>
-                      <SelectItem value="tag">Tag</SelectItem>
-                      <SelectItem value="commit">Commit</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label={draft.repository.ref_type === 'commit' ? 'Commit SHA' : (zh ? '引用名称' : 'Reference')}>
-                  <Input required value={draft.repository.ref} onChange={(event) => updateRepository('ref', event.target.value)} placeholder={draft.repository.ref_type === 'branch' ? 'main' : draft.repository.ref_type === 'tag' ? 'v1.0.0' : '40-character commit SHA'} />
-                </Field>
-              </div>
-              <div className="space-y-3 rounded-lg bg-muted/25 p-3">
-                <div className="flex items-center gap-1">
-                  <h4 className="text-xs font-medium text-foreground">{zh ? '平台认证' : 'Platform authentication'}</h4>
-                  <InlineHelp label={zh ? '平台认证' : 'Platform authentication'}>{zh ? '使用所选 Git 平台连接的只读凭据拉取代码；若目标节点缺少授权，保存前将提示确认补充授权。' : 'Uses read-only credentials from the selected Git platform connection; missing node grants are confirmed before saving.'}</InlineHelp>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {zh
-                    ? '当前使用所选 Git 平台连接的只读凭据拉取代码（若目标节点缺少授权，保存前会自动提示补充授权）。'
-                    : 'Uses read-only credentials from the selected Git platform connection (missing node grants are confirmed before saving).'}
-                </p>
-                <GitConnectionTest repository={draft.repository} nodeIDs={draft.node_ids} projectName={projectName} creating={creating} zh={zh} endpoint={connectionEndpoint} />
+              <ProviderRefPicker
+                zh={zh}
+                connectionID={providerConnID}
+                repoFullName={draft.repository.remote_repo_full_name || ''}
+                repoID={draft.repository.remote_repo_id || ''}
+                refType={draft.repository.ref_type}
+                refValue={draft.repository.ref}
+                onChange={(refType, ref) => {
+                  setDraft((current) => ({
+                    ...current,
+                    repository: { ...current.repository, ref_type: refType, ref },
+                  }))
+                }}
+              />
+              <div className="rounded-lg bg-muted/25 px-3 py-2.5">
+                <GitConnectionTest
+                  repository={draft.repository}
+                  nodeIDs={draft.node_ids}
+                  projectName={projectName}
+                  creating={creating}
+                  zh={zh}
+                  endpoint={connectionEndpoint}
+                  leading={
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <KeyRound className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {activeProviderConnection
+                          ? (zh
+                            ? `只读凭据：${formatProviderConnectionLabel(activeProviderConnection, zh)}`
+                            : `Read-only: ${formatProviderConnectionLabel(activeProviderConnection, zh)}`)
+                          : (zh ? '使用平台只读凭据' : 'Uses platform read-only credential')}
+                      </span>
+                      <InlineHelp label={zh ? '平台认证' : 'Platform authentication'}>
+                        {zh
+                          ? '拉取代码时自动使用此连接的只读凭据；若目标节点尚未授权，保存前会提示确认补充授权。'
+                          : 'Clones use this connection’s read-only credentials; missing node grants are confirmed before saving.'}
+                      </InlineHelp>
+                    </div>
+                  }
+                />
               </div>
             </>
           )}
@@ -560,20 +625,138 @@ export function CDSettingsFields({ projectName, configuration, draft, setDraft, 
       title={zh ? '部署配置' : 'Deployment configuration'}
       description={zh ? '指定仓库内的 Compose 文件、环境文件及需要加密覆盖的变量。' : 'Specify repository Compose files, optional environment file, and encrypted variable overrides.'}
     >
-      <Field label={zh ? 'Compose 文件（仓库根目录相对路径）' : 'Compose files (relative to repository root)'} hint={zh ? '可位于不同目录；按从上到下的顺序合并，后面的文件覆盖前面的配置。' : 'Files may live in different directories and are merged top to bottom, with later files overriding earlier configuration.'}>
-        <div className="flex flex-col gap-2">
-          {composeFiles.map((file, index) => (
-            <div key={index} className="flex items-center gap-2">
-              <Input required aria-label={`${zh ? 'Compose 文件' : 'Compose file'} ${index + 1}`} value={file} onChange={(event) => setComposeFiles((current) => current.map((currentFile, fileIndex) => fileIndex === index ? event.target.value : currentFile))} placeholder={index === 0 ? 'compose.yml' : 'environments/production.yml'} />
-              {composeFiles.length > 1 && <Button type="button" variant="destructive" size="icon" onClick={() => setComposeFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))} aria-label={zh ? '删除 Compose 文件' : 'Remove Compose file'}><Trash2 /></Button>}
+      <Field
+        label={hasProviderRepo ? (zh ? 'Compose 文件' : 'Compose files') : (zh ? 'Compose 文件（仓库根目录相对路径）' : 'Compose files (relative to repository root)')}
+        hint={hasProviderRepo
+          ? (zh ? '点击已选标签可预览文件内容；多个文件按先后顺序合并，后面的覆盖前面的配置。' : 'Click a tag to preview its content; multiple files merge in order, with later files overriding earlier ones.')
+          : (zh ? '可位于不同目录；按从上到下的顺序合并，后面的文件覆盖前面的配置。' : 'Files may live in different directories and are merged top to bottom, with later files overriding earlier configuration.')}
+      >
+        {hasProviderRepo ? (
+          <ProviderComposeFileTags
+            zh={zh}
+            files={composeFiles}
+            detected={discoveredComposeFiles}
+            loading={discovery.isFetching}
+            onAdd={addProviderComposeFile}
+            onRemove={removeProviderComposeFile}
+            onReorder={reorderProviderComposeFiles}
+            onPreview={(filePath) => setPreviewFile({ path: filePath, kind: 'compose' })}
+          />
+        ) : (
+          <>
+            <div className="flex flex-col gap-2">
+              {composeFiles.map((file, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <Input
+                    required
+                    aria-label={`${zh ? 'Compose 文件' : 'Compose file'} ${index + 1}`}
+                    value={file}
+                    onChange={(event) => {
+                      composeFilesTouchedRef.current = true
+                      setComposeFiles((current) => current.map((currentFile, fileIndex) => fileIndex === index ? event.target.value : currentFile))
+                    }}
+                    placeholder={index === 0 ? 'compose.yml' : 'environments/production.yml'}
+                  />
+                  {composeFiles.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="icon"
+                      onClick={() => {
+                        composeFilesTouchedRef.current = true
+                        setComposeFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
+                      }}
+                      aria-label={zh ? '删除 Compose 文件' : 'Remove Compose file'}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setComposeFiles((current) => [...current, ''])}><Plus data-icon="inline-start" />{zh ? '添加 Compose 文件' : 'Add Compose file'}</Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => {
+                composeFilesTouchedRef.current = true
+                setComposeFiles((current) => [...current, ''])
+              }}
+            >
+              <Plus data-icon="inline-start" />
+              {zh ? '添加 Compose 文件' : 'Add Compose file'}
+            </Button>
+          </>
+        )}
       </Field>
-      <Field label={zh ? '环境变量文件（仓库根目录相对路径）' : 'Environment file (relative to repository root)'} hint={zh ? '可选，用于 Compose 中的 ${VARIABLE} 插值。' : 'Optional. Used for ${VARIABLE} interpolation in Compose files.'}>
-        <Input value={draft.repository.environment_file} onChange={(event) => updateRepository('environment_file', event.target.value)} placeholder="env/production.env" />
+      <Field
+        label={hasProviderRepo ? (zh ? '环境变量文件' : 'Environment files') : (zh ? '环境变量文件（仓库根目录相对路径）' : 'Environment file (relative to repository root)')}
+        hint={zh
+          ? '可选（支持多文件），用于解析 Compose 中的 ${VARIABLE} 插值；按先后顺序加载，后者覆盖前者，手动环境变量优先级最高。若要覆盖容器内变量，需在 Compose 的 environment 中引用。'
+          : 'Optional (multiple files supported) for ${VARIABLE} interpolation in Compose. Later files override earlier ones; manual variables have the highest priority. Reference variables in Compose environment to override container values.'}
+      >
+        {hasProviderRepo ? (
+          <ProviderEnvFileTags
+            zh={zh}
+            files={currentEnvFiles}
+            detected={discoveredEnvFiles}
+            onChange={setEnvironmentFiles}
+            onPreview={(filePath) => setPreviewFile({ path: filePath, kind: 'env' })}
+          />
+        ) : (
+          <>
+            <div className="flex flex-col gap-2">
+              {manualEnvInputs.map((file, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <Input
+                    aria-label={index === 0 ? (zh ? '环境变量文件（仓库根目录相对路径）' : 'Environment file (relative to repository root)') : `${zh ? '环境变量文件' : 'Environment file'} ${index + 1}`}
+                    value={file}
+                    onChange={(event) => {
+                      const next = manualEnvInputs.map((item, itemIndex) => (itemIndex === index ? event.target.value : item))
+                      setEnvironmentFiles(next)
+                    }}
+                    placeholder={index === 0 ? 'env/production.env' : 'env/production.override.env'}
+                  />
+                  {manualEnvInputs.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="icon"
+                      onClick={() => setEnvironmentFiles(manualEnvInputs.filter((_, itemIndex) => itemIndex !== index))}
+                      aria-label={zh ? '删除环境变量文件' : 'Remove environment file'}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <EnvPriorityChain files={manualEnvInputs} zh={zh} />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => setEnvironmentFiles([...manualEnvInputs, ''])}
+            >
+              <Plus data-icon="inline-start" />
+              {zh ? '添加环境变量文件' : 'Add environment file'}
+            </Button>
+          </>
+        )}
       </Field>
+      {hasProviderRepo && (
+        <ProviderFilePreviewDialog
+          zh={zh}
+          connectionID={providerConnID}
+          repoFullName={draft.repository.remote_repo_full_name || ''}
+          repoID={draft.repository.remote_repo_id || ''}
+          refValue={draft.repository.ref}
+          file={previewFile}
+          onClose={() => setPreviewFile(null)}
+        />
+      )}
       {deploymentExtra}
       <div className="space-y-2.5 rounded-lg bg-muted/25 p-3">
         <div className="flex items-center gap-1">
@@ -739,7 +922,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     return child
   })
   return <div className="flex flex-col gap-1.5">
-    <div className="flex min-h-5 flex-wrap items-center gap-x-1">
+    <div className="flex min-h-6 flex-wrap items-center gap-x-1">
       <Label id={labelID} htmlFor={id}>{label}</Label>
       {hint && <InlineHelp label={label}>{hint}</InlineHelp>}
     </div>

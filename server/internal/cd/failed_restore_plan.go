@@ -48,6 +48,7 @@ func (s *Service) prepareFailedRestore(ctx context.Context, project database.Del
 	record.ConfigHash = ""
 	record.ComposeFilesJSON = "[]"
 	record.EnvironmentFile = ""
+	record.EnvironmentFilesJSON = "[]"
 	record.EnvironmentCiphertext = nil
 	record.WorktreePath = ""
 	record.RegistryCredentialIDsJSON = "[]"

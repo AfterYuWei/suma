@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { PlugZap } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { InlineHelp } from '../../components/ui/inline-help'
@@ -8,15 +8,17 @@ import { Spinner } from '../../components/ui/spinner'
 import { InlineStatus } from '../../components/ui/inline-status'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/utils'
 import type { GitConnectionInput, GitConnectionResult, GitRepositoryConfiguration } from './types'
 
-export function GitConnectionTest({ repository, nodeIDs, projectName, creating, zh, endpoint }: {
+export function GitConnectionTest({ repository, nodeIDs, projectName, creating, zh, endpoint, leading }: {
   endpoint?: string
   repository: GitRepositoryConfiguration
   nodeIDs: string[]
   projectName: string
   creating: boolean
   zh: boolean
+  leading?: ReactNode
 }) {
   const descriptionID = useId()
   const controller = useRef<AbortController | null>(null)
@@ -34,17 +36,20 @@ export function GitConnectionTest({ repository, nodeIDs, projectName, creating, 
   })
   const current = test.variables?.signature === signature
   const missingCredential = (authentication.source === 'center' && !authentication.credential_id) || (authentication.source === 'provider' && !authentication.connection_id)
-  return <div className="flex min-w-0 flex-col gap-3">
-    <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" size="sm" aria-busy={test.isPending} disabled={test.isPending || !input.repository.clone_url || !input.repository.ref || missingCredential} onClick={() => test.mutate({ input, signature })}>
-        {test.isPending ? <Spinner aria-hidden="true" /> : <PlugZap />}{test.isPending ? (zh ? '测试中…' : 'Testing…') : (zh ? '测试连接' : 'Test connection')}
-      </Button>
-      {current && test.isSuccess ? <Tooltip>
-        <TooltipTrigger render={<InlineStatus aria-describedby={descriptionID} tone="success" tabIndex={0} className="rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring" />}>{zh ? '连接成功' : 'Connection successful'}{test.data.ref_checked && test.data.commit_sha && ` · ${test.data.commit_sha.slice(0, 8)}`}</TooltipTrigger>
-        <TooltipContent id={descriptionID} role="tooltip" className="whitespace-pre-wrap">{test.data.ref_checked
-          ? `${input.repository.ref_type}:${input.repository.ref} · ${test.data.commit_sha ?? '—'}\n${zh ? '已验证仓库访问及引用；Compose 文件将在同步时检查。' : 'Repository access and ref verified; Compose files are checked during sync.'}`
-          : (zh ? '仓库可访问。指定 Commit 将在同步时验证；本次测试未检查 Compose 文件。' : 'Repository is accessible. The specified commit will be verified during sync; Compose files were not checked.')}</TooltipContent>
-      </Tooltip> : <InlineHelp label={zh ? '测试连接' : 'the connection test'}>{zh ? '使用当前填写的配置，只读取远端引用。' : 'Reads the remote ref using the current draft, without saving it.'}</InlineHelp>}
+  return <div className="flex min-w-0 flex-col gap-2.5">
+    <div className={cn('flex flex-wrap items-center gap-2', leading && 'justify-between')}>
+      {leading}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size={leading ? 'xs' : 'sm'} aria-busy={test.isPending} disabled={test.isPending || !input.repository.clone_url || !input.repository.ref || missingCredential} onClick={() => test.mutate({ input, signature })}>
+          {test.isPending ? <Spinner aria-hidden="true" /> : <PlugZap />}{test.isPending ? (zh ? '测试中…' : 'Testing…') : (zh ? '测试连接' : 'Test connection')}
+        </Button>
+        {current && test.isSuccess ? <Tooltip>
+          <TooltipTrigger render={<InlineStatus aria-describedby={descriptionID} tone="success" tabIndex={0} className="rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring" />}>{zh ? '连接成功' : 'Connection successful'}{test.data.ref_checked && test.data.commit_sha && ` · ${test.data.commit_sha.slice(0, 8)}`}</TooltipTrigger>
+          <TooltipContent id={descriptionID} role="tooltip" className="whitespace-pre-wrap">{test.data.ref_checked
+            ? `${input.repository.ref_type}:${input.repository.ref} · ${test.data.commit_sha ?? '—'}\n${zh ? '已验证仓库访问及引用；Compose 文件将在同步时检查。' : 'Repository access and ref verified; Compose files are checked during sync.'}`
+            : (zh ? '仓库可访问。指定 Commit 将在同步时验证；本次测试未检查 Compose 文件。' : 'Repository is accessible. The specified commit will be verified during sync; Compose files were not checked.')}</TooltipContent>
+        </Tooltip> : !leading && <InlineHelp label={zh ? '测试连接' : 'the connection test'}>{zh ? '使用当前填写的配置，只读取远端引用。' : 'Reads the remote ref using the current draft, without saving it.'}</InlineHelp>}
+      </div>
     </div>
     {current && test.isError && <Alert variant="destructive" className="min-w-0">
       <AlertTitle>{zh ? '连接失败' : 'Connection failed'}</AlertTitle>

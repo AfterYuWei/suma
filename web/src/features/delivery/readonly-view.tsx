@@ -10,7 +10,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { api } from '@/lib/api'
 import { DeliveryPipelineSummary } from './pipeline-summary'
 import { DeliveryRecords } from './records'
-import { shortCommit, type CDConfiguration, type CDDrift, type DeliveryRelease } from './types'
+import { repositoryEnvironmentFiles, shortCommit, type CDConfiguration, type CDDrift, type DeliveryRelease } from './types'
 
 function triggerTypeLabel(trigger: string | undefined, zh: boolean) {
   if (trigger === 'webhook') return 'Webhook'
@@ -159,7 +159,7 @@ export function DeliveryProjectReadOnlyView({
               value:
                 [
                   configuration.repository.compose_files.join(' → '),
-                  configuration.repository.environment_file,
+                  repositoryEnvironmentFiles(configuration.repository).join(' → '),
                 ]
                   .filter(Boolean)
                   .join(' · ') || '—',

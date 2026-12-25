@@ -299,4 +299,35 @@ func registerGitProviderRoutes(v1 gin.IRouter, deps Dependencies) {
 		}
 		success(c, result)
 	})
+
+	authed.GET("/connections/:id/file", func(c *gin.Context) {
+		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+		if err != nil || id == 0 {
+			failure(c, http.StatusBadRequest, 23004, "Invalid provider connection ID")
+			return
+		}
+		repoRef := gitprovider.RemoteRepoRef{
+			RepoID:   strings.TrimSpace(c.Query("repo_id")),
+			FullName: strings.TrimSpace(c.Query("repo")),
+		}
+		if repoRef.RepoID == "" && repoRef.FullName == "" {
+			failure(c, http.StatusBadRequest, 23015, "repo or repo_id query parameter is required")
+			return
+		}
+		filePath := strings.TrimSpace(c.Query("path"))
+		if filePath == "" {
+			failure(c, http.StatusBadRequest, 23018, "path query parameter is required")
+			return
+		}
+		result, err := deps.GitProviders.ReadFile(c.Request.Context(), uint(id), repoRef, strings.TrimSpace(c.Query("ref")), filePath)
+		if err != nil {
+			status := http.StatusBadGateway
+			if errors.Is(err, gitprovider.ErrNotFound) || errors.Is(err, gitprovider.ErrFileNotFound) {
+				status = http.StatusNotFound
+			}
+			failure(c, status, 23019, err.Error())
+			return
+		}
+		success(c, result)
+	})
 }

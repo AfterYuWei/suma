@@ -141,6 +141,20 @@ func TestGitHubManifestOneTimeStateAndInstallationTokenCache(t *testing.T) {
 					"owner":          map[string]any{"login": "octocat"},
 				}},
 			})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/octocat/infra":
+			_ = json.NewEncoder(w).Encode(map[string]any{"default_branch": "main"})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/octocat/infra/branches":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "main"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/octocat/infra/tags":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "v1.0.0"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/octocat/infra/commits":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{
+				"sha": "7a31f0c87aa1b2c3d4e5f60718293a4b5c6d7e8f",
+				"commit": map[string]any{
+					"message": "feat: add compose healthcheck\n\nmore details",
+					"author":  map[string]any{"name": "octocat"},
+				},
+			}})
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/octocat/infra/git/trees/main":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"truncated": false,
@@ -202,6 +216,10 @@ func TestGitHubManifestOneTimeStateAndInstallationTokenCache(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].FullName != "octocat/infra" {
 		t.Fatalf("unexpected repos: %v %+v", err, page)
 	}
+	refs, err := svc.ListRefs(context.Background(), conn.ID, RemoteRepoRef{FullName: "octocat/infra"})
+	if err != nil || len(refs.Commits) != 1 || refs.Commits[0].ShortSHA != "7a31f0c8" || refs.Commits[0].Title != "feat: add compose healthcheck" {
+		t.Fatalf("unexpected GitHub refs/commits: %v %+v", err, refs)
+	}
 	discovery, err := svc.DetectComposeFiles(context.Background(), conn.ID, RemoteRepoRef{FullName: "octocat/infra"}, "main")
 	if err != nil || len(discovery.ComposeFiles) != 1 || discovery.ComposeFiles[0] != "compose.yaml" {
 		t.Fatalf("unexpected discovery: %v %+v", err, discovery)
@@ -248,6 +266,18 @@ func TestGitLabHTTPAndCustomCAAndCNBAdapters(t *testing.T) {
 				"http_url_to_repo":    "http://gitlab-internal/infra/edge-stack.git",
 				"default_branch":      "main",
 				"visibility":          "private",
+			}})
+		case "/api/v4/projects/42":
+			_ = json.NewEncoder(w).Encode(map[string]any{"default_branch": "main"})
+		case "/api/v4/projects/42/repository/branches":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "main", "default": true}})
+		case "/api/v4/projects/42/repository/tags":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "v2.0.0"}})
+		case "/api/v4/projects/42/repository/commits":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{
+				"id":          "c4e91b20a1f8e7d6c5b4a39281706f5e4d3c2b1a",
+				"title":       "fix: pin redis digest",
+				"author_name": "ops",
 			}})
 		default:
 			http.NotFound(w, r)
@@ -299,6 +329,10 @@ func TestGitLabHTTPAndCustomCAAndCNBAdapters(t *testing.T) {
 	if err != nil || len(repos.Items) != 1 || repos.Items[0].CloneURL != glHTTP.URL+"/infra/edge-stack.git" {
 		t.Fatalf("expected rewritten HTTP clone URL matching base_url, got %v %+v", err, repos)
 	}
+	glRefs, err := svc.ListRefs(context.Background(), httpConn.ID, RemoteRepoRef{RepoID: "42", FullName: "infra/edge-stack"})
+	if err != nil || len(glRefs.Commits) != 1 || glRefs.Commits[0].ShortSHA != "c4e91b20" || glRefs.Commits[0].Title != "fix: pin redis digest" {
+		t.Fatalf("unexpected GitLab refs/commits: %v %+v", err, glRefs)
+	}
 	material, err := svc.ResolveCloneCredential(context.Background(), httpConn.ID, []string{"local"}, repos.Items[0].CloneURL)
 	if err != nil || !material.AllowHTTP || material.Username != "oauth2" || material.Secret != "glpat-http-secret" {
 		t.Fatalf("unexpected HTTP GitLab material: %v %+v", err, material)
@@ -334,6 +368,20 @@ func TestGitLabHTTPAndCustomCAAndCNBAdapters(t *testing.T) {
 				"path":           "yuwei/stacks",
 				"default_branch": "main",
 				"visibility":     "private",
+			}})
+		case "/yuwei/stacks":
+			_ = json.NewEncoder(w).Encode(map[string]any{"default_branch": "main"})
+		case "/yuwei/stacks/-/git/branches":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "main"}})
+		case "/yuwei/stacks/-/git/tags":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "v0.1.0"}})
+		case "/yuwei/stacks/-/git/commits":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{
+				"sha": "9b204d7ef1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6",
+				"commit": map[string]any{
+					"message": "chore: update cnb stack\n\nbody line",
+					"author":  map[string]any{"name": "yuwei"},
+				},
 			}})
 		case "/yuwei/stacks/-/git/contents":
 			_ = json.NewEncoder(w).Encode([]map[string]any{
@@ -372,5 +420,9 @@ func TestGitLabHTTPAndCustomCAAndCNBAdapters(t *testing.T) {
 	cnbFound, err := svc.DetectComposeFiles(context.Background(), cnbConn.ID, RemoteRepoRef{FullName: "yuwei/stacks"}, "main")
 	if err != nil || len(cnbFound.ComposeFiles) != 2 {
 		t.Fatalf("unexpected CNB compose discovery: %v %+v", err, cnbFound)
+	}
+	cnbRefs, err := svc.ListRefs(context.Background(), cnbConn.ID, RemoteRepoRef{FullName: "yuwei/stacks"})
+	if err != nil || len(cnbRefs.Commits) != 1 || cnbRefs.Commits[0].ShortSHA != "9b204d7e" || cnbRefs.Commits[0].Title != "chore: update cnb stack" {
+		t.Fatalf("unexpected CNB refs/commits: %v %+v", err, cnbRefs)
 	}
 }

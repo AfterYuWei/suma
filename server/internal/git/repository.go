@@ -34,6 +34,36 @@ type Repository struct {
 	Authentication     Authentication `json:"authentication"`
 	ComposeFiles       []string       `json:"compose_files"`
 	EnvironmentFile    string         `json:"environment_file"`
+	EnvironmentFiles   []string       `json:"environment_files,omitempty"`
+}
+
+// EffectiveEnvironmentFiles returns the ordered environment file list, falling
+// back to the legacy single EnvironmentFile field when EnvironmentFiles is unset.
+func (r Repository) EffectiveEnvironmentFiles() []string {
+	if len(r.EnvironmentFiles) > 0 {
+		out := make([]string, 0, len(r.EnvironmentFiles))
+		for _, item := range r.EnvironmentFiles {
+			if trimmed := strings.TrimSpace(item); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return out
+	}
+	if trimmed := strings.TrimSpace(r.EnvironmentFile); trimmed != "" {
+		return []string{trimmed}
+	}
+	return []string{}
+}
+
+// NormalizeEnvironmentFiles keeps EnvironmentFiles and legacy EnvironmentFile synchronized.
+func (r *Repository) NormalizeEnvironmentFiles() {
+	files := r.EffectiveEnvironmentFiles()
+	r.EnvironmentFiles = files
+	if len(files) > 0 {
+		r.EnvironmentFile = files[0]
+	} else {
+		r.EnvironmentFile = ""
+	}
 }
 
 const (
@@ -114,10 +144,19 @@ func ValidateRepositoryWithOptions(repository Repository, allowHTTP bool) error 
 		}
 		seen[file] = struct{}{}
 	}
-	if repository.EnvironmentFile != "" {
-		if err := validateRelativePath(repository.EnvironmentFile, false); err != nil {
-			return fmt.Errorf("invalid environment file: %w", err)
+	envFiles := repository.EffectiveEnvironmentFiles()
+	if len(envFiles) > 16 {
+		return errors.New("at most 16 environment files are allowed")
+	}
+	seenEnv := make(map[string]struct{}, len(envFiles))
+	for _, file := range envFiles {
+		if err := validateRelativePath(file, false); err != nil {
+			return fmt.Errorf("invalid environment file %q: %w", file, err)
 		}
+		if _, exists := seenEnv[file]; exists {
+			return fmt.Errorf("environment file %q is duplicated", file)
+		}
+		seenEnv[file] = struct{}{}
 	}
 	return nil
 }

@@ -35,11 +35,13 @@ const (
 	flowGitHubManifest = "github_manifest"
 	flowGitHubInstall  = "github_install"
 
-	maxResponseBytes = 8 << 20
+	maxResponseBytes    = 8 << 20
+	maxPreviewFileBytes = 256 << 10
 )
 
 var (
 	ErrNotFound          = errors.New("Git provider connection not found")
+	ErrFileNotFound      = errors.New("file not found in repository")
 	ErrInUse             = errors.New("Git provider connection is used by delivery projects")
 	ErrOriginNotSet      = errors.New("configure security.browser_origin in system settings before connecting GitHub")
 	ErrStateInvalid      = errors.New("authorization session is invalid, expired, or already used")
@@ -138,16 +140,86 @@ type RemoteRepoRef struct {
 	FullName string
 }
 
+type RemoteCommit struct {
+	SHA        string     `json:"sha"`
+	ShortSHA   string     `json:"short_sha"`
+	Title      string     `json:"title"`
+	Author     string     `json:"author,omitempty"`
+	AuthoredAt *time.Time `json:"authored_at,omitempty"`
+}
+
 type RefList struct {
-	DefaultBranch string   `json:"default_branch"`
-	Branches      []string `json:"branches"`
-	Tags          []string `json:"tags"`
+	DefaultBranch string         `json:"default_branch"`
+	Branches      []string       `json:"branches"`
+	Tags          []string       `json:"tags"`
+	Commits       []RemoteCommit `json:"commits"`
+}
+
+func makeRemoteCommit(sha, titleOrMessage, author string, authoredAt *time.Time) (RemoteCommit, bool) {
+	cleanSHA := strings.TrimSpace(sha)
+	if cleanSHA == "" {
+		return RemoteCommit{}, false
+	}
+	short := cleanSHA
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	title := ""
+	for _, line := range strings.Split(strings.ReplaceAll(titleOrMessage, "\r\n", "\n"), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			title = trimmed
+			break
+		}
+	}
+	return RemoteCommit{
+		SHA:        cleanSHA,
+		ShortSHA:   short,
+		Title:      title,
+		Author:     strings.TrimSpace(author),
+		AuthoredAt: authoredAt,
+	}, true
 }
 
 type ComposeDiscovery struct {
 	ComposeFiles     []string `json:"compose_files"`
 	EnvironmentFiles []string `json:"environment_files"`
 	Truncated        bool     `json:"truncated"`
+}
+
+type RemoteFileContent struct {
+	Path      string `json:"path"`
+	Ref       string `json:"ref,omitempty"`
+	Content   string `json:"content"`
+	Truncated bool   `json:"truncated"`
+}
+
+func normalizeRepoFilePath(raw string) (string, error) {
+	cleaned := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	if cleaned == "" || strings.HasPrefix(cleaned, "/") || strings.ContainsRune(cleaned, 0) {
+		return "", errors.New("file path must be a relative path inside the repository")
+	}
+	parts := strings.Split(cleaned, "/")
+	normalized := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" || part == "." {
+			continue
+		}
+		if part == ".." {
+			return "", errors.New("file path must not escape repository root")
+		}
+		normalized = append(normalized, part)
+	}
+	if len(normalized) == 0 {
+		return "", errors.New("file path is required")
+	}
+	return strings.Join(normalized, "/"), nil
+}
+
+func truncatePreviewContent(raw []byte) (string, bool) {
+	if len(raw) <= maxPreviewFileBytes {
+		return string(raw), false
+	}
+	return string(raw[:maxPreviewFileBytes]), true
 }
 
 type resolvedConnection struct {

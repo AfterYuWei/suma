@@ -785,6 +785,34 @@ func (s *Service) DetectComposeFiles(ctx context.Context, connectionID uint, rep
 	return discovery, nil
 }
 
+func (s *Service) ReadFile(ctx context.Context, connectionID uint, repo RemoteRepoRef, ref, filePath string) (RemoteFileContent, error) {
+	if _, err := normalizeRepoFilePath(filePath); err != nil {
+		return RemoteFileContent{}, err
+	}
+	resolved, err := s.loadAndResolve(ctx, connectionID)
+	if err != nil {
+		return RemoteFileContent{}, err
+	}
+	var file RemoteFileContent
+	switch resolved.Row.ProviderType {
+	case ProviderGitHub:
+		file, err = s.github.ReadFile(ctx, resolved, repo, ref, filePath)
+	case ProviderGitLab:
+		file, err = s.gitlab.ReadFile(ctx, resolved, repo, ref, filePath)
+	case ProviderCNB:
+		file, err = s.cnb.ReadFile(ctx, resolved, repo, ref, filePath)
+	default:
+		return RemoteFileContent{}, fmt.Errorf("unsupported provider %q", resolved.Row.ProviderType)
+	}
+	if err != nil {
+		if !errors.Is(err, ErrFileNotFound) {
+			s.markConnectionError(ctx, connectionID, err)
+		}
+		return RemoteFileContent{}, err
+	}
+	return file, nil
+}
+
 func (s *Service) ValidateRepositoryForConnection(ctx context.Context, connectionID uint, nodeIDs []string, cloneURL string) (bool, error) {
 	var row database.GitProviderConnection
 	if err := s.db.WithContext(ctx).First(&row, connectionID).Error; err != nil {

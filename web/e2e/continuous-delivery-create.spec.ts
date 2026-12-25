@@ -274,3 +274,102 @@ test('creation prepares the first release and waits for explicit confirmation', 
   await panel.getByRole('button', { name: 'Publish to 1 node', exact: true }).click()
   await expect(panel.getByRole('heading', { name: 'Release result', exact: true })).toBeVisible()
 })
+
+for (const language of ['en-US', 'zh-CN']) for (const theme of ['dark', 'light']) {
+  test(`Git platform selection-first flow ${language} ${theme}`, async ({ page }) => {
+    await setup(page, language, theme)
+    const zh = language === 'zh-CN'
+    await page.setViewportSize({ width: 1440, height: 960 })
+    const form = await openCreation(page, zh)
+    await form.getByRole('tab', { name: new RegExp(`^${zh ? 'Git 平台' : 'Git platform'}`) }).click()
+    const picker = form.getByTestId('provider-repo-picker')
+    await expect(picker).toBeVisible()
+    await picker.getByRole('button', { name: /suma-demo\/gateway-stack/ }).click()
+
+    // Repo list collapses into compact selected summary bar and project name auto-fills.
+    await expect(form.getByTestId('selected-provider-repo')).toContainText('suma-demo/gateway-stack')
+    await expect(picker.getByPlaceholder(zh ? '按仓库名称或组织搜索…' : 'Search repositories by name or namespace…')).toHaveCount(0)
+    await expect(form.getByLabel(zh ? '项目名称' : 'Project name', { exact: true })).toHaveValue('gateway-stack')
+
+    // Ref selector aligns cleanly with Reference type trigger and lets the user pick branches without typing.
+    const refPicker = form.getByTestId('provider-ref-picker')
+    const typeTrigger = refPicker.getByRole('combobox', { name: zh ? '引用类型' : 'Reference type', exact: true })
+    const refTrigger = refPicker.getByRole('combobox', { name: zh ? '分支' : 'Branch', exact: true })
+    await expect(refTrigger).toContainText('main')
+    await expect(refPicker).toContainText(zh ? '3 个可选' : '3 available')
+    const [typeBox, refBox] = await Promise.all([typeTrigger.boundingBox(), refTrigger.boundingBox()])
+    expect(Math.abs(typeBox!.y - refBox!.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(typeBox!.height - refBox!.height)).toBeLessThanOrEqual(1)
+
+    await refTrigger.click()
+    const refMenu = page.locator('[data-slot="popover-content"]:visible')
+    await expect(refMenu).toBeVisible()
+    await refMenu.evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))) })
+    const anchor = await refTrigger.boundingBox()
+    const bounds = await refMenu.boundingBox()
+    expect(Math.abs(anchor!.width - bounds!.width)).toBeLessThanOrEqual(2)
+    expect(bounds!.y >= anchor!.y + anchor!.height - 1 || bounds!.y + bounds!.height <= anchor!.y + 1).toBe(true)
+    await refMenu.getByRole('option', { name: 'staging', exact: true }).click()
+    await expect(refTrigger).toContainText('staging')
+
+    // Switching reference type to Tag auto-selects the first available tag.
+    await typeTrigger.click()
+    await page.getByRole('option', { name: 'Tag', exact: true }).click()
+    await expect(refPicker.getByRole('combobox', { name: zh ? '标签' : 'Tag', exact: true })).toContainText('v1.2.0')
+
+    // Switching reference type to Commit auto-selects recent commit with short SHA + title and allows picking another.
+    await typeTrigger.click()
+    await page.getByRole('option', { name: 'Commit', exact: true }).click()
+    const commitTrigger = refPicker.getByRole('combobox', { name: 'Commit', exact: true })
+    await expect(commitTrigger).toContainText('7a31f0c8')
+    await expect(commitTrigger).toContainText('feat: tune compose healthcheck intervals')
+    await commitTrigger.click()
+    const commitMenu = page.locator('[data-slot="popover-content"]:visible')
+    await commitMenu.getByRole('option', { name: /c4e91b20/ }).click()
+    await expect(commitTrigger).toContainText('c4e91b20')
+    await expect(commitTrigger).toContainText('fix: pin redis image digest for staging')
+
+    // Compose files render as compact tags with click-to-preview, and unselected detected files can be added in one click.
+    const composeTags = form.getByTestId('provider-compose-tags')
+    await expect(composeTags).toContainText('compose.yml')
+    await expect(form.getByLabel(`${zh ? 'Compose 文件' : 'Compose file'} 1`, { exact: true })).toHaveCount(0)
+    await form.getByTestId('detected-compose-files').getByRole('button', { name: 'deploy/compose.prod.yaml', exact: true }).click()
+    await expect(composeTags).toContainText('deploy/compose.prod.yaml')
+
+    await composeTags.getByRole('button', { name: /compose\.yml/ }).first().click()
+    const previewDialog = page.getByRole('dialog')
+    await expect(previewDialog.getByTestId('provider-file-preview-content')).toContainText('ghcr.io/suma-demo/gateway')
+    await page.keyboard.press('Escape')
+    await expect(previewDialog).toHaveCount(0)
+
+    // Environment files support multiple ordered tags, override priority chain, reordering, and secret-masked preview.
+    await form.getByTestId('detected-env-files').getByRole('button', { name: '.env.example', exact: true }).click()
+    await form.getByTestId('detected-env-files').getByRole('button', { name: 'deploy/.env.staging', exact: true }).click()
+    const envTags = form.getByTestId('provider-env-tags')
+    await expect(envTags).toContainText('.env.example')
+    await expect(envTags).toContainText('deploy/.env.staging')
+    const priorityChain = form.getByTestId('env-priority-chain')
+    await expect(priorityChain).toContainText('1. .env.example')
+    await expect(priorityChain).toContainText('2. deploy/.env.staging')
+    await expect(priorityChain).toContainText(zh ? '手动环境变量（最高）' : 'Manual variables (highest)')
+
+    // Reorder env files so .env.example overrides deploy/.env.staging.
+    await envTags.getByRole('button', { name: zh ? '提高 .env.example 优先级' : 'Move .env.example later', exact: true }).click()
+    await expect(priorityChain).toContainText('1. deploy/.env.staging')
+    await expect(priorityChain).toContainText('2. .env.example')
+
+    await envTags.getByRole('button', { name: /\.env\.example/ }).first().click()
+    const envPreview = page.getByRole('dialog')
+    await expect(envPreview.getByTestId('provider-file-preview-content')).toContainText('DATABASE_PASSWORD=••••••••')
+    await expect(envPreview.getByTestId('provider-file-preview-content')).not.toContainText('replace-me-secret')
+    await page.keyboard.press('Escape')
+    await expect(envPreview).toHaveCount(0)
+
+    // Compact credential bar tests connectivity inline.
+    await form.getByRole('button', { name: zh ? '测试连接' : 'Test connection', exact: true }).click()
+    await expect(form.getByRole('status').filter({ hasText: zh ? '连接成功' : 'Connection successful' })).toBeVisible()
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await page.screenshot({ path: `/tmp/suma-git-provider-selected-${language}-${theme}.png`, fullPage: true })
+  })
+}

@@ -10,8 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/suma/suma/server/internal/audit"
@@ -160,6 +158,7 @@ func (s *Service) Get(ctx context.Context, node, name string) (Configuration, er
 	if err := json.Unmarshal([]byte(row.RepositoryJSON), &repo); err != nil {
 		return Configuration{}, err
 	}
+	repo.NormalizeEnvironmentFiles()
 	if row.GitConnectionID != nil {
 		repo.ConnectionID = row.GitConnectionID
 		repo.RemoteRepoID = row.RemoteRepoID
@@ -349,6 +348,7 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 		}
 	}
 	repository := input.Repository
+	repository.NormalizeEnvironmentFiles()
 	repository.Authentication.Credential = nil
 	repository.Authentication.Summary = nil
 	repository.Authentication.ProviderSummary = nil
@@ -376,13 +376,15 @@ func (s *Service) Configure(ctx context.Context, node, name string, input Config
 			return Configuration{}, err
 		}
 		before, _ := json.Marshal(struct {
-			URL, Type, Ref, Env string
-			Files               []string
-		}{old.CloneURL, old.RefType, old.Ref, old.EnvironmentFile, old.ComposeFiles})
+			URL, Type, Ref string
+			EnvFiles       []string
+			Files          []string
+		}{old.CloneURL, old.RefType, old.Ref, old.EffectiveEnvironmentFiles(), old.ComposeFiles})
 		after, _ := json.Marshal(struct {
-			URL, Type, Ref, Env string
-			Files               []string
-		}{repository.CloneURL, repository.RefType, repository.Ref, repository.EnvironmentFile, repository.ComposeFiles})
+			URL, Type, Ref string
+			EnvFiles       []string
+			Files          []string
+		}{repository.CloneURL, repository.RefType, repository.Ref, repository.EffectiveEnvironmentFiles(), repository.ComposeFiles})
 		sourceChanged = sourceChanged || string(before) != string(after)
 	}
 	revealed := ""
@@ -620,15 +622,11 @@ func (s *Service) Preview(ctx context.Context, node, name string) (Preview, erro
 		}
 		result.Files = append(result.Files, SourceFile{Path: value.Repository.ComposeFiles[i], Content: string(raw)})
 	}
-	envPath := filepath.Join(spec.ProjectDir, ".env")
-	if len(spec.EnvFiles) > 0 {
-		envPath = spec.EnvFiles[0]
-	}
-	raw, err := os.ReadFile(envPath)
-	if err != nil && !os.IsNotExist(err) {
+	envContent, err := deployment.ReadRepositoryEnvironment(spec, value.Repository.EffectiveEnvironmentFiles())
+	if err != nil {
 		return result, err
 	}
-	result.RepositoryEnvironment = string(raw)
+	result.RepositoryEnvironment = envContent
 	return result, nil
 }
 

@@ -468,9 +468,12 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 	default:
 		return Configuration{}, errors.New("authentication source must be none, center, project, or provider")
 	}
+	input.Repository.NormalizeEnvironmentFiles()
 	if err := gitrepo.ValidateRepositoryWithOptions(input.Repository, allowHTTP); err != nil {
 		return Configuration{}, err
 	}
+	envFilesJSON, envFileFirst := encodeEnvironmentFiles(input.Repository.EnvironmentFiles)
+	currentEnvFilesJSON, _ := encodeEnvironmentFiles(decodeEnvironmentFiles(current.EnvironmentFilesJSON, current.EnvironmentFile))
 	webhookID := current.WebhookID
 	generatedSecret := ""
 	if input.WebhookEnabled && webhookID == "" {
@@ -484,19 +487,21 @@ func (s *Service) Configure(ctx context.Context, name string, input ConfigureInp
 		"environment_ciphertext": environment,
 		"git_clone_url":          input.Repository.CloneURL,
 		"git_ref_type":           input.Repository.RefType, "git_ref": input.Repository.Ref,
-		"compose_files_json": string(files),
-		"environment_file":   input.Repository.EnvironmentFile, "reconcile_mode": input.ReconcileMode,
-		"sync_interval_seconds": input.SyncIntervalSeconds, "auto_rollback": input.AutoRollback,
-		"deployment_timeout": input.DeploymentTimeout,
-		"webhook_enabled":    input.WebhookEnabled, "webhook_id": webhookID,
+		"compose_files_json":     string(files),
+		"environment_file":       envFileFirst,
+		"environment_files_json": envFilesJSON,
+		"reconcile_mode":         input.ReconcileMode,
+		"sync_interval_seconds":  input.SyncIntervalSeconds, "auto_rollback": input.AutoRollback,
+		"deployment_timeout":     input.DeploymentTimeout,
+		"webhook_enabled":        input.WebhookEnabled, "webhook_id": webhookID,
 	}
 	if input.AutomationEnabled != nil {
 		updates["automation_enabled"] = *input.AutomationEnabled
 	}
-	if current.GitCloneURL != input.Repository.CloneURL || current.GitRefType != input.Repository.RefType || current.GitRef != input.Repository.Ref || current.ComposeFilesJSON != string(files) || current.EnvironmentFile != input.Repository.EnvironmentFile {
+	if current.GitCloneURL != input.Repository.CloneURL || current.GitRefType != input.Repository.RefType || current.GitRef != input.Repository.Ref || current.ComposeFilesJSON != string(files) || currentEnvFilesJSON != envFilesJSON {
 		updates["initial_application_required"] = true
 	}
-	if !bytes.Equal(current.EnvironmentCiphertext, environment) || current.GitCloneURL != input.Repository.CloneURL || current.GitRefType != input.Repository.RefType || current.GitRef != input.Repository.Ref || current.ComposeFilesJSON != string(files) || current.EnvironmentFile != input.Repository.EnvironmentFile {
+	if !bytes.Equal(current.EnvironmentCiphertext, environment) || current.GitCloneURL != input.Repository.CloneURL || current.GitRefType != input.Repository.RefType || current.GitRef != input.Repository.Ref || current.ComposeFilesJSON != string(files) || currentEnvFilesJSON != envFilesJSON {
 		updates["desired_commit"] = ""
 		updates["observed_commit"] = ""
 		updates["last_sync_at"] = nil
@@ -679,6 +684,8 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 	if err != nil {
 		return Configuration{}, err
 	}
+	envFiles := decodeEnvironmentFiles(project.EnvironmentFilesJSON, project.EnvironmentFile)
+	_, envFirst := encodeEnvironmentFiles(envFiles)
 	return Configuration{
 		AutomationVersion:          automationVersion,
 		InitialApplicationRequired: project.InitialApplicationRequired,
@@ -689,7 +696,7 @@ func (s *Service) GetConfiguration(ctx context.Context, name string) (Configurat
 		LastRunAt:                  lastRunAt,
 		LastTriggerError:           lastTriggerError,
 		Configured:                 true,
-		Repository:                 gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ConnectionID: project.GitConnectionID, RemoteRepoID: project.RemoteRepoID, RemoteRepoFullName: project.RemoteRepoFullName, Authentication: authentication, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile},
+		Repository:                 gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ConnectionID: project.GitConnectionID, RemoteRepoID: project.RemoteRepoID, RemoteRepoFullName: project.RemoteRepoFullName, Authentication: authentication, ComposeFiles: files, EnvironmentFile: envFirst, EnvironmentFiles: envFiles},
 		ReconcileMode:              project.ReconcileMode, SyncIntervalSeconds: project.SyncIntervalSeconds,
 		DesiredCommit: project.DesiredCommit, ObservedCommit: project.ObservedCommit, ActiveReleaseID: project.ActiveReleaseID,
 		AutoRollback: project.AutoRollback, DeploymentTimeout: project.DeploymentTimeout,
@@ -849,8 +856,9 @@ func (s *Service) syncLocked(ctx context.Context, projectID uint, taskID, trigge
 	if err == nil {
 		result.ReleaseID, result.Commit, result.ConfigHash = &existing.ID, existing.CommitSHA, configHash
 		filesJSON, _ := json.Marshal(repository.ComposeFiles)
+		envFilesJSON, envFirst := encodeEnvironmentFiles(repository.EffectiveEnvironmentFiles())
 		imagesJSON, _ := json.Marshal(images)
-		if err := s.db.WithContext(ctx).Model(&existing).Updates(map[string]any{"config_hash": configHash, "image_references": string(imagesJSON), "compose_files_json": string(filesJSON), "environment_file": repository.EnvironmentFile, "environment_ciphertext": project.EnvironmentCiphertext, "worktree_path": revision.WorktreePath}).Error; err != nil {
+		if err := s.db.WithContext(ctx).Model(&existing).Updates(map[string]any{"config_hash": configHash, "image_references": string(imagesJSON), "compose_files_json": string(filesJSON), "environment_file": envFirst, "environment_files_json": envFilesJSON, "environment_ciphertext": project.EnvironmentCiphertext, "worktree_path": revision.WorktreePath}).Error; err != nil {
 			return result, err
 		}
 		if err := s.db.WithContext(ctx).Model(&project).Update("observed_commit", revision.CommitSHA).Error; err != nil {
@@ -888,6 +896,7 @@ func (s *Service) syncLocked(ctx context.Context, projectID uint, taskID, trigge
 		return result, err
 	}
 	filesJSON, _ := json.Marshal(repository.ComposeFiles)
+	envFilesJSON, envFirst := encodeEnvironmentFiles(repository.EffectiveEnvironmentFiles())
 	imagesJSON, _ := json.Marshal(images)
 	status := StatusAwaitingApproval
 	if project.ReconcileMode == ModeObserve {
@@ -898,7 +907,7 @@ func (s *Service) syncLocked(ctx context.Context, projectID uint, taskID, trigge
 		GitRef: project.GitRef, CommitSHA: revision.CommitSHA, CommitMessage: revision.CommitMessage,
 		CommitAuthor: revision.CommitAuthor, ConfigHash: configHash, ImageReferences: string(imagesJSON),
 		TaskID: taskID, Status: status, TriggerType: trigger, TriggerActor: actor.Name,
-		PreviousReleaseID: project.ActiveReleaseID, WorktreePath: revision.WorktreePath, ComposeFilesJSON: string(filesJSON), EnvironmentFile: repository.EnvironmentFile, EnvironmentCiphertext: project.EnvironmentCiphertext,
+		PreviousReleaseID: project.ActiveReleaseID, WorktreePath: revision.WorktreePath, ComposeFilesJSON: string(filesJSON), EnvironmentFile: envFirst, EnvironmentFilesJSON: envFilesJSON, EnvironmentCiphertext: project.EnvironmentCiphertext,
 	}
 	if err := s.db.WithContext(ctx).Create(&release).Error; err != nil {
 		return result, err
@@ -1707,18 +1716,55 @@ func repositoryFromProject(project database.DeliveryProject) (gitrepo.Repository
 	return repositoryFromProjectWithOptions(project, false)
 }
 
+func decodeEnvironmentFiles(jsonList, single string) []string {
+	var parsed []string
+	if strings.TrimSpace(jsonList) != "" && json.Unmarshal([]byte(jsonList), &parsed) == nil && len(parsed) > 0 {
+		out := make([]string, 0, len(parsed))
+		for _, item := range parsed {
+			if trimmed := strings.TrimSpace(item); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	if trimmed := strings.TrimSpace(single); trimmed != "" {
+		return []string{trimmed}
+	}
+	return []string{}
+}
+
+func encodeEnvironmentFiles(files []string) (string, string) {
+	cleaned := make([]string, 0, len(files))
+	for _, item := range files {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			cleaned = append(cleaned, trimmed)
+		}
+	}
+	raw, _ := json.Marshal(cleaned)
+	first := ""
+	if len(cleaned) > 0 {
+		first = cleaned[0]
+	}
+	return string(raw), first
+}
+
 func repositoryFromProjectWithOptions(project database.DeliveryProject, allowHTTP bool) (gitrepo.Repository, error) {
 	files := []string{}
 	if err := json.Unmarshal([]byte(project.ComposeFilesJSON), &files); err != nil {
 		return gitrepo.Repository{}, err
 	}
-	repository := gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ConnectionID: project.GitConnectionID, RemoteRepoID: project.RemoteRepoID, RemoteRepoFullName: project.RemoteRepoFullName, ComposeFiles: files, EnvironmentFile: project.EnvironmentFile}
+	envFiles := decodeEnvironmentFiles(project.EnvironmentFilesJSON, project.EnvironmentFile)
+	_, envFirst := encodeEnvironmentFiles(envFiles)
+	repository := gitrepo.Repository{CloneURL: project.GitCloneURL, RefType: project.GitRefType, Ref: project.GitRef, CredentialID: project.GitCredentialID, ConnectionID: project.GitConnectionID, RemoteRepoID: project.RemoteRepoID, RemoteRepoFullName: project.RemoteRepoFullName, ComposeFiles: files, EnvironmentFile: envFirst, EnvironmentFiles: envFiles}
 	return repository, gitrepo.ValidateRepositoryWithOptions(repository, allowHTTP)
 }
 
 func executionSpec(project database.DeliveryProject, repository gitrepo.Repository, worktree string) (compose.ExecutionSpec, error) {
 	files, _ := json.Marshal(repository.ComposeFiles)
-	release := database.DeliveryRelease{WorktreePath: worktree, ComposeFilesJSON: string(files), EnvironmentFile: repository.EnvironmentFile}
+	envFilesJSON, envFirst := encodeEnvironmentFiles(repository.EffectiveEnvironmentFiles())
+	release := database.DeliveryRelease{WorktreePath: worktree, ComposeFilesJSON: string(files), EnvironmentFile: envFirst, EnvironmentFilesJSON: envFilesJSON}
 	return releaseExecutionSpec(runtimeName(project), release)
 }
 
@@ -1736,7 +1782,8 @@ func releaseExecutionSpec(projectName string, release database.DeliveryRelease) 
 	if err := json.Unmarshal([]byte(release.ComposeFilesJSON), &files); err != nil {
 		return compose.ExecutionSpec{}, fmt.Errorf("decode release Compose files: %w", err)
 	}
-	return deployment.ResolveSpec(projectName, release.WorktreePath, files, release.EnvironmentFile)
+	envFiles := decodeEnvironmentFiles(release.EnvironmentFilesJSON, release.EnvironmentFile)
+	return deployment.ResolveSpec(projectName, release.WorktreePath, files, envFiles...)
 }
 
 func imageReferences(rendered string) []string {

@@ -545,7 +545,7 @@ function demoRecordForRelease(project: DeliveryProject, release: DeliveryRelease
   return {
     id: release.id + 1000, project_id: project.id, release_id: release.id, operation: 'deploy', actor_name: release.trigger_actor, trigger_type: release.trigger_type, status: release.status,
     failure_reason: release.failure_reason,
-    snapshot_complete: true, images_pinned: true, config_hash: release.config_hash, image_references: release.image_references, compose_files: release.compose_files, environment_file: cfg?.repository.environment_file ?? '.env', environment: cfg?.environment ?? [], node_ids: [...project.node_ids], registry_credential_ids: cfg?.registry_credential_ids ?? [1], deployment_timeout: cfg?.deployment_timeout ?? 180, auto_rollback: cfg?.auto_rollback ?? true, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: release.created_at,
+    snapshot_complete: true, images_pinned: true, config_hash: release.config_hash, image_references: release.image_references, compose_files: release.compose_files, environment_file: cfg?.repository.environment_file ?? '.env', environment_files: JSON.stringify(cfg?.repository.environment_files ?? (cfg?.repository.environment_file ? [cfg.repository.environment_file] : ['.env'])), environment: cfg?.environment ?? [], node_ids: [...project.node_ids], registry_credential_ids: cfg?.registry_credential_ids ?? [1], deployment_timeout: cfg?.deployment_timeout ?? 180, auto_rollback: cfg?.auto_rollback ?? true, commit_sha: release.commit_sha, commit_message: release.commit_message, created_at: release.created_at,
     task_id: release.task_id, attempts: (release.deployments || []).flatMap(deployment => (deployment.attempts || []).map(attempt => ({ ...attempt, node_id: deployment.node_id, node_name: deployment.node_name }))),
   }
 }
@@ -944,11 +944,34 @@ export async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const providerRefs = pathname.match(/^\/git-providers\/connections\/(\d+)\/refs$/)
   if (providerRefs && method === 'GET') {
-    return clone({ default_branch: 'main', branches: ['main', 'staging', 'release/v2'], tags: ['v1.2.0', 'v1.1.0'] }) as T
+    return clone({
+      default_branch: 'main',
+      branches: ['main', 'staging', 'release/v2'],
+      tags: ['v1.2.0', 'v1.1.0'],
+      commits: [
+        { sha: '7a31f0c87aa1b2c3d4e5f60718293a4b5c6d7e8f', short_sha: '7a31f0c8', title: 'feat: tune compose healthcheck intervals', author: 'yuwei', authored_at: now },
+        { sha: 'c4e91b20a1f8e7d6c5b4a39281706f5e4d3c2b1a', short_sha: 'c4e91b20', title: 'fix: pin redis image digest for staging', author: 'yuwei', authored_at: earlier },
+        { sha: '9b204d7ef1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6', short_sha: '9b204d7e', title: 'chore: add production env template', author: 'ops-bot', authored_at: earlier },
+      ],
+    }) as T
   }
   const providerCompose = pathname.match(/^\/git-providers\/connections\/(\d+)\/compose-files$/)
   if (providerCompose && method === 'GET') {
     return clone({ compose_files: ['compose.yml', 'deploy/compose.prod.yaml'], environment_files: ['.env.example', 'deploy/.env.staging'], truncated: false }) as T
+  }
+  const providerFile = pathname.match(/^\/git-providers\/connections\/(\d+)\/file$/)
+  if (providerFile && method === 'GET') {
+    const filePath = (url.searchParams.get('path') || '').trim()
+    const ref = (url.searchParams.get('ref') || 'main').trim()
+    const samples: Record<string, string> = {
+      'compose.yml': `services:\n  gateway:\n    image: ghcr.io/suma-demo/gateway:\${APP_TAG:-1.2.0}\n    restart: unless-stopped\n    ports:\n      - "8080:8080"\n    environment:\n      APP_ENV: \${APP_ENV:-production}\n      DATABASE_PASSWORD: \${DATABASE_PASSWORD}\n    healthcheck:\n      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]\n      interval: 15s\n      timeout: 3s\n      retries: 3\n`,
+      'deploy/compose.prod.yaml': `services:\n  gateway:\n    deploy:\n      replicas: 2\n    environment:\n      LOG_LEVEL: warn\n      METRICS_ENABLED: "true"\n`,
+      '.env.example': `APP_ENV=production\nAPP_TAG=1.2.0\nDATABASE_PASSWORD=replace-me-secret\nREDIS_URL=redis://redis:6379/0\n`,
+      'deploy/.env.staging': `APP_ENV=staging\nAPP_TAG=staging-latest\nDATABASE_PASSWORD=staging-secret-value\n`,
+    }
+    const content = samples[filePath]
+    if (!content) throw new ApiError('file not found in repository', 404, 23019)
+    return clone({ path: filePath, ref, content, truncated: false }) as T
   }
   const providerItem = pathname.match(/^\/git-providers\/connections\/(\d+)$/)
   if (providerItem && method === 'PUT') {

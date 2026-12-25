@@ -29,6 +29,7 @@ type DeliveryRecord struct {
 	ImageReferences           string                       `json:"image_references"`
 	ComposeFilesJSON          string                       `json:"compose_files"`
 	EnvironmentFile           string                       `json:"environment_file"`
+	EnvironmentFilesJSON      string                       `gorm:"not null;default:'[]'" json:"environment_files,omitempty"`
 	EnvironmentCiphertext     []byte                       `json:"-"`
 	WorktreePath              string                       `json:"-"`
 	NodeIDsJSON               string                       `json:"-"`
