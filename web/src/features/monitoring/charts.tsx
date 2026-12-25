@@ -21,13 +21,18 @@ const resolveColor = (token: string) => {
   return 'rgba(' + [r, g, b, a / 255].join(',') + ')'
 }
 
-export function MonitoringCharts({ series, compact = false, relative = false, events = [], focusedEvent, onZoom, onEvent }: { series: Series[]; compact?: boolean; relative?: boolean; events?: MonitorEvent[]; focusedEvent?: string; onZoom?: (since: number, until: number) => void; onEvent?: (event: MonitorEvent) => void }) {
+export function MonitoringCharts({ series, compact = false, relative = false, live = false, events = [], focusedEvent, onZoom, onEvent }: { series: Series[]; compact?: boolean; relative?: boolean; live?: boolean; events?: MonitorEvent[]; focusedEvent?: string; onZoom?: (since: number, until: number) => void; onEvent?: (event: MonitorEvent) => void }) {
   const group = useId()
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const charts = useRef<ECharts[]>([])
   const handlers = useRef({ onZoom, onEvent }); handlers.current = { onZoom, onEvent }
+  const hoveringRef = useRef(false)
+  const renderedRef = useRef(false)
+  const structureKeyRef = useRef('')
+  const pendingUpdateRef = useRef<(() => void) | null>(null)
   const dark = useUIStore(s => s.resolvedDark), zh = useUIStore(s => s.language) === 'zh-CN'
   const { formatDate, formatTime } = useDateTime()
+  const formattersRef = useRef({ formatDate, formatTime })
   useEffect(() => {
     charts.current = refs.current.map(element => init(element!))
     for (const chart of charts.current) {
@@ -52,15 +57,28 @@ export function MonitoringCharts({ series, compact = false, relative = false, ev
     const sizes = refs.current.map(element => ({width: element!.clientWidth, height: element!.clientHeight}))
     const resize = new ResizeObserver(() => charts.current.forEach((chart,index) => {const element=refs.current[index];if(!element||chart.isDisposed()||!sizes[index])return;if(sizes[index].width===element.clientWidth&&sizes[index].height===element.clientHeight)return;sizes[index]={width:element.clientWidth,height:element.clientHeight};chart.resize()}))
     refs.current.forEach(element => element && resize.observe(element))
-    return () => { resize.disconnect(); disconnect(group); charts.current.forEach(chart => chart.dispose()); charts.current = [] }
+    return () => { pendingUpdateRef.current = null; renderedRef.current = false; structureKeyRef.current = ''; resize.disconnect(); disconnect(group); charts.current.forEach(chart => chart.dispose()); charts.current = [] }
   }, [compact, group])
   const eventsRef = useRef(events); eventsRef.current = events
   useEffect(() => {
-    const colors = [1, 2, 3, 4, 5].map(n => resolveColor('--chart-' + n))
-    const label = resolveColor('--muted-foreground'), border = resolveColor('--border')
     const start = series[0] ? Date.parse(series[0].target.since) : Date.now() - 3600_000
     const end = series[0] ? Date.parse(series[0].target.until) : Date.now()
-    charts.current.forEach((chart, index) => {
+    const structureKey = [
+      compact,
+      relative,
+      live,
+      dark,
+      zh,
+      focusedEvent ?? '',
+      Math.round((end - start) / 1000),
+      series.map(s => `${s.instance.node_id}:${s.instance.engine_id}:${s.instance.container_id}`).join('|'),
+      events.map(e => `${e.id}:${e.time}:${e.action}:${e.health_status ?? ''}`).join('|'),
+    ].join('\n')
+    const apply = () => {
+      const colors = [1, 2, 3, 4, 5].map(n => resolveColor('--chart-' + n))
+      const label = resolveColor('--muted-foreground'), border = resolveColor('--border')
+      charts.current.forEach((chart, index) => {
+        if (!chart || chart.isDisposed()) return
       const keys = groups[index]
       const grid = { left: 55, right: 16, top: compact ? keys.length > 1 ? 30 : 10 : 38, bottom: compact ? 26 : 50 }
       const plot: NonNullable<EChartsOption['series']> = []
@@ -150,11 +168,34 @@ export function MonitoringCharts({ series, compact = false, relative = false, ev
         } },
         dataZoom: compact ? [] : [{ type: 'slider', realtime: false, bottom: 5, height: 16, borderColor: border, textStyle: { color: label }, filterMode: 'none' }],
         series: plot,
-      } satisfies EChartsOption, { notMerge: true, lazyUpdate: true })
-    })
-  }, [series, compact, relative, events, focusedEvent, dark, zh, formatDate, formatTime])
+      } satisfies EChartsOption, { replaceMerge: ['series'], lazyUpdate: true })
+      })
+    }
+    const sameContext =
+      renderedRef.current &&
+      structureKeyRef.current === structureKey &&
+      formattersRef.current.formatDate === formatDate &&
+      formattersRef.current.formatTime === formatTime
+    structureKeyRef.current = structureKey
+    formattersRef.current = { formatDate, formatTime }
+    if (live && hoveringRef.current && sameContext) {
+      pendingUpdateRef.current = apply
+      return
+    }
+    pendingUpdateRef.current = null
+    apply()
+    renderedRef.current = true
+  }, [series, compact, relative, live, events, focusedEvent, dark, zh, formatDate, formatTime])
+  const enter = () => { hoveringRef.current = true }
+  const leave = () => {
+    hoveringRef.current = false
+    const pending = pendingUpdateRef.current
+    if (!pending) return
+    pendingUpdateRef.current = null
+    pending()
+  }
   const visibleGroups = groups.slice(0, compact ? 3 : groups.length)
-  return <div className={compact ? 'grid grid-cols-1 gap-x-6 gap-y-4 @min-[48rem]:grid-cols-3' : 'grid grid-cols-1 gap-x-6 gap-y-6 md:grid-cols-2'}>{visibleGroups.map((keys, i) => {
+  return <div onMouseEnter={enter} onMouseMove={enter} onMouseLeave={leave} className={compact ? 'grid grid-cols-1 gap-x-6 gap-y-4 @min-[48rem]:grid-cols-3' : 'grid grid-cols-1 gap-x-6 gap-y-6 md:grid-cols-2'}>{visibleGroups.map((keys, i) => {
     const caption = compact && keys[0] === 'network_rx' ? zh ? '网络流量' : 'Network traffic' : keys.map(key => metricLabel(key, zh)).join(' / ')
     return <section key={keys[0]} className="min-w-0"><h3 className="mb-1 text-xs font-medium">{caption}</h3><div ref={element => { refs.current[i] = element }} role="img" aria-label={caption + (zh ? '趋势' : ' trend')} className={compact ? 'h-40' : 'h-64'} /></section>
   })}</div>

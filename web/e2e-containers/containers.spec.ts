@@ -687,6 +687,34 @@ test('monitoring automatic and manual refresh preserve reading position', async 
   expect(await canvas!.evaluate(element => element.isConnected)).toBe(true)
 })
 
+test('monitoring automatic refresh keeps hovered tooltips attached until pointer leaves', async ({ page }) => {
+  const state = await setup(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/containers/' + containers[0].id + '#monitoring')
+  const region = page.getByRole('region', { name: 'Container monitoring' })
+  await expect(region.locator('canvas')).toHaveCount(5)
+  const chart = region.getByRole('img', { name: 'CPU trend', exact: true })
+  await chart.scrollIntoViewIfNeeded()
+  await chart.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await hoverPlotEnd(page, chart)
+  const tooltips = page.locator('[data-slot="chart-tooltip"]:visible')
+  await expect(tooltips).toHaveCount(5)
+  const firstTooltip = await tooltips.first().elementHandle()
+  const beforeTime = Date.parse((await tooltips.first().locator('time').first().getAttribute('datetime'))!)
+  const calls = () => state.calls.filter(call => call === 'POST /monitoring/query').length
+  const before = calls()
+  await expect.poll(calls, { timeout: 10_000 }).toBeGreaterThan(before)
+  await expect(region).toHaveAttribute('aria-busy', 'false')
+  await expect(tooltips).toHaveCount(5)
+  expect(await firstTooltip!.evaluate(element => element.isConnected)).toBe(true)
+  expect(Date.parse((await tooltips.first().locator('time').first().getAttribute('datetime'))!)).toBe(beforeTime)
+  await page.mouse.move(0, 0)
+  await expect(tooltips).toHaveCount(0)
+  await hoverPlotEnd(page, chart)
+  await expect(tooltips).toHaveCount(5)
+  expect(Date.parse((await tooltips.first().locator('time').first().getAttribute('datetime'))!)).toBeGreaterThan(beforeTime)
+})
+
 for (const [language, theme, width] of [['zh-CN', 'light', 1440], ['en-US', 'dark', 390]] as const) {
   test('monitoring organized controls and chart columns ' + width, async ({ page }) => {
     await setup(page, language, theme, 'Asia/Shanghai')
@@ -883,7 +911,7 @@ for (const language of ['zh-CN', 'en-US']) for (const theme of ['dark', 'light']
 for (const width of [390, 1440]) {
   test('monitoring tooltips wrap long names and keep comparison content accessible ' + width, async ({ page }) => {
     const state = await setup(page)
-    const longName = 'postgres-container-for-resource-monitoring-'.repeat(3)
+    const longName = 'postgres-container-for-resource-monitoring-'.repeat(5)
     state.rows[0].name = longName
     state.rows[1].name = longName + 'other'
     await page.setViewportSize({ width, height: 900 })
