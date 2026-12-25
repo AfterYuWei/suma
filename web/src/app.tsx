@@ -75,7 +75,16 @@ const continuousDeliveryDetailRoute = createRoute({ getParentRoute: () => rootRo
   const record = typeof search.record === 'number' || typeof search.record === 'string' ? Number(search.record) : 0
   return { view: 'records', record: Number.isSafeInteger(record) && record > 0 ? record : undefined }
 }, remountDeps: ({ params }) => params.projectName })
-const notificationsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/notifications', component: NotificationInbox })
+const notificationsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/notifications',
+  component: NotificationInbox,
+  validateSearch: (search: Record<string, unknown>): { filter?: 'all' | 'unread' | 'ongoing' } => ({
+    filter: typeof search.filter === 'string' && ['all', 'unread', 'ongoing'].includes(search.filter)
+      ? (search.filter as 'all' | 'unread' | 'ongoing')
+      : undefined,
+  }),
+})
 const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsPage })
 const authenticationRoute = createRoute({
   getParentRoute: () => rootRoute,

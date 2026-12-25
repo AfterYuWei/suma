@@ -119,9 +119,17 @@ type Inbox struct {
 }
 type InboxPage struct {
 	Inbox
+	Ongoing  int64 `json:"ongoing"`
 	Total    int64 `json:"total"`
 	Page     int   `json:"page"`
 	PageSize int   `json:"page_size"`
+}
+type InboxQuery struct {
+	Filter   string
+	Category string
+	Search   string
+	Page     int
+	PageSize int
 }
 type CatalogEntry struct {
 	Type     string `json:"type"`
@@ -138,14 +146,16 @@ type Incoming struct {
 	Private   bool
 }
 type Message struct {
-	Text     string
-	URL      string
-	Events   []event.Event
-	Title    string
-	Language string
-	Default  bool
-	Cards    []MessageCard
-	More     string
+	Text        string
+	URL         string
+	ActionURL   string
+	ActionLabel string
+	Events      []event.Event
+	Title       string
+	Language    string
+	Default     bool
+	Cards       []MessageCard
+	More        string
 }
 
 type MessageField struct {

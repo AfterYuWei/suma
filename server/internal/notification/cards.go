@@ -97,6 +97,10 @@ func buildMessageCard(e event.Event, language, timestamp string) MessageCard {
 			reason = t("控制端暂时无法连接该节点。", "The control plane cannot currently reach this node.")
 		}
 		advice = t("检查节点网络、Docker 服务及 Agent 连接状态。", "Check node connectivity, the Docker service and Agent connection.")
+	case "cd.awaiting_approval":
+		advice = t("确认变更内容与目标节点无误后，可在持续交付页面批准或拒绝此次发布。", "Review the release diff and target nodes in Continuous Delivery before approving or rejecting.")
+	case "image.available":
+		advice = t("前往任务中心或项目页面查看可用镜像差异，并按需执行更新。", "Review available image updates and apply them when ready.")
 	}
 	if reason == "" && (p.Status == "error" || p.Status == "critical") {
 		reason = shortLine(e.Message, 240)

@@ -311,8 +311,18 @@ func (s *Service) Test(ctx context.Context, id string, recipients ...string) err
 	if row.Config.Language == "en-US" {
 		channelLabel, descriptionLabel, description = "Channel", "Status details", "Test message delivered. The notification channel is connected."
 	}
+	baseURL := effectivePublicURL(s.db.WithContext(ctx), row.Config.PublicURL)
+	testURL := ""
+	testAction := ""
+	if baseURL != "" {
+		testURL = strings.TrimRight(baseURL, "/") + "/settings#notifications"
+		testAction = "打开通知设置"
+		if row.Config.Language == "en-US" {
+			testAction = "Open notification settings"
+		}
+	}
 	message := Message{
-		Text: text, Title: text, Language: row.Config.Language, Default: true,
+		Text: text, Title: text, URL: testURL, ActionLabel: testAction, Language: row.Config.Language, Default: true,
 		Cards: []MessageCard{{Title: text, Status: "success", Fields: []MessageField{
 			{channelLabel, shortLine(row.Name, 80)}, {descriptionLabel, description},
 		}}},
@@ -560,7 +570,7 @@ func (s *Service) Ingest(ctx context.Context, e event.Event) error {
 				if len(evidence) == 0 {
 					continue
 				}
-				snapshot := DeliverySnapshot{Policy: sub.Policy, Language: channel.Config.Language, PublicURL: channel.Config.PublicURL}
+				snapshot := DeliverySnapshot{Policy: sub.Policy, Language: channel.Config.Language, PublicURL: effectivePublicURL(tx, channel.Config.PublicURL)}
 				if err := s.queue(tx, channel, target.ChatID, e, snapshot, evidence); err != nil {
 					return err
 				}
@@ -571,6 +581,28 @@ func (s *Service) Ingest(ctx context.Context, e event.Event) error {
 	s.mu.Unlock()
 	return err
 }
+func effectivePublicURL(db *gorm.DB, channelURL string) string {
+	if trimmed := strings.TrimSpace(channelURL); trimmed != "" {
+		return strings.TrimRight(trimmed, "/")
+	}
+	if db == nil {
+		return ""
+	}
+	var setting database.Setting
+	if err := db.Select("value").First(&setting, "key = ?", "security.browser_origin").Error; err != nil {
+		return ""
+	}
+	origin := strings.TrimSpace(setting.Value)
+	if origin == "" {
+		return ""
+	}
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return strings.TrimRight(origin, "/")
+}
+
 func matches(tx *gorm.DB, c RuleConfig, e event.Event) bool {
 	if !contains(c.Events, e.Type) || len(c.Severities) > 0 && !contains(c.Severities, e.Severity) {
 		return false

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -43,6 +45,12 @@ func renderMessage(snapshot DeliverySnapshot, rows []database.NotificationEvent)
 			message.URL = link
 		}
 	}
+	if !message.Default && len(message.Events) == 1 {
+		message.Title = present(message.Events[0], snapshot.Language).Title
+	}
+	if len(message.Events) == 1 && snapshot.PublicURL != "" {
+		message.ActionURL, message.ActionLabel = eventActionLink(strings.TrimRight(snapshot.PublicURL, "/"), message.Events[0], snapshot.Language)
+	}
 	if message.Default && len(message.Events) > 1 {
 		message.Title = fmt.Sprintf("通知摘要 · %d 条", len(message.Events))
 		if snapshot.Language == "en-US" {
@@ -76,6 +84,51 @@ type Presentation struct {
 
 var exitCode = regexp.MustCompile(`(?:exit=|exit code |exited with code )(-?\d+)`)
 var releaseCommit = regexp.MustCompile(`\b[0-9a-f]{40,64}\b`)
+var imageAvailableCount = regexp.MustCompile(`^(\d+)\s+image updates? available\b`)
+var imageUpdatedCount = regexp.MustCompile(`^Updated\s+(\d+)\s+services?\b`)
+var reclaimedBytesPattern = regexp.MustCompile(`"reclaimed_bytes"\s*:\s*(\d+)`)
+
+func formatCompactBytes(size uint64) string {
+	switch {
+	case size >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(size)/(1<<30))
+	case size >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(size)/(1<<20))
+	case size >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(size)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", size)
+	}
+}
+
+func eventActionLink(base string, e event.Event, language string) (string, string) {
+	t := func(zh, en string) string {
+		if language == "en-US" {
+			return en
+		}
+		return zh
+	}
+	switch {
+	case strings.HasPrefix(e.Type, "container.") && e.NodeID != "" && e.ResourceID != "":
+		return base + "/containers/" + url.PathEscape(e.ResourceID) + "?node=" + url.QueryEscape(e.NodeID) + "#events", t("查看容器事件", "View container events")
+	case (strings.HasPrefix(e.Type, "node.") || strings.HasPrefix(e.Type, "agent.") || strings.HasPrefix(e.Type, "tls.")) && e.NodeID != "":
+		return base + "/nodes?node=" + url.QueryEscape(e.NodeID), t("查看节点状态", "View node")
+	case e.Type == "cd.awaiting_approval" && e.Project != "":
+		return base + "/continuous-delivery/" + url.PathEscape(e.Project), t("前往审核发布", "Review release")
+	case strings.HasPrefix(e.Type, "cd.") && e.Project != "":
+		return base + "/continuous-delivery/" + url.PathEscape(e.Project), t("查看持续交付", "View delivery")
+	case strings.HasPrefix(e.Type, "image.") && e.NodeID != "":
+		return base + "/images?node=" + url.QueryEscape(e.NodeID), t("查看镜像", "View images")
+	case strings.HasPrefix(e.Type, "cleanup."):
+		return base + "/settings#cleanup", t("查看存储清理", "View storage cleanup")
+	case strings.HasPrefix(e.Type, "notification."):
+		return base + "/settings#notifications?tab=deliveries", t("查看发送记录", "View deliveries")
+	case e.TaskID != "":
+		return base + "/tasks#" + url.PathEscape(e.TaskID), t("查看任务", "View task")
+	default:
+		return "", ""
+	}
+}
 
 func shortLine(value string, limit int) string {
 	value = strings.Join(strings.Fields(redact.Bounded(value, 4000)), " ")
@@ -168,9 +221,10 @@ func present(e event.Event, language string) Presentation {
 			}
 		}
 		if strings.HasPrefix(e.Title, "cd.sync") {
-			p.Title = e.Title
 			if failed {
 				p.Title = t("代码同步失败", "Git sync failed")
+			} else {
+				p.Title = t("代码同步完成", "Git sync completed")
 			}
 		}
 		if strings.HasPrefix(e.Title, "cd.approve") {
@@ -199,6 +253,17 @@ func present(e event.Event, language string) Presentation {
 		} else {
 			p.Title, p.Status = t("项目操作完成", "Project operation completed"), "success"
 		}
+	case "image.available":
+		if m := imageAvailableCount.FindStringSubmatch(e.Title); len(m) == 2 {
+			p.Summary = t(fmt.Sprintf("发现 %s 个服务有新镜像可用", m[1]), fmt.Sprintf("%s services have image updates available", m[1]))
+		}
+	case "image.updated":
+		if !failed {
+			p.Status = "success"
+		}
+		if m := imageUpdatedCount.FindStringSubmatch(e.Title); len(m) == 2 {
+			p.Summary = t(fmt.Sprintf("已更新 %s 个服务的镜像", m[1]), fmt.Sprintf("Updated images for %s services", m[1]))
+		}
 	case "cleanup.completed":
 		if failed {
 			p.Title = t("清理失败", "Cleanup failed")
@@ -207,6 +272,11 @@ func present(e event.Event, language string) Presentation {
 		}
 		if strings.HasPrefix(e.Message, "partial_failed") {
 			p.Title = t("清理部分失败", "Cleanup partially failed")
+		}
+		if m := reclaimedBytesPattern.FindStringSubmatch(e.Message); len(m) == 2 {
+			if bytes, err := strconv.ParseUint(m[1], 10, 64); err == nil && bytes > 0 {
+				p.Summary = t("释放空间 ", "Reclaimed ") + formatCompactBytes(bytes)
+			}
 		}
 	case "cleanup.skipped":
 		p.Title, p.Status = t("清理已跳过", "Cleanup skipped"), "skipped"
@@ -230,8 +300,14 @@ func present(e event.Event, language string) Presentation {
 	// Resource names are more useful than full Engine/task identifiers. Only
 	// known resource events use their original title as a resource name.
 	switch {
-	case strings.HasPrefix(e.Type, "container."), strings.HasPrefix(e.Type, "image."):
+	case strings.HasPrefix(e.Type, "container."):
 		p.Subject = strings.TrimPrefix(e.Title, "/")
+	case strings.HasPrefix(e.Type, "image."):
+		if e.Project != "" && (e.Type == "image.available" || e.Type == "image.updated" || e.Type == "image.check_failed") {
+			p.Subject = e.Project
+		} else {
+			p.Subject = strings.TrimPrefix(e.Title, "/")
+		}
 	case strings.HasPrefix(e.Type, "cd."):
 		p.Subject = e.Project
 		if p.Subject == "" && (e.ResourceType == "project" || e.ResourceType == "delivery_project") {

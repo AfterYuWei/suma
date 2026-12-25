@@ -264,3 +264,43 @@ func TestRetryFallbackAndSuppression(t *testing.T) {
 		t.Fatalf("recursive failure events: %d", count)
 	}
 }
+
+func TestInboxPageQueryFiltersAcrossPages(t *testing.T) {
+	s, db, _, now := fixture(t)
+	ctx := context.Background()
+	rows := []database.NotificationEvent{
+		{ID: "evt-1", Type: "container.oom", Severity: "error", NodeID: "node-a", IncidentKey: "inc-1", Occurrences: 3, DataJSON: `{"id":"evt-1","type":"container.oom","node_id":"node-a","node_name":"prod-hk","title":"redis-cache","message":"oom exit="}`, CreatedAt: now.Add(1 * time.Second)},
+		{ID: "evt-2", Type: "auth.new_ip", Severity: "warning", NodeID: "", DataJSON: `{"id":"evt-2","type":"auth.new_ip","title":"New IP","message":"Login from 203.0.113.10"}`, CreatedAt: now.Add(2 * time.Second)},
+		{ID: "evt-3", Type: "cd.completed", Severity: "info", NodeID: "node-b", DataJSON: `{"id":"evt-3","type":"cd.completed","node_id":"node-b","node_name":"prod-sg","project":"gateway","title":"gateway","message":"deployed"}`, CreatedAt: now.Add(3 * time.Second)},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Read(ctx, 1, "evt-3"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Category filter works across full dataset and keeps global unread/ongoing counts.
+	secPage, err := s.InboxPageQuery(ctx, 1, InboxQuery{Filter: "all", Category: "security", Page: 1, PageSize: 20})
+	if err != nil || secPage.Total != 1 || len(secPage.Items) != 1 || secPage.Items[0].ID != "evt-2" || secPage.Unread != 2 || secPage.Ongoing != 1 {
+		t.Fatalf("security category filter failed: %+v, %v", secPage, err)
+	}
+
+	// Localized catalog title search matches container.oom even when raw JSON only says "oom exit=".
+	zhSearch, err := s.InboxPageQuery(ctx, 1, InboxQuery{Filter: "all", Search: "容器 OOM", Page: 1, PageSize: 20})
+	if err != nil || zhSearch.Total != 1 || len(zhSearch.Items) != 1 || zhSearch.Items[0].ID != "evt-1" {
+		t.Fatalf("localized title search failed: %+v, %v", zhSearch, err)
+	}
+
+	// Node/project text search combined with filter.
+	cdSearch, err := s.InboxPageQuery(ctx, 1, InboxQuery{Filter: "all", Category: "delivery", Search: "gateway", Page: 1, PageSize: 20})
+	if err != nil || cdSearch.Total != 1 || len(cdSearch.Items) != 1 || cdSearch.Items[0].ID != "evt-3" {
+		t.Fatalf("combined category + search failed: %+v, %v", cdSearch, err)
+	}
+
+	// Ongoing filter with no matching search returns 0 total while preserving Ongoing count.
+	emptyOngoing, err := s.InboxPageQuery(ctx, 1, InboxQuery{Filter: "ongoing", Search: "nonexistent", Page: 1, PageSize: 20})
+	if err != nil || emptyOngoing.Total != 0 || emptyOngoing.Ongoing != 1 {
+		t.Fatalf("ongoing + miss search failed: %+v, %v", emptyOngoing, err)
+	}
+}

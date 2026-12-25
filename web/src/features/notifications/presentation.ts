@@ -9,7 +9,7 @@ const titles: Record<string, [string, string]> = {
  'agent.error':['Agent 连接异常','Agent connection failed'], 'tls.expiring':['TLS 证书即将到期','TLS certificate expiring'], 'tls.recovered':['TLS 证书已更新','TLS certificate renewed'],
  'container.exited':['容器异常退出','Container exited unexpectedly'], 'container.oom':['容器内存不足','Container out of memory'], 'container.unhealthy':['容器健康检查失败','Container health check failed'],
  'container.restart_loop':['容器频繁重启','Container restarting repeatedly'], 'container.recovered':['容器已恢复','Container recovered'],
- 'image.pull_failed':['镜像拉取失败','Image pull failed'],
+ 'image.pull_failed':['镜像拉取失败','Image pull failed'], 'image.available':['发现镜像更新','Image update available'], 'image.updated':['镜像更新完成','Image update completed'], 'image.check_failed':['镜像检查失败','Image check failed'],
  'cd.awaiting_approval':['发布待审核','Release awaiting approval'], 'cd.completed':['发布完成','Deployment completed'], 'cd.drift':['发布状态不一致','Deployment drift detected'], 'cd.recovered':['发布状态已恢复','Deployment recovered'],
  'project.completed':['项目操作完成','Project operation completed'], 'cleanup.completed':['清理完成','Cleanup completed'], 'cleanup.skipped':['清理已跳过','Cleanup skipped'],
  'task.failed':['任务失败','Task failed'], 'task.canceled':['任务已取消','Task canceled'], 'notification.failed':['通知发送失败','Notification delivery failed'], 'notification.recovered':['通知发送已恢复','Notification delivery recovered'],
@@ -49,21 +49,38 @@ export function presentNotification(event: Event, language: string): Notificatio
  if (event.type === 'cd.awaiting_approval') { result.status='pending';const commit=event.message.match(/\b[0-9a-f]{40,64}\b/)?.[0];if(commit)result.summary=t('版本 ','Commit ')+commit.slice(0,7) }
  if (event.type === 'cd.completed') result.title=event.title.includes('rollback') ? failed ? t('回滚失败','Rollback failed') : t('回滚完成','Rollback completed') : failed ? t('发布失败','Deployment failed') : result.title
  if (event.type === 'cd.completed' && event.title.startsWith('cd.sync')) {
-  result.title=event.title
-  if(failed)result.title=t('代码同步失败','Git sync failed')
+  result.title = failed ? t('代码同步失败','Git sync failed') : t('代码同步完成','Git sync completed')
  }
  if (event.type === 'cd.completed' && event.title.startsWith('cd.approve')) result.title=failed?t('发布审核失败','Release review failed'):t('发布已批准','Release approved')
  if (event.type === 'cd.completed' && event.title.startsWith('cd.reject')) {result.title=failed?t('发布审核失败','Release review failed'):t('发布已拒绝','Release rejected');if(!failed)result.status='canceled'}
  if (event.type === 'project.completed' && failed) result.title=t('项目操作失败','Project operation failed')
  if (event.type === 'project.completed' && event.severity === 'warning') {result.title=t('项目操作已取消','Project operation canceled');result.status='canceled'}
- if (event.type === 'cleanup.completed') { if(failed)result.title=t('清理失败','Cleanup failed');if(event.message.startsWith('partial_failed'))result.title=t('清理部分失败','Cleanup partially failed') }
+ if (event.type === 'image.available') {
+  const count = event.title.match(/^(\d+)\s+image updates? available\b/)?.[1]
+  if (count) result.summary = t(`发现 ${count} 个服务有新镜像可用`, `${count} services have image updates available`)
+ }
+ if (event.type === 'image.updated') {
+  if (!failed) result.status = 'success'
+  const count = event.title.match(/^Updated\s+(\d+)\s+services?\b/)?.[1]
+  if (count) result.summary = t(`已更新 ${count} 个服务的镜像`, `Updated images for ${count} services`)
+ }
+ if (event.type === 'cleanup.completed') {
+  if(failed)result.title=t('清理失败','Cleanup failed')
+  if(event.message.startsWith('partial_failed'))result.title=t('清理部分失败','Cleanup partially failed')
+  const bytes = Number(event.message.match(/"reclaimed_bytes"\s*:\s*(\d+)/)?.[1] || 0)
+  if (bytes > 0) {
+   const fmt = bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GB` : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`
+   result.summary = t('释放空间 ', 'Reclaimed ') + fmt
+  }
+ }
  if (event.type === 'cleanup.skipped') result.status='skipped'
  if (event.type === 'task.canceled') result.status='canceled'
  if (['auth.login','auth.new_ip','auth.login_failed'].includes(event.type)) {
   const ip=event.message.split(/\s+/).find(word => /^(?:\d{1,3}\.){3}\d{1,3}$/.test(word) || /^[0-9a-f]*:[0-9a-f:.%]+$/i.test(word))
   if(ip)result.summary='IP '+ip
  }
- if (event.type.startsWith('container.') || event.type.startsWith('image.')) result.subject=event.title.replace(/^\//,'')
+ if (event.type.startsWith('container.')) result.subject=event.title.replace(/^\//,'')
+ else if (event.type.startsWith('image.')) result.subject=(['image.available','image.updated','image.check_failed'].includes(event.type) && event.project) ? event.project : event.title.replace(/^\//,'')
  else if (event.type.startsWith('cd.')) result.subject=event.project || (['project','delivery_project'].includes(event.resource_type || '') ? event.resource_id || '' : '') || (event.title.startsWith('cd.') ? '' : event.title)
  else if (event.type.startsWith('task.') || event.type === 'project.completed') result.subject=event.title
  else if (event.type.startsWith('notification.') && !event.title.includes('Channel delivery failed')) result.subject=event.title
@@ -142,11 +159,30 @@ export function notificationCard(event: Event, language: string, timestamp: stri
   case 'node.offline': case 'agent.error':
    if(!reason)reason=t('控制端暂时无法连接该节点。','The control plane cannot currently reach this node.')
    advice=t('检查节点网络、Docker 服务及 Agent 连接状态。','Check node connectivity, the Docker service and Agent connection.')
+   break
+  case 'cd.awaiting_approval':
+   advice=t('确认变更内容与目标节点无误后，可在持续交付页面批准或拒绝此次发布。','Review the release diff and target nodes in Continuous Delivery before approving or rejecting.')
+   break
+  case 'image.available':
+   advice=t('前往任务中心或项目页面查看可用镜像差异，并按需执行更新。','Review available image updates and apply them when ready.')
+   break
  }
  if(!reason && ['error','critical'].includes(display.status))reason=short(event.message,240)
  add(t('状态说明','Status details'),reason)
  add(t('建议排查','Suggested checks'),advice)
  return {title:(display.status === 'critical' ? t('紧急 · ','Urgent · ') : '')+display.title,status:display.status,fields}
+}
+export function eventActionLabel(event: Event, language: string): string {
+ const t = (zh: string, en: string) => language === 'en-US' ? en : zh
+ if (event.type.startsWith('container.') && event.node_id && event.resource_id) return t('查看容器事件', 'View container events')
+ if (/^(node|agent|tls)\./.test(event.type) && event.node_id) return t('查看节点状态', 'View node')
+ if (event.type === 'cd.awaiting_approval' && event.project) return t('前往审核发布', 'Review release')
+ if (event.type.startsWith('cd.') && event.project) return t('查看持续交付', 'View delivery')
+ if (event.type.startsWith('image.') && event.node_id) return t('查看镜像', 'View images')
+ if (event.type.startsWith('cleanup.')) return t('查看存储清理', 'View storage cleanup')
+ if (event.type.startsWith('notification.')) return t('查看发送记录', 'View deliveries')
+ if (event.task_id) return t('查看任务', 'View task')
+ return ''
 }
 export function notificationTimestamp(time: string, timezone: string) {
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(time))

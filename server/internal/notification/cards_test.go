@@ -144,3 +144,60 @@ func TestTelegramSendsNativeHTMLAndOnlyOneDetailsButton(t *testing.T) {
 		t.Fatal(calls, buttons)
 	}
 }
+
+func TestFeishuTwoColumnLayoutDirectActionsAndCompactDigests(t *testing.T) {
+	ev := event.Event{
+		ID: "evt-exit", Type: "container.exited", Severity: "warning",
+		NodeID: "node-1", NodeName: "prod-hk", ResourceID: "cid-123",
+		Project: "edge-portal", Title: "/api-gateway", Message: "die exit=137",
+	}
+	msg := renderMessage(DeliverySnapshot{
+		Language: "zh-CN", PublicURL: "https://suma.example",
+		Policy: DeliveryPolicy{Timezone: "Asia/Shanghai"},
+	}, []database.NotificationEvent{eventRow(ev)})
+	if msg.ActionURL != "https://suma.example/containers/cid-123?node=node-1#events" || msg.ActionLabel != "查看容器事件" {
+		t.Fatalf("unexpected direct action: url=%q label=%q", msg.ActionURL, msg.ActionLabel)
+	}
+	raw := encode(feishuCard(msg))
+	if !strings.Contains(raw, `"flex_mode":"bisect"`) || !strings.Contains(raw, "💡 **建议排查**") || !strings.Contains(raw, "查看容器事件") || !strings.Contains(raw, "查看详情") {
+		t.Fatalf("expected 2-column layout, advice highlight, and dual action buttons: %s", raw)
+	}
+
+	// Digest cards omit repetitive advice boilerplate so multiple events stay compact.
+	digest := renderMessage(DeliverySnapshot{
+		Language: "zh-CN", PublicURL: "https://suma.example",
+		Policy: DeliveryPolicy{Timezone: "Asia/Shanghai"},
+	}, []database.NotificationEvent{
+		eventRow(ev),
+		eventRow(event.Event{ID: "evt-oom", Type: "container.oom", Severity: "error", NodeID: "node-1", NodeName: "prod-hk", Title: "redis"}),
+	})
+	digestRaw := encode(feishuCard(digest))
+	if strings.Contains(digestRaw, "建议排查") || !strings.Contains(digestRaw, "🟠 **容器异常退出**") || !strings.Contains(digestRaw, "🔴 **容器内存不足**") {
+		t.Fatalf("unexpected digest layout: %s", digestRaw)
+	}
+
+	// Custom template retains semantic event header instead of bare "SUMA".
+	custom := renderMessage(DeliverySnapshot{
+		Language: "zh-CN", PublicURL: "https://suma.example",
+		Policy: DeliveryPolicy{Timezone: "Asia/Shanghai", Template: "[Ops] {{title}}"},
+	}, []database.NotificationEvent{eventRow(ev)})
+	customCard := feishuCard(custom)
+	headerTitle := customCard["header"].(map[string]any)["title"].(map[string]string)["content"]
+	if headerTitle != "🟠 容器异常退出" {
+		t.Fatalf("custom template header = %q, want %q", headerTitle, "🟠 容器异常退出")
+	}
+
+	// Image update, cleanup reclaimed bytes, and non-failed cd.sync summaries.
+	imgAvail := present(event.Event{Type: "image.available", Severity: "info", Project: "gateway", Title: "2 image updates available for gateway"}, "zh-CN")
+	if imgAvail.Subject != "gateway" || imgAvail.Summary != "发现 2 个服务有新镜像可用" {
+		t.Fatalf("image.available presentation = %+v", imgAvail)
+	}
+	cleanup := present(event.Event{Type: "cleanup.completed", Severity: "info", Message: `completed: done {"reclaimed_bytes":4509715660}`}, "zh-CN")
+	if cleanup.Summary != "释放空间 4.2 GB" {
+		t.Fatalf("cleanup.completed presentation = %+v", cleanup)
+	}
+	syncOK := present(event.Event{Type: "cd.completed", Severity: "info", Title: "cd.sync", Project: "gateway"}, "zh-CN")
+	if syncOK.Title != "代码同步完成" {
+		t.Fatalf("cd.sync success title = %q", syncOK.Title)
+	}
+}

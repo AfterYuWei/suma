@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { defaultNotificationText, notificationCard, notificationTimestamp, templateExample } from './presentation'
+import { defaultNotificationText, eventActionLabel, notificationCard, notificationTimestamp, presentNotification, templateExample } from './presentation'
 import type { NotificationCard } from './presentation'
 import type { NotificationEvent } from './types'
 
@@ -20,5 +20,16 @@ describe('notification preview and inbox follow the delivery wording contract',(
   expect(fault).toBe('容器内存不足\nProduction · redis · 2026-10-11 12:00')
   expect(recovery).toContain('容器运行已稳定')
   expect(fault).not.toMatch(/\[error\]|container-example|oom exit=/)
+ })
+ it('formats image updates, cleanup reclaimed space, cd.sync, and direct action labels', () => {
+  const img = presentNotification({ type: 'image.available', severity: 'info', project: 'gateway', title: '3 image updates available for gateway', message: '' }, 'zh-CN')
+  expect(img.subject).toBe('gateway')
+  expect(img.summary).toBe('发现 3 个服务有新镜像可用')
+  const cleanup = presentNotification({ type: 'cleanup.completed', severity: 'info', title: 'cleanup.finish', message: 'completed: ok {"reclaimed_bytes":4509715660}' }, 'zh-CN')
+  expect(cleanup.summary).toBe('释放空间 4.2 GB')
+  const syncOk = presentNotification({ type: 'cd.completed', severity: 'info', title: 'cd.sync', message: '' }, 'zh-CN')
+  expect(syncOk.title).toBe('代码同步完成')
+  expect(eventActionLabel({ type: 'container.exited', severity: 'warning', title: 'api', message: '', node_id: 'n1', resource_id: 'c1' }, 'zh-CN')).toBe('查看容器事件')
+  expect(eventActionLabel({ type: 'cd.awaiting_approval', severity: 'warning', title: 'gw', message: '', project: 'gw' }, 'zh-CN')).toBe('前往审核发布')
  })
 })

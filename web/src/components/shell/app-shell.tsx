@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import {
-  Bell, Activity, Boxes, ChartNoAxesCombined, CircleGauge, Container, FileClock, FolderTree, GitPullRequest,
+  Activity, Boxes, ChartNoAxesCombined, CircleGauge, Container, FileClock, FolderTree, GitPullRequest,
   HardDrive, KeyRound, Layers3, Network, PanelLeftClose,
   LogOut, PanelLeftOpen, Search, Server, Settings, UserRound,
 } from 'lucide-react'
@@ -25,7 +25,7 @@ import { TooltipHint } from '../ui/tooltip-hint'
 import { UserAvatar } from '../ui/user-avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import type { Inbox } from '../../features/notifications/types'
+import { InboxPopover } from '../../features/notifications/inbox-popover'
 import { CommandPalette } from './command-palette'
 
 const navigationSections = [
@@ -74,7 +74,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { setMobileNavOpen(false) }, [pathname])
   const nodes = useQuery({ queryKey: ['nodes'], queryFn: () => api<DockerNode[]>('/nodes'), refetchInterval: 30_000 })
   const groups = useQuery({ queryKey: ['node-groups'], queryFn: () => api<NodeGroup[]>('/node-groups') })
-  const inbox = useQuery({ queryKey: ['notification-inbox', 'summary'], queryFn: ({ signal }) => api<Inbox>('/notifications/inbox?page_size=1', { signal }), refetchInterval: 10000 })
  const session = useQuery({ queryKey: ['session'], queryFn: () => api<User>('/auth/session') })
 
   const routedNode = nodes.data?.find(node => node.id === routedNodeID && node.enabled)
@@ -312,9 +311,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Search className="size-4" />
               <kbd className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground md:inline-block">⌘K</kbd>
             </Button></TooltipHint>
-            <TooltipHint content={zh ? (inbox.data?.unread ? `站内消息（${inbox.data.unread} 条未读）` : '站内消息') : (inbox.data?.unread ? `Inbox (${inbox.data.unread} unread)` : 'Inbox')}>
-              <Button size="icon-sm" variant="ghost" aria-label={zh ? '站内消息' : 'Inbox'} nativeButton={false} render={<Link to="/notifications" />} className="relative"><Bell />{!!inbox.data?.unread && <span className="absolute -top-1 -right-1 rounded bg-foreground px-1 text-[10px] text-background">{inbox.data.unread}</span>}</Button>
-            </TooltipHint>
+            <InboxPopover />
             <ThemeToggle />
             {session.data && <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-9 gap-2 px-1.5 sm:px-2" aria-label={zh ? '用户菜单' : 'User menu'} />}>

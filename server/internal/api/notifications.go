@@ -141,15 +141,23 @@ func registerNotificationRoutes(v1 *gin.RouterGroup, deps Dependencies) {
 		})
 		routes.GET("/inbox", func(c *gin.Context) {
 			params := c.Request.URL.Query()
-			if params.Has("filter") || params.Has("page") || params.Has("page_size") {
+			if params.Has("filter") || params.Has("category") || params.Has("q") || params.Has("page") || params.Has("page_size") {
 				filter := c.DefaultQuery("filter", "all")
+				category, categoryOK := notification.NormalizeInboxCategory(c.Query("category"))
+				search := strings.TrimSpace(c.Query("q"))
 				page, pageErr := strconv.Atoi(c.DefaultQuery("page", "1"))
 				size, sizeErr := strconv.Atoi(c.DefaultQuery("page_size", "20"))
-				if (filter != "all" && filter != "unread" && filter != "ongoing") || pageErr != nil || sizeErr != nil || page < 1 || page > 1_000_000 || size < 1 || size > 100 {
+				if (filter != "all" && filter != "unread" && filter != "ongoing") || !categoryOK || len([]rune(search)) > 120 || pageErr != nil || sizeErr != nil || page < 1 || page > 1_000_000 || size < 1 || size > 100 {
 					failure(c, http.StatusBadRequest, 20801, "Invalid inbox filter or pagination")
 					return
 				}
-				result, err := service.InboxPage(c.Request.Context(), currentUser(c).ID, filter, page, size)
+				result, err := service.InboxPageQuery(c.Request.Context(), currentUser(c).ID, notification.InboxQuery{
+					Filter:   filter,
+					Category: category,
+					Search:   search,
+					Page:     page,
+					PageSize: size,
+				})
 				if err != nil {
 					operationsFailure(c, err)
 					return
